@@ -10,8 +10,13 @@ export interface PromptField {
   required?: boolean
   placeholder?: string
   min?: string
+  max?: string
   options?: { value: string; label: string }[]
   hint?: string
+  /** Why the current value cannot be submitted, or null: shown under the field, and the submit button waits for a fix. */
+  check?: (value: string) => string | null
+  /** A line under the field computed from its current value, e.g. an amount written out ("= 50.000.000 đ"). */
+  preview?: (value: string) => ReactNode
 }
 
 interface PromptModalProps {
@@ -40,6 +45,8 @@ export default function PromptModal({ open, title, description, fields, initialV
   }, [open])
 
   const missing = fields.some((f) => f.required && !String(values[f.key] ?? '').trim())
+  const problems = Object.fromEntries(fields.map((f) => [f.key, f.check?.(values[f.key] ?? '') ?? null]))
+  const blocked = missing || Object.values(problems).some(Boolean)
 
   return (
     <Modal open={open} onClose={onClose} title={title} description={description} busy={loading}>
@@ -47,7 +54,7 @@ export default function PromptModal({ open, title, description, fields, initialV
         className="flex min-h-0 flex-1 flex-col"
         onSubmit={(e) => {
           e.preventDefault()
-          if (!missing && !loading) onSubmit(values)
+          if (!blocked && !loading) onSubmit(values)
         }}
       >
         <ModalLayout footer={<div className="flex flex-wrap items-center justify-end gap-3">
@@ -56,18 +63,22 @@ export default function PromptModal({ open, title, description, fields, initialV
           </button>
           <button
             type="submit"
-            disabled={missing || loading}
+            disabled={blocked || loading}
             className={`px-4 py-2 rounded-lg text-white text-sm font-medium disabled:opacity-50 ${danger ? 'bg-rose-600 hover:bg-rose-700' : 'bg-emerald-600 hover:bg-emerald-700'}`}
           >
             {loading ? 'Đang xử lý...' : submitLabel}
           </button>
         </div>} bodyClassName="grid grid-cols-1 sm:grid-cols-2 gap-5">{fields.map((f) => {
           const id = `prompt-${f.key}`
+          const problem = problems[f.key]
+          const preview = problem ? null : f.preview?.(values[f.key] ?? '')
           const common = {
             id,
             value: values[f.key] ?? '',
             placeholder: f.placeholder,
             onChange: (e: { target: { value: string } }) => setValues((prev) => ({ ...prev, [f.key]: e.target.value })),
+            'aria-invalid': problem ? true : undefined,
+            'aria-describedby': problem || preview ? `${id}-note` : undefined,
           }
           return (
             <div key={f.key} className={`space-y-1 ${f.type === 'textarea' ? 'sm:col-span-2' : ''}`}>
@@ -85,9 +96,10 @@ export default function PromptModal({ open, title, description, fields, initialV
                   ))}
                 </Select>
               ) : (
-                <input {...common} type={f.type ?? 'text'} min={f.min} className={`${inputClassName} h-10`} />
+                <input {...common} type={f.type ?? 'text'} min={f.min} max={f.max} className={`${inputClassName} h-10 ${problem ? 'border-rose-400' : ''}`} />
               )}
-              {f.hint && <p className="text-xs text-slate-500">{f.hint}</p>}
+              {(problem || preview) && <p id={`${id}-note`} aria-live="polite" className={`text-xs tabular-nums ${problem ? 'text-rose-600' : 'font-medium text-slate-600'}`}>{problem ?? preview}</p>}
+              {f.hint && !problem && <p className="text-xs text-slate-500">{f.hint}</p>}
             </div>
           )
         })}

@@ -1,12 +1,13 @@
 import PermissionAction from '@/components/auth/PermissionAction'
 import { useEffect, useState } from 'react'
-import { ApiError } from '@/api/client'
+import { ApiError, describeError } from '@/api/client'
 import { customerCreditApi, type CreditEligibility, type CreditLimitHistory, type CreditReservation, type CreditSummary } from '@/api/customerCreditApi'
 import type { CreditTierResponse } from '@/api/creditTiersApi'
 import { useToast } from '@/context/ToastContext'
 import PromptModal, { type PromptField } from '@/components/ui/PromptModal'
 import StatusBadge from '@/components/ui/StatusBadge'
 import { formatVnd } from '@/utils/money'
+import { MAX_CREDIT_LIMIT, creditLimitPreview, creditLimitProblem } from '@/utils/creditLimit'
 import { CREDIT_STATUS_LABEL, DUE_RULE_LABEL, formatDay, formatDayTime, label, useCanManage } from '@/utils/creditLabels'
 
 interface CreditPanelProps {
@@ -18,7 +19,11 @@ interface CreditPanelProps {
 
 type Prompt = 'open' | 'limit' | 'activate' | 'suspend' | 'block' | 'eligibility'
 
-const errorText = (err: unknown, fallback: string) => (err instanceof Error && err.message ? err.message : fallback)
+// The API's own words: a field's reason (e.g. the credit limit maximum) rather than the generic validation title.
+const errorText = (err: unknown, fallback: string) => describeError(err, fallback)
+
+// Every credit limit field: at most MAX_CREDIT_LIMIT, checked while typing, with the amount written out under it.
+const LIMIT_FIELD = { type: 'number', min: '0', max: String(MAX_CREDIT_LIMIT), check: creditLimitProblem, preview: creditLimitPreview } as const
 
 function Figure({ title, value, tone }: { title: string; value: string; tone?: 'danger' | 'success' }) {
   return (
@@ -97,7 +102,7 @@ export default function CreditPanel({ farmerProfileId, tiers, onChanged }: Credi
           description: 'Bỏ trống hạng để lấy theo nhóm khách; bỏ trống hạn mức để lấy hạn mức mặc định của hạng. Hệ thống tạo luôn sổ nợ cho khách.',
           fields: [
             { key: 'creditTierId', label: 'Hạng tín dụng', type: 'select', options: tierOptions },
-            { key: 'creditLimit', label: 'Hạn mức (đ)', type: 'number', min: '0' },
+            { key: 'creditLimit', label: 'Hạn mức (đ)', ...LIMIT_FIELD, hint: `Tối đa ${formatVnd(MAX_CREDIT_LIMIT)}.` },
             { key: 'note', label: 'Ghi chú', type: 'textarea' },
           ],
           submitLabel: 'Mở tín dụng',
@@ -112,7 +117,7 @@ export default function CreditPanel({ farmerProfileId, tiers, onChanged }: Credi
             title: 'Đổi hạn mức / hạng tín dụng',
             description: 'Hạn mức thấp hơn dư nợ hiện tại vẫn được phép, chỉ chặn đơn mua chịu mới.',
             fields: [
-              { key: 'creditLimit', label: 'Hạn mức mới (đ)', type: 'number', required: true, min: '0' },
+              { key: 'creditLimit', label: 'Hạn mức mới (đ)', required: true, ...LIMIT_FIELD, hint: `Tối đa ${formatVnd(MAX_CREDIT_LIMIT)}.` },
               { key: 'creditTierId', label: 'Hạng tín dụng (bỏ trống = giữ nguyên)', type: 'select', options: tierOptions },
               { key: 'reason', label: 'Lý do', type: 'textarea', required: true },
             ],

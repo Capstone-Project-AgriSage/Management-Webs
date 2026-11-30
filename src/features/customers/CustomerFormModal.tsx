@@ -10,6 +10,7 @@ import { useToast } from '@/context/ToastContext'
 import { usePermission } from '@/context/PermissionContext'
 import { ApiError } from '@/api/client'
 import { formatVnd } from '@/utils/money'
+import { MAX_CREDIT_LIMIT, creditLimitPreview, creditLimitProblem } from '@/utils/creditLimit'
 
 interface CustomerFormModalProps {
   open: boolean
@@ -113,7 +114,8 @@ export default function CustomerFormModal({ open, customer, groups, tiers, onClo
     const hasAddress = [v.recipientName, v.recipientPhone, v.addressLine, v.province, v.district, v.ward].some((x) => x.trim())
     if (hasAddress && !v.addressLine.trim()) e.addressLine = 'Nhập địa chỉ'
     if (hasAddress && !v.province.trim()) e.province = 'Nhập tỉnh/thành'
-    if (isCreate && canCreateCredit && v.allowCreditPurchase && v.creditLimit && Number(v.creditLimit) < 0) e.creditLimit = 'Hạn mức ≥ 0'
+    const limitProblem = isCreate && canCreateCredit && v.allowCreditPurchase ? creditLimitProblem(v.creditLimit) : null
+    if (limitProblem) e.creditLimit = limitProblem
     setErrors(e)
     return Object.keys(e).length === 0
   }
@@ -253,7 +255,9 @@ export default function CustomerFormModal({ open, customer, groups, tiers, onClo
                     </Select>
                   </Field>
                   <Field label="Hạn mức (đ)" error={errors.creditLimit}>
-                    <input className={inputClassName} type="number" min={0} value={v.creditLimit} onChange={(e) => set('creditLimit', e.target.value)} placeholder="Mặc định theo hạng" />
+                    <input className={inputClassName} type="number" min={0} max={MAX_CREDIT_LIMIT} value={v.creditLimit} onChange={(e) => set('creditLimit', e.target.value)} placeholder="Mặc định theo hạng" />
+                    {/* The amount written out while typing (an extra zero shows at once), or the maximum when the field is empty. */}
+                    {!errors.creditLimit && <span className="block text-xs font-medium tabular-nums text-slate-600">{creditLimitPreview(v.creditLimit) ?? `Tối đa ${formatVnd(MAX_CREDIT_LIMIT)}.`}</span>}
                   </Field>
                   <div className="sm:col-span-2">
                     <Field label="Lý do">
