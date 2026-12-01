@@ -1,3 +1,5 @@
+import { useExchangeEligibility } from '@/features/exchanges/useExchangeEligibility'
+import { usePermission } from '@/context/PermissionContext'
 import ListToolbar from '@/components/ui/ListToolbar'
 import FilterSelect from '@/components/ui/FilterSelect'
 import DateFilter from '@/components/ui/DateFilter'
@@ -96,6 +98,8 @@ export default function OrdersPage() {
   const listRequest = useRef<AbortController | null>(null)
 
   const [selectedOrder, setSelectedOrder] = useState<OrderResponse | null>(null)
+  const { has: hasExchangePermission } = usePermission()
+  const exchangeEligibility = useExchangeEligibility([...new Set([...orders, ...(selectedOrder ? [selectedOrder] : [])].filter(o => o.status === 'COMPLETED').map(o => o.id))], hasExchangePermission('EXCHANGES.CREATE') && hasExchangePermission('EXCHANGES.READ'))
 
   // Payment state
   const [paymentSummary, setPaymentSummary] = useState<OrderPaymentsSummary | null>(null)
@@ -214,7 +218,7 @@ export default function OrdersPage() {
 
   const buildActions = (order: OrderResponse): RowAction[] => {
     const actions: RowAction[] = [{ label: 'Xem chi tiết', icon: 'visibility', onClick: () => handleOpenDetail(order) }]
-    if (order.status === 'COMPLETED') actions.push({ label: 'Yêu cầu đổi hàng', icon: 'swap_horiz', permissionCodes: ['EXCHANGES.CREATE'], onClick: () => navigate(`${base}/exchanges/new?orderId=${order.id}`) })
+    if (order.status === 'COMPLETED') actions.push({ label: 'Yêu cầu đổi hàng', icon: 'swap_horiz', disabled: !exchangeEligibility[order.id]?.allowed, title: exchangeEligibility[order.id]?.reason || undefined, permissionCodes: ['EXCHANGES.CREATE'], onClick: () => navigate(`${base}/exchanges/new?orderId=${order.id}`) })
     return actions
   }
 
@@ -521,7 +525,8 @@ export default function OrdersPage() {
               {selectedOrder.status === 'COMPLETED' && (
                 <PermissionAction codes={['EXCHANGES.CREATE']}><button type="button"
                   className="order-detail-button border border-primary/20 bg-primary/10 text-primary hover:bg-primary/20 disabled:opacity-50 disabled:cursor-not-allowed"
-                  disabled={isPaying || isCancelling || isCreatingDelivery || stepping}
+                  disabled={isPaying || isCancelling || isCreatingDelivery || stepping || !exchangeEligibility[selectedOrder.id]?.allowed}
+                  title={exchangeEligibility[selectedOrder.id]?.reason}
                   onClick={() => navigate(`${base}/exchanges/new?orderId=${selectedOrder.id}`)}
                 >
                   <ArrowLeftRight size={16} aria-hidden="true" /> Đổi hàng

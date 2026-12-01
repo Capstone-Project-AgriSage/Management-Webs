@@ -7,7 +7,9 @@
 #   docker build -t agrisage-management-web .
 #   docker run -p 8081:8080 -e API_UPSTREAM=http://api:8080 agrisage-management-web
 
-FROM node:22-alpine AS build
+ARG NODE_IMAGE=node:24-alpine
+ARG NGINX_IMAGE=nginx:stable-alpine
+FROM ${NODE_IMAGE} AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
@@ -16,7 +18,7 @@ ARG VITE_API_URL=
 ENV VITE_API_URL=$VITE_API_URL
 RUN npx tsc -p tsconfig.app.json --noEmit && npm run build
 
-FROM nginx:1.27-alpine
+FROM ${NGINX_IMAGE}
 COPY deploy/nginx/default.conf /etc/nginx/conf.d/default.conf
 COPY deploy/nginx/api-proxy.conf.template /etc/nginx/agrisage/api-proxy.conf.template
 COPY deploy/nginx/40-agrisage-api-proxy.sh /docker-entrypoint.d/40-agrisage-api-proxy.sh

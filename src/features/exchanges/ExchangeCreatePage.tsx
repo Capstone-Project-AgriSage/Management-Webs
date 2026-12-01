@@ -46,7 +46,7 @@ export default function ExchangeCreatePage() {
       <SearchInput value={search} onChange={setSearch} placeholder="Tìm mã đơn hoặc tên khách hàng..." />
       <label className="block space-y-1.5 text-sm font-medium">Chọn đơn hàng<Select aria-label="Đơn hàng gốc" className={exchangeField} value={orderId} disabled={formState.busy} onChange={event => { setOrderId(event.target.value); setFormState({ busy: false, canSubmit: false }) }}>
         <option value="">{loading ? 'Đang tải đơn hàng...' : 'Chọn đơn hàng đã hoàn thành'}</option>
-        {orders.map(order => <option key={order.id} value={order.id}>{order.orderNumber} — {order.customerName}</option>)}
+        {orders.map(order => <option key={order.id} value={order.id}>{order.orderNumber} — {order.customerName} — {(order.products ?? order.items)?.map(item => `${item.productName} × ${item.quantity} ${item.packagingName}`).join(', ') || 'Xem sản phẩm khi chọn đơn'}</option>)}
       </Select></label>
       {error && <p role="alert" className="text-sm text-rose-700">{error} <button type="button" className="font-semibold underline" onClick={() => { setLoading(true); setRevision(value => value + 1) }}>Thử lại</button></p>}
       {!loading && !error && !orders.length && <p className="text-sm text-on-surface-variant">Không tìm thấy đơn hoàn thành phù hợp.</p>}

@@ -1,7 +1,7 @@
 import { useNavigate } from 'react-router-dom';
 import { usePageHeaderValue } from '@/context/PageHeaderContext';
 import { useAuth } from '@/context/AuthContext';
-import { useNotifications } from '@/hooks/useNotifications';
+import NotificationBell from '@/features/notifications/NotificationBell';
 import StoreAlertSettings from '@/features/alerts/StoreAlertSettings';
 import GlobalSearch from './GlobalSearch';
 
@@ -15,7 +15,6 @@ export default function Topbar({ onMenuClick, menuOpen }: TopbarProps) {
   const { logout, currentRole, user } = useAuth()
   const navigate = useNavigate()
 
-  const { unreadCount } = useNotifications()
   const displayName = user.fullName || user.name || 'Tài khoản'
   const initials = user.initials || displayName.split(' ').filter(Boolean).slice(-2).map((part: string) => part[0]).join('')
   const roleLabel = ({ admin: 'Quản trị viên', agent: 'Chủ cửa hàng', sales_staff: 'Nhân viên bán hàng', delivery_staff: 'Nhân viên giao hàng' } as Record<string, string>)[currentRole || '']
@@ -23,7 +22,6 @@ export default function Topbar({ onMenuClick, menuOpen }: TopbarProps) {
     logout()
     navigate('/login')
   }
-  const handleNotificationsClick = () => navigate('/notifications')
 
   const badgeIcon = currentRole === 'admin' ? 'verified_user' : 'agriculture'
 
@@ -57,18 +55,7 @@ export default function Topbar({ onMenuClick, menuOpen }: TopbarProps) {
         <GlobalSearch />
         <div className="flex items-center gap-1">
           <StoreAlertSettings />
-          <button
-            className="topbar-icon flex items-center justify-center rounded-lg hover:bg-surface-container-low text-on-surface-variant relative transition-colors"
-            title="Thông báo của tôi"
-            aria-label={unreadCount > 0 ? `Thông báo, ${unreadCount} chưa đọc` : 'Thông báo'}
-            type="button"
-            onClick={handleNotificationsClick}
-          >
-            <span className="material-symbols-outlined text-[18px]">notifications</span>
-            {unreadCount > 0 ? (
-              <span aria-hidden="true" className="absolute -top-1 -right-1 min-w-4 h-4 px-1 rounded-full bg-error text-white text-[10px] flex items-center justify-center ring-2 ring-white">{unreadCount > 99 ? '99+' : unreadCount}</span>
-            ) : null}
-          </button>
+          <NotificationBell />
           <button
             className="topbar-icon flex items-center justify-center rounded-lg hover:bg-surface-container-low text-on-surface-variant transition-colors"
             title="Đăng xuất"

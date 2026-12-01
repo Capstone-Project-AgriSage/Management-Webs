@@ -310,11 +310,10 @@ export const router = createBrowserRouter([
           {
             path: 'agent/purchases/receipts',
             element: <RequireRole role={["agent", "sales_staff"]}><DetailListLayout><AgentGoodsReceiptsPage /></DetailListLayout></RequireRole>,
-            children: [{ path: ':id', element: <DetailRoute><GoodsReceiptDetailPage /></DetailRoute> }],
-          },
-          {
-            path: 'agent/purchases/receipts/import',
-            element: <RequireRole role={["agent", "sales_staff"]}><ReceiptImportPage /></RequireRole>,
+            children: [
+              { path: 'import', element: <DetailRoute><ReceiptImportPage /></DetailRoute> },
+              { path: ':id', element: <DetailRoute><GoodsReceiptDetailPage /></DetailRoute> },
+            ],
           },
           {
             path: 'agent/price-lists',

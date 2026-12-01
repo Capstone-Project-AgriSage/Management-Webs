@@ -25,6 +25,7 @@ export interface OrderItemResponse {
 }
 
 export interface OrderResponse {
+  products?: { productName: string; packagingName: string; quantity: number }[]
   id: Uuid; orderNumber: string; source: 'COUNTER' | 'FARMER_WEB' | 'FARMER_MOBILE'
   customerType: 'REGISTERED' | 'WALK_IN'; farmerProfileId: Uuid | null; customerName: string; customerPhone: string | null
   customerGroupId: Uuid | null; priceListId: Uuid | null

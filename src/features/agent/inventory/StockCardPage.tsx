@@ -1,17 +1,18 @@
 import { usePagination } from '@/hooks/usePagination'
-import { useRealtimeRefresh } from '@/hooks/useRealtimeRefresh'
+import { useBusinessDataRefresh } from '@/hooks/useBusinessDataRefresh'
 import Pagination from '@/components/ui/Pagination'
 import ListToolbar from '@/components/ui/ListToolbar'
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Layers } from 'lucide-react';
+import { Layers, RefreshCw } from 'lucide-react';
 import { usePageHeader } from '@/context/PageHeaderContext';
 import { useToast } from '@/context/ToastContext';
 import { describeError } from '@/api/client';
 import { stockApi, type StockCard, type StockLot } from '@/api/stockApi';
 import KpiCard from '@/components/ui/KpiCard'
 import FilterSelect from '@/components/ui/FilterSelect'
-import DateFilter from '@/components/ui/DateFilter'
+import DateInput from '@/components/ui/DateInput'
+import { reportInputClass } from '@/features/agent/reports/reportFilters'
 import EmptyTableRow from '@/components/ui/EmptyTableRow'
 
 import { formatVnd } from '@/utils/money';
@@ -36,7 +37,7 @@ export default function StockCardPage() {
   const [loading, setLoading] = useState(false)
   const request = useRef(0)
   const [revision, setRevision] = useState(0)
-  useRealtimeRefresh(['inventory'], () => setRevision(value => value + 1))
+  useBusinessDataRefresh(() => setRevision(value => value + 1), ['inventory'])
 
   const days = rangeDays(from, to)
   const rangeProblem = !from || !to ? 'Chọn đủ ngày bắt đầu và ngày kết thúc.' : days <= 0 ? 'Ngày kết thúc phải sau hoặc bằng ngày bắt đầu.' : days > MAX_DAYS ? `Khoảng thời gian tối đa ${MAX_DAYS} ngày.` : null
@@ -102,11 +103,32 @@ export default function StockCardPage() {
 
   return (
     <div className="max-w-[1600px] mx-auto flex flex-col gap-space-lg p-space-md">
+      <section aria-label="Tổng hợp thẻ kho" className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm font-semibold text-slate-900">Tổng hợp thẻ kho</h2>
+          <div className="flex flex-wrap items-center gap-2">
+            <DateInput id="sc-from" aria-label="Tổng hợp thẻ kho: từ ngày" className={reportInputClass} value={from} max={to || undefined} onChange={(event) => setFrom(event.target.value)} />
+            <span className="text-slate-400">→</span>
+            <DateInput id="sc-to" aria-label="Tổng hợp thẻ kho: đến ngày" className={reportInputClass} value={to} min={from || undefined} onChange={(event) => setTo(event.target.value)} />
+            <button type="button" aria-label="Làm mới tổng hợp thẻ kho" onClick={() => setRevision(value => value + 1)} disabled={loading || !productId || !!rangeProblem} className="inline-flex h-10 items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-600 disabled:opacity-50">
+              <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />Làm mới
+            </button>
+          </div>
+        </div>
+        <div aria-busy={loading} className="agrisage-summary-grid grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
+          <KpiCard className="border-slate-200 min-h-40" title="Tồn đầu kỳ" value={card ? formatQty(card.openingBaseQuantity) : loading ? '...' : '—'} valueSuffix={card && <span className="text-sm text-slate-500">{unitLabel(unit)}</span>} />
+          <KpiCard className="border-slate-200 min-h-40" title="Tổng nhập" value={card ? formatQty(totals.inQty) : loading ? '...' : '—'} valueClassName="text-emerald-700" valueSuffix={card && <span className="text-sm text-slate-500">{unitLabel(unit)}</span>} />
+          <KpiCard className="border-slate-200 min-h-40" title="Tổng xuất" value={card ? formatQty(totals.outQty) : loading ? '...' : '—'} valueClassName="text-amber-700" valueSuffix={card && <span className="text-sm text-slate-500">{unitLabel(unit)}</span>} />
+          <KpiCard className="border-slate-200 min-h-40" title="Tồn cuối kỳ" value={card ? formatQty(card.closingBaseQuantity) : loading ? '...' : '—'} valueSuffix={card && <span className="text-sm text-slate-500">{unitLabel(unit)}</span>} />
+        </div>
+        {card && <p className="text-xs text-slate-500">Kết quả theo bộ lọc: <strong className="font-medium">{card.lines.length} dòng phát sinh</strong></p>}
+        <p className="text-xs text-slate-500">{productId ? 'Số liệu của sản phẩm và lô đã chọn trong kỳ, gồm tất cả các trang. Tồn đầu kỳ + tổng nhập − tổng xuất = tồn cuối kỳ.' : 'Chọn sản phẩm bên dưới để xem tổng hợp và chi tiết thẻ kho.'}</p>
+        {rangeProblem && <p className="text-sm text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2" role="alert">{rangeProblem}</p>}
+      </section>
+
       <ListToolbar onClear={() => { pick(null); setFrom(monthStartInput()); setTo(todayInput()) }}>
         <ProductPicker label="Sản phẩm" value={product} onChange={pick} pendingLabel={productId && !product ? 'Đang tải sản phẩm...' : null} />
-        <DateFilter id="sc-from" label="Từ ngày" value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} />
-        <DateFilter id="sc-to" label="Đến ngày" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} />
-<div>
+        <div>
           <FilterSelect
             label="Lô hàng"
             value={lotId}
@@ -119,12 +141,6 @@ export default function StockCardPage() {
           />
         </div>
       </ListToolbar>
-
-      {rangeProblem ? (
-        <p className="text-sm text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2" role="alert">
-          {rangeProblem}
-        </p>
-      ) : null}
 
       {!productId ? (
         <div className="rounded-xl bg-surface-container-lowest border border-outline-variant shadow-sm py-16 flex flex-col items-center text-center gap-2">
@@ -140,13 +156,6 @@ export default function StockCardPage() {
         </div>
       ) : (
         <>
-          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-            <KpiCard title="Tồn đầu kỳ" value={card ? formatQty(card.openingBaseQuantity) : '...'} valueSuffix={<span className="text-sm text-slate-500">{unitLabel(unit)}</span>} />
-            <KpiCard title="Tổng nhập" value={card ? formatQty(totals.inQty) : '...'} valueClassName="text-emerald-700" valueSuffix={<span className="text-sm text-slate-500">{unitLabel(unit)}</span>} />
-            <KpiCard title="Tổng xuất" value={card ? formatQty(totals.outQty) : '...'} valueClassName="text-amber-700" valueSuffix={<span className="text-sm text-slate-500">{unitLabel(unit)}</span>} />
-            <KpiCard title="Tồn cuối kỳ" value={card ? formatQty(card.closingBaseQuantity) : '...'} valueSuffix={<span className="text-sm text-slate-500">{unitLabel(unit)}</span>} subtitle={card ? `${card.lines.length} dòng phát sinh` : undefined} />
-          </div>
-
           <div className="bg-surface-container-lowest rounded-xl border border-outline-variant shadow-sm overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-left">

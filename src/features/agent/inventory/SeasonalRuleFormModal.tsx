@@ -64,7 +64,9 @@ export default function SeasonalRuleFormModal({ rule, draft = null, onClose, onS
   }
   const title = rule ? 'Sửa quy tắc mùa vụ' : source ? 'Tạo quy tắc mùa vụ từ gợi ý' : 'Thêm quy tắc mùa vụ'
   return <DetailModal open onClose={onClose} busy={busy} widthClassName="max-w-3xl"><ModalLayout header={<h3 className="text-lg font-semibold">{title}</h3>}>
-    <form onSubmit={save} className="space-y-4">
+    <form onSubmit={save} className="space-y-5">
+      <fieldset disabled={busy} className="space-y-5">
+      <div className="grid grid-cols-3 gap-2 rounded-xl bg-emerald-50 p-3 text-xs text-emerald-900"><span><strong className="block">01 · Mùa vụ</strong>Lịch và khu vực</span><span><strong className="block">02 · Nhu cầu</strong>Thời gian chuẩn bị</span><span><strong className="block">03 · Sản phẩm</strong>Mục tiêu tồn</span></div>
       {error && <p role="alert" className="text-sm text-rose-700">{error}</p>}
       {source ? <DraftNote draft={source} /> : <p className="text-sm text-slate-500">Lịch chuẩn bị nhập hàng theo từng vụ/năm. Không thay đổi lịch thu nợ theo vụ.</p>}
       <label className="block text-sm font-medium space-y-1">Tên quy tắc<input className={input} maxLength={150} required value={name} onChange={e => setName(e.target.value)} /></label>
@@ -88,6 +90,9 @@ export default function SeasonalRuleFormModal({ rule, draft = null, onClose, onS
         <button type="button" aria-label={`Bỏ ${line.product.productName}`} className="text-rose-700" onClick={() => setLines(current => current.filter((_, i) => i !== index))}>Bỏ</button>
       </div>)}</div>
       <label className="flex gap-2 text-sm"><input type="checkbox" checked={active} onChange={e => setActive(e.target.checked)} />Đang áp dụng</label>
+      {!lines.length && <p className="rounded-xl border border-dashed p-5 text-center text-sm text-slate-500">Tìm và thêm sản phẩm để đặt mục tiêu tồn cho mùa vụ.</p>}
+      <p className="rounded-xl bg-slate-50 p-3 text-sm text-slate-600">Ví dụ: hệ số 1,5 tương ứng nhu cầu dự kiến bằng 150% bình thường. Mục tiêu tồn nhập theo đơn vị cơ sở; để trống nếu muốn hệ thống tự tính.</p>
+      </fieldset>
       <div className="flex justify-end gap-3"><button type="button" disabled={busy} onClick={onClose} className="px-4 py-2 border rounded-lg">Hủy</button><button disabled={busy} className="px-4 py-2 bg-emerald-600 text-white rounded-lg disabled:opacity-50">{busy ? 'Đang lưu...' : 'Lưu quy tắc'}</button></div>
     </form>
   </ModalLayout></DetailModal>

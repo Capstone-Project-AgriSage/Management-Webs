@@ -1,4 +1,5 @@
 import PermissionAction from '@/components/auth/PermissionAction'
+import { useDetailBusy } from '@/hooks/useDetailBusy'
 import { useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Download, FileUp, ListChecks } from 'lucide-react';
@@ -33,6 +34,7 @@ export default function ReceiptImportPage() {
   const [preview, setPreview] = useState<ReceiptImportPreview | null>(null)
   const [fileProblem, setFileProblem] = useState<string | null>(null)
   const [busy, setBusy] = useState<null | 'template' | 'preview' | 'import'>(null)
+  useDetailBusy(busy !== null)
 
   const header = (): ReceiptHeaderInput => ({
     supplierId,
@@ -79,10 +81,10 @@ export default function ReceiptImportPage() {
 
   const failure = (err: unknown, fallback: string) => {
     if (err instanceof ApiError && err.errors?.file) {
-      setFileProblem(err.errors.file.join(' '))
+      setFileProblem(err.errors.file.map(translateImportMessage).join(' '))
     } else if (err instanceof ApiError && err.status === 422 && err.errors) {
-      const lines = Object.entries(err.errors).flatMap(([row, msgs]) => msgs.map((m) => `${row}: ${m}`))
-      setFileProblem(`${err.detail ?? 'File có dòng không hợp lệ.'} ${lines.slice(0, 5).join(' | ')}`)
+      const lines = Object.entries(err.errors).flatMap(([row, msgs]) => msgs.map((m) => `${row.replace(/^row /i, 'Dòng ')}: ${translateImportMessage(m)}`))
+      setFileProblem(`File có dòng không hợp lệ, chưa lưu dữ liệu. ${lines.slice(0, 5).join(' · ')}`)
     } else {
       showToast(describeError(err, fallback), 'error')
     }
@@ -120,7 +122,7 @@ export default function ReceiptImportPage() {
 
   return (
     <div className="max-w-[1600px] mx-auto flex flex-col gap-space-lg p-space-md">
-      <Link to={RECEIPTS_BASE} className="inline-flex items-center gap-1 text-sm font-medium text-slate-600 hover:text-slate-900 w-fit">
+      <Link to={RECEIPTS_BASE} onClick={(event) => { if (busy !== null) event.preventDefault() }} aria-disabled={busy !== null} className="inline-flex items-center gap-1 text-sm font-medium text-slate-600 hover:text-slate-900 w-fit aria-disabled:opacity-50">
         <ArrowLeft size={16} /> Danh sách phiếu nhập
       </Link>
 
@@ -128,7 +130,7 @@ export default function ReceiptImportPage() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h3 className="font-semibold text-on-surface">1. Tải file mẫu</h3>
-            <p className="text-sm text-on-surface-variant">Mẫu có sẵn danh sách sản phẩm và quy cách nhập của cửa hàng, kèm hướng dẫn điền. Mỗi file tối đa 500 dòng, 2 MB.</p>
+            <p className="text-sm text-on-surface-variant">Mẫu tiếng Việt gồm Nhập hàng, Sản phẩm và Hướng dẫn. Điền từ dòng 6 tại trang Nhập hàng. Tối đa 500 dòng, 2 MB. Mẫu tiếng Anh cũ vẫn được hỗ trợ.</p>
           </div>
           <button
             type="button"
@@ -139,10 +141,16 @@ export default function ReceiptImportPage() {
             <Download size={16} /> {busy === 'template' ? 'Đang tải...' : 'Tải file mẫu (.xlsx)'}
           </button>
         </div>
+        <dl className="grid gap-3 text-sm text-slate-700 sm:grid-cols-3">
+          <div><dt className="font-semibold">Ngày tháng</dt><dd>Gõ 2028-06-30 cho ngày 30/06/2028. Ngày sản xuất có thể để trống nếu không có thông tin.</dd></div>
+          <div><dt className="font-semibold">Giá nhập / quy cách (đ)</dt><dd>Gõ 80000 cho 80.000 đồng. Chọn chai thì nhập giá 1 chai, chọn thùng thì nhập giá 1 thùng. Không nhập tổng tiền.</dd></div>
+          <div><dt className="font-semibold">Số lô nhà sản xuất</dt><dd>Chép LOT / Batch / Số lô trên bao bì, giữ cả số 0 đầu. Không dùng mã sản phẩm hay số hóa đơn. Xem cột bắt buộc tại trang Sản phẩm.</dd></div>
+        </dl>
       </div>
 
       <div className="bg-surface-container-lowest rounded-xl border border-outline-variant shadow-sm p-4 space-y-4">
         <h3 className="font-semibold text-on-surface">2. Thông tin phiếu và file đã điền</h3>
+        <fieldset disabled={busy !== null} className="contents">
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
           <div className="space-y-1">
             <label className="text-sm font-medium text-slate-700" htmlFor="im-supplier">
@@ -176,7 +184,7 @@ export default function ReceiptImportPage() {
           <input id="im-note" className={inputClassName} maxLength={1000} value={note} onChange={(e) => changed(setNote)(e.target.value)} />
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <input ref={fileInput} id="im-file" type="file" accept=".xlsx" className="sr-only" onChange={(e) => pickFile(e.target.files?.[0] ?? null)} />
+          <input ref={fileInput} id="im-file" type="file" accept=".xlsx" className="sr-only" onChange={(e) => { pickFile(e.target.files?.[0] ?? null); e.target.value = '' }} />
           <button type="button" onClick={() => fileInput.current?.click()} className="inline-flex items-center gap-2 h-10 px-4 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-sm font-medium shadow-sm">
             <FileUp size={16} /> Chọn file Excel
           </button>
@@ -195,6 +203,7 @@ export default function ReceiptImportPage() {
             {fileProblem}
           </p>
         ) : null}
+        </fieldset>
       </div>
 
       {preview ? (
@@ -225,16 +234,17 @@ export default function ReceiptImportPage() {
                   <th className="py-3 px-3 font-medium">Sản phẩm</th>
                   <th className="py-3 px-3 font-medium">Quy cách</th>
                   <th className="py-3 px-3 font-medium text-right">Số lượng</th>
-                  <th className="py-3 px-3 font-medium text-right">Đơn giá</th>
+                  <th className="py-3 px-3 font-medium text-right">Giá nhập / quy cách (đ)</th>
                   <th className="py-3 px-3 font-medium">Số lô</th>
                   <th className="py-3 px-3 font-medium">Hạn dùng</th>
+                  <th className="py-3 px-3 font-medium">Ngày sản xuất</th>
                   <th className="py-3 px-3 font-medium text-right">Thành tiền</th>
                   <th className="py-3 px-4 font-medium">Lỗi</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-outline-variant/50 text-sm">
                 {preview.rows.length === 0 ? (
-                  <EmptyTableRow colSpan={9} message="File không có dòng dữ liệu." />
+                  <EmptyTableRow colSpan={10} message="File không có dòng dữ liệu. Điền tại trang Nhập hàng từ dòng 6 rồi lưu và chọn lại file." />
                 ) : (
                   preview.rows.map((r) => (
                     <tr key={r.rowNumber} className={r.errors.length > 0 ? 'bg-rose-50' : ''}>
@@ -248,6 +258,7 @@ export default function ReceiptImportPage() {
                       <td className="py-2.5 px-3 text-right tabular-nums whitespace-nowrap">{r.unitCost === null ? '-' : formatVnd(r.unitCost)}</td>
                       <td className="py-2.5 px-3 font-mono text-xs">{r.lotNumber ?? '-'}</td>
                       <td className="py-2.5 px-3 whitespace-nowrap">{r.expiryDate ? formatDate(r.expiryDate) : '-'}</td>
+                      <td className="py-2.5 px-3 whitespace-nowrap">{r.manufactureDate ? formatDate(r.manufactureDate) : '-'}</td>
                       <td className="py-2.5 px-3 text-right tabular-nums whitespace-nowrap">{r.lineTotalAmount === null ? '-' : formatVnd(r.lineTotalAmount)}</td>
                       <td className="py-2.5 px-4 text-xs text-rose-700 min-w-[240px]">
                         {r.errors.map((e, i) => (

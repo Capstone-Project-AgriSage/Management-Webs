@@ -18,6 +18,7 @@ export default function ExchangeRequestForm({ orderId, formId, onCreated, onStat
  const [source, setSource] = useState<Exchangeable | null>(null)
  const [quantities, setQuantities] = useState<Record<string, number>>({})
  const [reason, setReason] = useState('')
+ const [reasonTouched, setReasonTouched] = useState(false)
  const [search, setSearch] = useState('')
  const [products, setProducts] = useState<Product[]>([])
  const [product, setProduct] = useState<Product | null>(null)
@@ -34,7 +35,7 @@ export default function ExchangeRequestForm({ orderId, formId, onCreated, onStat
   exchangesApi.exchangeable(orderId).then(r => { if (active) setSource(r) }).catch(e => { if (active) setError(e.message) })
   return () => { active = false }
  }, [orderId, revision])
- const canSubmit = Boolean(source && reason.trim() && replacements.length && Object.values(quantities).some(value => value > 0))
+ const canSubmit = Boolean(source && !source.exchangeBlockedReason && source.items.some(item => item.returnableBaseQuantity > 0 && item.sources.some(s => s.returnableBaseQuantity > 0)) && reason.trim() && replacements.length && Object.values(quantities).some(value => value > 0))
  useEffect(() => { onStateChange({ busy, canSubmit }) }, [busy, canSubmit, onStateChange])
  const searchProducts = async () => {
   setSearchBusy(true); setError('')
@@ -49,7 +50,7 @@ export default function ExchangeRequestForm({ orderId, formId, onCreated, onStat
   finally { setSearchBusy(false) }
  }
  const submit = async () => {
-  if (!source || busy) return
+  if (!source || busy || source.exchangeBlockedReason) return
   const items: ExchangeRequest['items'] = []
   source.items.forEach(i => i.sources.forEach((s, index) => {
    const q = quantities[`${i.orderItemId}:${index}`] ?? 0
@@ -73,7 +74,7 @@ export default function ExchangeRequestForm({ orderId, formId, onCreated, onStat
  }
  return <form id={formId} className="space-y-5 text-on-surface" onSubmit={event => { event.preventDefault(); void submit() }}>
   {error && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
-  {!source ? error ? <button type="button" className={exchangeSecondary} onClick={() => { setError(''); setRevision(revision + 1) }}>Tải lại điều kiện đổi hàng</button> : <p role="status" className="py-6 text-sm text-on-surface-variant">Đang tải điều kiện đổi hàng...</p> : <>
+  {!source ? error ? <button type="button" className={exchangeSecondary} onClick={() => { setError(''); setRevision(revision + 1) }}>Tải lại điều kiện đổi hàng</button> : <p role="status" className="py-6 text-sm text-on-surface-variant">Đang tải điều kiện đổi hàng...</p> : source.exchangeBlockedReason || !source.items.some(item => item.returnableBaseQuantity > 0 && item.sources.some(s => s.returnableBaseQuantity > 0)) ? <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-900">{source.exchangeBlockedReason || 'Đơn hàng không còn số lượng đủ điều kiện đổi.'}</p> : <>
    <section className={exchangeSection}>
     <div><h2 className="font-semibold">Hàng thu hồi từ {source.orderNumber}</h2><p className="mt-1 text-sm text-on-surface-variant">Nhập số lượng theo đơn vị cơ sở. Hàng đã trả hoặc đang xử lý trả/đổi đã được trừ khỏi số còn lại.</p></div>
     {source.items.map(item => <fieldset key={item.orderItemId} disabled={busy} className="space-y-3 rounded-lg border border-outline-variant p-4">
@@ -102,7 +103,8 @@ export default function ExchangeRequestForm({ orderId, formId, onCreated, onStat
     {replacements.length > 0 ? <div className="overflow-x-auto rounded-lg border border-outline-variant"><table className="w-full text-left text-sm"><thead className="bg-surface-container-low text-on-surface-variant"><tr><th className="px-3 py-2 font-medium">Sản phẩm / Quy cách</th><th className="px-3 py-2 text-right font-medium">Số lượng</th><th className="px-3 py-2 text-right font-medium">Thao tác</th></tr></thead><tbody className="divide-y divide-outline-variant">{replacements.map((item, index) => <tr key={`${item.storeProductId}:${item.productPackagingId}`}><td className="px-3 py-3">{item.name}</td><td className="px-3 py-3 text-right tabular-nums">{item.quantity}</td><td className="px-3 py-3 text-right"><button type="button" aria-label={`Bỏ ${item.name}`} disabled={busy} onClick={() => setReplacements(replacements.filter((_, position) => position !== index))} className="inline-flex items-center gap-1.5 text-rose-700 hover:underline disabled:opacity-50"><Trash2 size={15} aria-hidden="true" /> Bỏ dòng</button></td></tr>)}</tbody></table></div> : <p className="rounded-lg bg-surface-container-low p-3 text-sm text-on-surface-variant">Chưa chọn sản phẩm thay thế.</p>}
    </section>
    <section className={exchangeSection}>
-    <label className="block space-y-1.5 text-sm font-medium">Lý do đổi hàng<textarea className={input} maxLength={1000} rows={3} value={reason} disabled={busy} onChange={event => setReason(event.target.value)} placeholder="Mô tả lý do khách hàng muốn đổi sản phẩm" /></label>
+    <label className="block space-y-1.5 text-sm font-medium">Lý do đổi hàng<textarea className={input} required aria-invalid={reasonTouched && !reason.trim()} aria-describedby={reasonTouched && !reason.trim() ? `${formId}-reason-error` : undefined} maxLength={1000} rows={3} value={reason} disabled={busy} onChange={event => setReason(event.target.value)} onBlur={() => setReasonTouched(true)} placeholder="Mô tả lý do khách hàng muốn đổi sản phẩm" /></label>
+    {reasonTouched && !reason.trim() && <p id={`${formId}-reason-error`} role="alert" className="text-sm text-rose-700">Vui lòng nhập lý do đổi hàng.</p>}
     <p className="text-sm text-on-surface-variant">Giá hàng thay thế được xác định khi gửi yêu cầu. Tiền chênh lệch được chốt sau khi kiểm tra hàng và đối trừ công nợ.</p>
    </section>
   </>}

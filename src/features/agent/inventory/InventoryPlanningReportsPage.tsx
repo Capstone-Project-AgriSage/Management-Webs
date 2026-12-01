@@ -8,8 +8,7 @@ import FilterSelect from '@/components/ui/FilterSelect'
 import ServerPagination from '@/components/ui/ServerPagination'
 import EmptyTableRow from '@/components/ui/EmptyTableRow'
 import KpiCard from '@/components/ui/KpiCard'
-import DetailModal from '@/components/ui/DetailModal'
-import ModalLayout from '@/components/ui/ModalLayout'
+import InventoryAnalysisDetail from './InventoryAnalysisDetail'
 import { usePageHeader } from '@/context/PageHeaderContext'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { useRealtimeRefresh } from '@/hooks/useRealtimeRefresh'
@@ -67,9 +66,6 @@ export default function InventoryPlanningReportsPage() {
         <td className="px-4 py-3"><strong>{r.productName}</strong><p className="text-xs text-slate-500">{r.sku} · {r.lotNumber ?? 'Không số lô'}</p></td><td className="px-4 py-3">{formatDate(r.expiryDate)}</td><td className="px-4 py-3">{r.onHandBaseQuantity} / {r.reservedBaseQuantity}</td><td className="px-4 py-3">{r.atRiskBaseQuantity === null ? 'Chưa xác định' : formatQtyUnit(r.atRiskBaseQuantity, r.baseUnit)}</td><td className="px-4 py-3">{r.atRiskValue === null ? 'Chưa xác định' : formatVnd(r.atRiskValue)}</td><td className="px-4 py-3">{riskLabels[r.dataStatus] ?? r.dataStatus}</td><td className="px-4 py-3 text-right"><RowActionsMenu triggerLabel={`Thao tác lô ${r.lotNumber ?? r.productName}`} actions={[{ label: 'Xem chi tiết', icon: 'visibility', onClick: () => setSelected(r) }]} /></td>
       </tr>)}</tbody>
     </table></div><ServerPagination page={page} pageSize={10} totalCount={data?.result.totalCount ?? 0} totalPages={data?.result.totalPages ?? 0} unitLabel={tab === 'velocity' ? 'sản phẩm' : 'lô'} onPageChange={setPage} /></div>
-    {selected && <DetailModal open onClose={() => setSelected(null)}><ModalLayout header={<h3 className="text-lg font-semibold">{selected.productName}</h3>}>
-      <p className="text-sm">{selected.sku}</p>{'inventoryLotId' in selected ? <><p>Lô {selected.lotNumber ?? 'không số'} · {formatDate(selected.expiryDate)} · {selected.lotStatus}</p><p>{riskLabels[selected.dataStatus]}</p><p>Rủi ro: {selected.atRiskBaseQuantity === null ? 'Chưa đủ cơ sở tính' : formatQtyUnit(selected.atRiskBaseQuantity, selected.baseUnit)}</p><p className="text-sm text-slate-500">Lô đã hết hạn tính toàn bộ lượng còn tồn. Lô chưa hết hạn chỉ dự báo lượng chưa giữ cho đơn. Việc xuất hủy cần thao tác điều chỉnh kho hiện có.</p></> : <><p>Lần xuất bán gần nhất trong kỳ: {selected.lastSaleDate ? formatDate(selected.lastSaleDate) : 'Không có'}</p><p>{selected.dataStatus === 'INSUFFICIENT_HISTORY' ? 'Chưa đủ dữ liệu dự báo.' : 'Bình quân từ lượng xuất bán ròng trong kỳ theo dõi.'}</p></>}
-      <Link className="text-sm text-emerald-700" to={`/agent/inventory/stock-card?storeProductId=${selected.storeProductId}`}>Xem thẻ kho sản phẩm</Link>
-    </ModalLayout></DetailModal>}
+    {selected && <InventoryAnalysisDetail item={selected} historyDays={Number(history)} period={data?.type === 'velocity' ? `${formatDate(data.result.fromDate)} – ${formatDate(data.result.toDate)}` : undefined} onClose={() => setSelected(null)} />}
   </div>
 }

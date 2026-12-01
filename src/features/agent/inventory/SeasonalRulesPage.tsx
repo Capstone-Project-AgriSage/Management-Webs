@@ -9,8 +9,7 @@ import ServerPagination from '@/components/ui/ServerPagination'
 import EmptyTableRow from '@/components/ui/EmptyTableRow'
 import KpiCard from '@/components/ui/KpiCard'
 import ConfirmModal from '@/components/ui/ConfirmModal'
-import DetailModal from '@/components/ui/DetailModal'
-import ModalLayout from '@/components/ui/ModalLayout'
+import SeasonalRuleDetail from './SeasonalRuleDetail'
 import { usePageHeader } from '@/context/PageHeaderContext'
 import { useToast } from '@/context/ToastContext'
 import { usePermission } from '@/context/PermissionContext'
@@ -83,10 +82,7 @@ export default function SeasonalRulesPage() {
       </tr>)}</tbody>
     </table></div><ServerPagination page={page} pageSize={10} totalCount={data?.totalCount ?? 0} totalPages={data?.totalPages ?? 0} unitLabel="quy tắc" onPageChange={setPage} /></div>
     {editing && <SeasonalRuleFormModal rule={editing === 'new' ? null : editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); setPage(1); refresh(); showToast('Đã lưu quy tắc mùa vụ.', 'success') }} />}
-    {detail && <DetailModal open onClose={() => setDetail(null)}><ModalLayout header={<h3 className="text-lg font-semibold">{detail.name}</h3>}>
-      <p className="text-sm">{detail.cropType} · {detail.region ?? 'Khu vực phục vụ của đại lý'}</p><p>{formatDate(detail.startsOn)} – {formatDate(detail.endsOn)} · Chuẩn bị trước {detail.prepareDays} ngày · Hệ số {detail.demandFactor}</p>
-      <ul className="divide-y">{detail.items.map(i => <li key={i.storeProductId} className="py-3 text-sm"><strong>{i.productName}</strong> · {i.sku}<p className="text-slate-500">Mục tiêu: {i.targetStockLevelBase === null ? 'Theo cấu hình sản phẩm / lịch sử bán' : `${i.targetStockLevelBase} đơn vị cơ sở`}</p></li>)}</ul>
-    </ModalLayout></DetailModal>}
+    {detail && <SeasonalRuleDetail rule={detail} onClose={() => setDetail(null)} onEdit={canManage ? () => { setEditing(detail); setDetail(null) } : undefined} />}
     <ConfirmModal open={!!deactivate} title="Ngừng áp dụng quy tắc" message={`Ngừng áp dụng “${deactivate?.name ?? ''}”? Kế hoạch nhập sẽ được tính lại, lịch sử quy tắc vẫn được giữ.`} confirmLabel="Ngừng áp dụng" tone="danger" busy={busy} onConfirm={() => void confirmDeactivate()} onClose={() => setDeactivate(null)} />
   </div>
 }

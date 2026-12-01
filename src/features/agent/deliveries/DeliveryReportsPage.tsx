@@ -108,7 +108,7 @@ export default function DeliveryReportsPage() {
 
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-space-md">
             {/* Chart: Hiệu suất theo tài xế / ngày */}
-            <div className="lg:col-span-2 flex flex-col">
+            <div className="lg:col-span-2 flex min-w-0 flex-col">
               <h3 className="font-title-md text-title-md font-bold text-on-surface mb-space-lg">
                 {groupBy === 'STAFF' ? 'Kết quả giao hàng theo Tài xế' : 'Tiến độ giao hàng theo Ngày'}
               </h3>
@@ -128,6 +128,12 @@ export default function DeliveryReportsPage() {
                     <Bar dataKey="failed" name="Thất bại" stackId="a" fill="#ef4444" radius={[4, 4, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
+              </div>
+              <div className="overflow-x-auto">
+                <table aria-label="Chi tiết hiệu quả giao hàng" className="w-full min-w-[640px] text-sm text-left">
+                  <thead><tr className="border-b border-outline-variant">{[groupBy === 'STAFF' ? 'Tài xế' : 'Ngày', 'Chuyến', 'Lượt giao', 'Thành công', 'Giao một phần', 'Thất bại'].map(label => <th key={label} className="px-3 py-2 whitespace-nowrap">{label}</th>)}</tr></thead>
+                  <tbody>{data.rows.map(row => <tr key={row.key} className="border-b border-outline-variant/50"><th scope="row" className="px-3 py-2 font-medium">{row.label || row.key}</th>{[row.deliveries, row.attempts, row.successful, row.partial, row.failed].map((value, index) => <td key={index} className="px-3 py-2 tabular-nums">{value}</td>)}</tr>)}{data.rows.length === 0 && <tr><td colSpan={6} className="px-3 py-4 text-on-surface-variant">Không có dữ liệu giao hàng trong kỳ.</td></tr>}</tbody>
+                </table>
               </div>
             </div>
 
@@ -152,6 +158,10 @@ export default function DeliveryReportsPage() {
                     Không có dữ liệu
                   </div>
                 )}
+                <table aria-label="Chi tiết lý do giao thất bại" className="mt-3 w-full text-sm text-left">
+                  <thead><tr className="border-b border-outline-variant"><th className="px-2 py-2">Lý do</th><th className="px-2 py-2 text-right">Số lần</th></tr></thead>
+                  <tbody>{data.failureReasons.map(reason => <tr key={reason.code}><th scope="row" className="px-2 py-2 font-normal">{labelOf(FAILURE_REASON_LABEL, reason.code)}</th><td className="px-2 py-2 text-right tabular-nums">{reason.count}</td></tr>)}</tbody>
+                </table>
               </div>
 
               <div className="flex-1 flex flex-col">
@@ -173,6 +183,10 @@ export default function DeliveryReportsPage() {
                     Không có dữ liệu
                   </div>
                 )}
+                <table aria-label="Chi tiết sự cố giao hàng" className="mt-3 w-full text-sm text-left">
+                  <thead><tr className="border-b border-outline-variant"><th className="px-2 py-2">Sự cố</th><th className="px-2 py-2 text-right">Đang xử lý</th><th className="px-2 py-2 text-right">Đã xử lý</th></tr></thead>
+                  <tbody>{data.incidents.map(incident => <tr key={incident.incidentType}><th scope="row" className="px-2 py-2 font-normal">{INCIDENT_LABELS[incident.incidentType] || incident.incidentType}</th><td className="px-2 py-2 text-right tabular-nums">{incident.open}</td><td className="px-2 py-2 text-right tabular-nums">{incident.resolved}</td></tr>)}</tbody>
+                </table>
               </div>
             </div>
           </div>

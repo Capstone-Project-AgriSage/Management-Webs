@@ -116,7 +116,7 @@ export default function InventoryReportsPage() {
           try { await replenishmentApi.exportMovement({ fromDate: from, toDate: to, categoryId: categoryId || undefined, search: search.trim() || undefined }); showToast('Đã tải báo cáo Excel.', 'success') }
           catch (err) { showToast(describeError(err, 'Không xuất được Excel.'), 'error') }
           finally { setExporting(false) }
-        }}>{exporting ? 'Đang xuất...' : 'Xuất Excel'}</button>}
+        }}>{exporting ? 'Đang xuất...' : 'Xuất Excel tiếng Việt'}</button>}
       </div>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="inline-flex rounded-lg border border-slate-200 bg-white p-1 shadow-sm" role="tablist">
@@ -158,6 +158,7 @@ export default function InventoryReportsPage() {
           />
         </div>
       </ListToolbar>
+      {tab === 'movement' && <p className="text-sm text-slate-600">File Excel gồm báo cáo và trang Hướng dẫn. Số lượng theo đơn vị cơ sở, giá trị bằng đồng (VND), kỳ báo cáo theo ngày/tháng/năm. File xuất toàn bộ kết quả theo bộ lọc, không chỉ trang đang xem.</p>}
 
       <div className="agrisage-summary-grid grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4" aria-busy={loading}>
         {summaryMetrics.map(metric => <KpiCard key={metric.title} title={metric.title} value={loading ? '…' : loadError || rangeProblem || metric.value == null ? '—' : metric.money ? formatVnd(metric.value) : metric.value.toLocaleString('vi-VN')} subtitle={tab === 'movement' ? 'Theo kỳ và danh mục đã chọn' : 'Toàn bộ kết quả theo danh mục đã chọn'} />)}

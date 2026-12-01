@@ -91,6 +91,7 @@ export function DebtFollowUpModal({ open, farmerProfileId, customerName, outstan
     if (promised && !promisedDate) return 'Nhập ngày khách hẹn trả.'
     if (promised && (promisedDate < contactDate || promisedDate > addDays(contactDate, 365))) return 'Ngày hẹn trả phải từ ngày liên hệ đến tối đa 1 năm sau.'
     if (promised && amount !== null && (!(amount > 0) || amount > outstanding)) return `Số tiền hẹn phải lớn hơn 0 và không quá dư nợ ${formatVnd(outstanding)}.`
+    if (promised && amount !== null && !/^\d+(?:\.\d{1,2})?$/.test(promisedAmount.trim())) return 'Nhập số tiền với tối đa 2 chữ số thập phân.'
     return null
   })()
 
@@ -151,7 +152,7 @@ export function DebtFollowUpModal({ open, farmerProfileId, customerName, outstan
             </div>
             <div className="space-y-1">
               <label htmlFor="follow-up-promised-amount" className="text-sm font-medium text-slate-700">Số tiền hẹn trả (đ)</label>
-              <input id="follow-up-promised-amount" type="number" min="1" max={outstanding} value={promisedAmount} onChange={event => setPromisedAmount(event.target.value)} className={`${inputClassName} h-10`} />
+              <input id="follow-up-promised-amount" type="number" min="0.01" step="0.01" max={outstanding} value={promisedAmount} onChange={event => setPromisedAmount(event.target.value)} className={`${inputClassName} h-10`} />
               <p className="text-xs text-slate-500">Để trống nếu khách hẹn trả hết phần đang quá hạn.</p>
             </div>
           </>}

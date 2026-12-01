@@ -45,17 +45,34 @@ export function isoToLocalInput(iso: string): string {
 const IMPORT_COLUMN_LABEL: Record<string, string> = {
   Row: 'Dòng',
   SKU: 'Mã sản phẩm',
-  Packaging: 'Quy cách',
-  Quantity: 'Số lượng',
-  UnitCost: 'Đơn giá',
-  LotNumber: 'Số lô',
+  Packaging: 'Quy cách nhập',
+  Quantity: 'Số lượng nhận',
+  UnitCost: 'Giá nhập / quy cách (đ)',
+  LotNumber: 'Số lô nhà sản xuất',
   ExpiryDate: 'Hạn dùng',
   ManufactureDate: 'Ngày sản xuất',
 }
 
 /** Known server messages of the Excel check (and of manual receiving) in Vietnamese; unknown ones stay as the server wrote them. */
 const IMPORT_MESSAGES: [RegExp, string][] = [
-  [/No product of this store has this SKU/i, 'Không có sản phẩm nào của cửa hàng mang mã này (xem sheet Products trong file mẫu).'],
+  [/^Required\.$/i, 'Bắt buộc nhập.'],
+  [/Must be a number.*at most 2 decimals/i, 'Nhập giá mua 1 quy cách, không âm, tối đa 2 số lẻ. Ví dụ 80000, không gõ 80.000đ hay dấu phân cách hàng nghìn.'],
+  [/Use a date cell or the text/i, 'Nhập đủ ngày tháng năm. Gõ 2028-06-30 hoặc 30/06/2028 cho ngày 30 tháng 6 năm 2028.'],
+  [/No product of this store has this SKU/i, 'Không có sản phẩm nào của cửa hàng mang mã này. Đối chiếu trang Sản phẩm trong file mẫu.'],
+  [/No packaging of this product matches/i, 'Quy cách không thuộc sản phẩm này. Chọn đúng cặp mã hàng và quy cách tại trang Sản phẩm.'],
+  [/Several packagings of this product match/i, 'Có nhiều quy cách trùng tên. Dùng mã vạch của đúng quy cách nhập.'],
+  [/Several store products use this store SKU/i, 'Có nhiều sản phẩm trùng mã cửa hàng. Sửa mã sản phẩm trước khi nhập.'],
+  [/misses the column/i, 'File thiếu cột bắt buộc. Tải lại mẫu, giữ nguyên tiêu đề và chỉ điền các dòng hàng.'],
+  [/At most 100 characters/i, 'Tối đa 100 ký tự.'],
+  [/manufactur.*future/i, 'Ngày sản xuất không được sau ngày hiện tại.'],
+  [/manufactur.*after.*expir/i, 'Ngày sản xuất không được sau hạn sử dụng.'],
+  [/not a valid .xlsx/i, 'File không phải bảng tính .xlsx hợp lệ. Tải mẫu mới, điền và lưu lại.'],
+  [/larger than 2 MB/i, 'File vượt quá 2 MB. Chia thành nhiều phiếu nhập.'],
+  [/too large once unpacked/i, 'File Excel quá lớn sau giải nén. Tải mẫu mới và chia nhỏ dữ liệu.'],
+  [/no data rows/i, 'File chưa có hàng nhập. Điền tại trang Nhập hàng từ dòng 6 rồi lưu lại.'],
+  [/more than 500 rows/i, 'File vượt quá 500 dòng hàng. Chia thành nhiều phiếu nhập.'],
+  [/Only .xlsx files/i, 'Chỉ nhận file Excel .xlsx theo mẫu AgriSage.'],
+  [/Upload the filled template/i, 'Chọn file mẫu .xlsx đã điền dữ liệu.'],
   [/Must be a whole number of packages, at least 1/i, 'Số lượng phải là số nguyên từ 1 trở lên.'],
   [/lot number is required/i, 'Sản phẩm này bắt buộc có số lô.'],
   [/expiry date is required/i, 'Sản phẩm này bắt buộc có hạn dùng.'],
@@ -70,5 +87,7 @@ export function importColumnLabel(column: string): string {
 }
 
 export function translateImportMessage(message: string): string {
+  const prefixed = message.match(/^(SKU|Packaging|Quantity|UnitCost|LotNumber|ExpiryDate|ManufactureDate|Row):\s*(.*)$/i)
+  if (prefixed) return `${importColumnLabel(prefixed[1])}: ${translateImportMessage(prefixed[2])}`
   return IMPORT_MESSAGES.find(([re]) => re.test(message))?.[1] ?? message
 }
