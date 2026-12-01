@@ -15,6 +15,7 @@ import { formatVnd } from '@/utils/money';
 import { formatDate, formatDateTime, formatQty, unitLabel } from '@/utils/units';
 import { CONDITION_LABEL, DISPOSITION_LABEL, RETURN_CONDITIONS, RETURN_REASONS, RETURN_STATUS_BADGE_CLASS, returnStatusText } from './returnLabels';
 import RefundsPanel from '../refunds/RefundsPanel'
+import ReturnPickupPanel, { openPickupOf } from './ReturnPickupPanel'
 import { loadOrderInfo, type OrderItemInfo } from './returnContext';
 import { useReturnsBase } from './returnPaths';
 
@@ -156,6 +157,10 @@ export default function ReturnDetailPage() {
   const inspecting = status === 'RECEIVED'
   const settled = ['INSPECTED', 'PARTIALLY_RESOLVED', 'COMPLETED'].includes(status)
   const restockCount = ret.items.filter((i) => i.conditionStatus === 'RESELLABLE').length
+  // FLOW_4 §6a: with a driver collecting the goods, staff receive them only once the driver has picked them up.
+  const pickup = openPickupOf(ret)
+  const byDriver = ret.receiveMethod === 'STORE_PICKUP'
+  const waitingForDriver = byDriver && pickup?.status !== 'PICKED_UP'
 
   return (
     <div className="max-w-[1600px] mx-auto flex flex-col gap-space-lg p-space-md">
@@ -187,7 +192,13 @@ export default function ReturnDetailPage() {
             </>
           ) : null}
           {status === 'APPROVED' ? (
-            <PermissionAction codes={["RETURNS.RECEIVE"]}><button type="button" onClick={() => setDialog('receive')} className="h-10 px-4 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium shadow-sm">
+            <PermissionAction codes={["RETURNS.RECEIVE"]}><button
+              type="button"
+              onClick={() => setDialog('receive')}
+              disabled={waitingForDriver}
+              title={waitingForDriver ? 'Chờ tài xế lấy hàng và mang về cửa hàng' : undefined}
+              className="h-10 px-4 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium shadow-sm disabled:opacity-50"
+            >
               Đã nhận hàng trả về
             </button></PermissionAction>
           ) : null}
@@ -283,6 +294,8 @@ export default function ReturnDetailPage() {
           ) : null}
         </div>
       </div>
+
+      <ReturnPickupPanel ret={ret} onChanged={apply} />
 
       <div className="bg-surface-container-lowest rounded-xl border border-outline-variant shadow-sm overflow-hidden">
         <div className="px-4 py-3 border-b border-outline-variant">
@@ -399,7 +412,11 @@ export default function ReturnDetailPage() {
       <PermissionAction codes={["RETURNS.APPROVE"]}><ConfirmModal
         open={dialog === 'approve'}
         title="Duyệt yêu cầu trả hàng"
-        message="Sau khi duyệt, khách mang hàng về cửa hàng; nhân viên bấm “Đã nhận hàng trả về” rồi kiểm tra từng dòng. Chưa có hàng hay tiền nào thay đổi."
+        message={
+          byDriver
+            ? 'Sau khi duyệt, chọn nhân viên giao hàng đến lấy hàng. Khi tài xế mang hàng về, bấm “Đã nhận hàng trả về” rồi kiểm tra từng dòng. Chưa có hàng hay tiền nào thay đổi.'
+            : 'Sau khi duyệt, khách mang hàng về cửa hàng; nhân viên bấm “Đã nhận hàng trả về” rồi kiểm tra từng dòng. Chưa có hàng hay tiền nào thay đổi.'
+        }
         confirmLabel="Duyệt"
         busy={busy}
         onConfirm={() => run(() => returnsApi.approve(id), 'Đã duyệt yêu cầu trả hàng', 'Không duyệt được yêu cầu')}
@@ -434,7 +451,11 @@ export default function ReturnDetailPage() {
       <PermissionAction codes={["RETURNS.RECEIVE"]}><ConfirmModal
         open={dialog === 'receive'}
         title="Xác nhận đã nhận hàng trả về"
-        message="Hàng khách trả đã thực sự về cửa hàng. Bước tiếp theo là kiểm tra tình trạng từng dòng."
+        message={
+          byDriver && pickup
+            ? `Tài xế ${pickup.assignedToName} đã mang hàng về tới cửa hàng. Bước tiếp theo là kiểm tra tình trạng từng dòng.`
+            : 'Hàng khách trả đã thực sự về cửa hàng. Bước tiếp theo là kiểm tra tình trạng từng dòng.'
+        }
         confirmLabel="Đã nhận hàng"
         busy={busy}
         onConfirm={() => run(() => returnsApi.receive(id), 'Đã ghi nhận hàng trả về', 'Không ghi nhận được')}

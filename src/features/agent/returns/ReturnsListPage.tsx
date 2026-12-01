@@ -10,7 +10,7 @@ import { usePageHeader } from '@/context/PageHeaderContext';
 import { useToast } from '@/context/ToastContext';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { describeError } from '@/api/client';
-import { returnsApi, type ReturnListItem, type ReturnStatus } from '@/api/returnsApi';
+import { returnsApi, type PickupStatus, type ReturnListItem, type ReturnStatus } from '@/api/returnsApi';
 import type { Paged } from '@/api/types';
 
 import FilterSelect from '@/components/ui/FilterSelect'
@@ -18,7 +18,7 @@ import Pagination from '@/components/ui/Pagination'
 import EmptyTableRow from '@/components/ui/EmptyTableRow'
 import { formatVnd } from '@/utils/money';
 import { formatDateTime } from '@/utils/units';
-import { RETURN_STATUS_BADGE_CLASS, RETURN_STATUS_LABEL } from './returnLabels';
+import { PICKUP_STATUS_BADGE_CLASS, PICKUP_STATUS_LABEL, RETURN_STATUS_BADGE_CLASS, RETURN_STATUS_LABEL } from './returnLabels';
 import { useReturnsBase } from './returnPaths';
 
 const PAGE_SIZE = 10
@@ -32,6 +32,7 @@ export default function ReturnsListPage() {
   const [search, setSearch] = useState('')
   const debouncedSearch = useDebouncedValue(search)
   const [status, setStatus] = useState('')
+  const [pickupStatus, setPickupStatus] = useState('')
   const [page, setPage] = useState(1)
   const [data, setData] = useState<Paged<ReturnListItem> | null>(null)
   const [loading, setLoading] = useState(false)
@@ -43,6 +44,7 @@ export default function ReturnsListPage() {
     try {
       const res = await returnsApi.list({
         status: (status || undefined) as ReturnStatus | undefined,
+        pickupStatus: (pickupStatus || undefined) as PickupStatus | undefined,
         search: debouncedSearch.trim() || undefined,
         page,
         pageSize: PAGE_SIZE,
@@ -53,7 +55,7 @@ export default function ReturnsListPage() {
     } finally {
       if (id === request.current) setLoading(false)
     }
-  }, [status, debouncedSearch, page, showToast])
+  }, [status, pickupStatus, debouncedSearch, page, showToast])
 
   useEffect(() => {
     load()
@@ -69,7 +71,7 @@ export default function ReturnsListPage() {
       <ListToolbar search={{ value: search, onChange: (v) => {
               setSearch(v)
               setPage(1)
-            }, placeholder: "Tìm theo mã trả hàng, mã đơn hoặc tên khách..." }} onClear={() => { setSearch(''); setStatus(''); setPage(1) }} actions={<><PermissionAction codes={['RETURNS.CREATE']}><button
+            }, placeholder: "Tìm theo mã trả hàng, mã đơn hoặc tên khách..." }} onClear={() => { setSearch(''); setStatus(''); setPickupStatus(''); setPage(1) }} actions={<><PermissionAction codes={['RETURNS.CREATE']}><button
           type="button"
           onClick={() => navigate(`${base}/new`)}
           className="inline-flex items-center gap-2 h-11 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium shadow-sm"
@@ -84,6 +86,15 @@ export default function ReturnsListPage() {
               setPage(1)
             }}
             options={[{ value: '', label: 'Tất cả trạng thái' }, ...(Object.keys(RETURN_STATUS_LABEL) as ReturnStatus[]).map((s) => ({ value: s, label: RETURN_STATUS_LABEL[s] }))]}
+          />
+<FilterSelect
+            label="Lấy hàng"
+            value={pickupStatus}
+            onChange={(v) => {
+              setPickupStatus(v)
+              setPage(1)
+            }}
+            options={[{ value: '', label: 'Mọi cách nhận hàng' }, ...(['ASSIGNED', 'PICKED_UP', 'FAILED'] as PickupStatus[]).map((s) => ({ value: s, label: PICKUP_STATUS_LABEL[s] }))]}
           />
       </ListToolbar>
 
@@ -115,6 +126,11 @@ export default function ReturnsListPage() {
                     <td className="py-3 px-3">{r.customerName}</td>
                     <td className="py-3 px-3 text-center">
                       <span className={`text-[11px] font-bold px-2 py-0.5 rounded tracking-wide whitespace-nowrap ${RETURN_STATUS_BADGE_CLASS[r.status]}`}>{RETURN_STATUS_LABEL[r.status]}</span>
+                      {r.pickupStatus && r.pickupStatus !== 'CANCELLED' ? (
+                        <span className={`mt-1 block mx-auto w-fit text-[10px] font-semibold px-1.5 py-0.5 rounded whitespace-nowrap ${PICKUP_STATUS_BADGE_CLASS[r.pickupStatus]}`}>{PICKUP_STATUS_LABEL[r.pickupStatus]}</span>
+                      ) : r.receiveMethod === 'STORE_PICKUP' && (r.status === 'REQUESTED' || r.status === 'APPROVED') ? (
+                        <span className="mt-1 block mx-auto w-fit text-[10px] font-semibold px-1.5 py-0.5 rounded whitespace-nowrap bg-sky-50 text-sky-700">Nhân viên đến lấy</span>
+                      ) : null}
                     </td>
                     <td className="py-3 px-3 text-right tabular-nums whitespace-nowrap">{formatVnd(r.totalReturnAmount)}</td>
                     <td className="py-3 px-3 text-right tabular-nums whitespace-nowrap">{r.totalRefundAmount > 0 ? formatVnd(r.totalRefundAmount) : <span className="text-slate-400">-</span>}</td>
