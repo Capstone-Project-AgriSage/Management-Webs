@@ -8,7 +8,7 @@ import { ArrowLeft, Check, Trash2 } from 'lucide-react';
 import { usePageHeader } from '@/context/PageHeaderContext';
 import { useToast } from '@/context/ToastContext';
 import { describeError } from '@/api/client';
-import { returnsApi, type ReturnCondition, type ReturnItem, type SalesReturn } from '@/api/returnsApi';
+import { returnsApi, type ReturnCondition, type ReturnItem, type SalesReturn, type ReturnPickupStaff } from '@/api/returnsApi';
 import { stockApi } from '@/api/stockApi';
 import ConfirmModal from '@/components/ui/ConfirmModal'
 import { formatVnd } from '@/utils/money';
@@ -46,6 +46,21 @@ export default function ReturnDetailPage() {
   const [savingItem, setSavingItem] = useState<string | null>(null)
   useDetailBusy(busy || savingItem !== null)
   const [toRemove, setToRemove] = useState<ReturnItem | null>(null)
+  const [pickupStaff, setPickupStaff] = useState<ReturnPickupStaff[]>([])
+  const [pickupMember, setPickupMember] = useState('')
+  const [pickupError, setPickupError] = useState('')
+  const [pickupLoading, setPickupLoading] = useState(false)
+  const [pickupRevision, setPickupRevision] = useState(0)
+  const canAssignPickup = has('RETURNS.APPROVE')
+  useEffect(() => {
+    if (!canAssignPickup || ret?.status !== 'APPROVED' || ret.collection?.method !== 'STAFF_PICKUP') return
+    let active = true
+    setPickupLoading(true); setPickupError(''); setPickupMember(ret.collection.assignedTo?.storeMemberId ?? '')
+    returnsApi.pickupStaff().then(rows => { if (active) setPickupStaff(rows) })
+      .catch(err => { if (active) setPickupError(describeError(err, 'Không tải được nhân viên lấy hàng')) })
+      .finally(() => { if (active) setPickupLoading(false) })
+    return () => { active = false }
+  }, [canAssignPickup, ret?.id, ret?.status, ret?.collection?.method, ret?.collection?.assignedTo?.storeMemberId, pickupRevision])
 
   usePageHeader({ title: ret ? `Trả hàng ${ret.returnNumber}` : 'Trả hàng', subtitle: 'Duyệt, nhận hàng, kiểm tra tình trạng, nhập lại kho và hoàn tiền' })
 
@@ -231,6 +246,18 @@ export default function ReturnDetailPage() {
         </ol>
       )}
 
+      {ret.collection?.method === 'STAFF_PICKUP' && <section className="space-y-3 rounded-xl border border-outline-variant bg-surface-container-lowest p-4" aria-label="Lấy hàng trả">
+        <h3 className="font-semibold">Địa chỉ lấy hàng trả</h3>
+        {ret.collection.address && <div className="text-sm"><p>{ret.collection.address.recipientName} · {ret.collection.address.recipientPhone}</p><p>{[ret.collection.address.addressLine, ret.collection.address.ward, ret.collection.address.district, ret.collection.address.province].filter(Boolean).join(', ')}</p></div>}
+        {ret.collection.assignedTo ? <p className="text-sm">Nhân viên đến lấy: <strong>{ret.collection.assignedTo.fullName}</strong>{ret.collection.assignedTo.phoneNumber && <> · <a className="underline" href={`tel:${ret.collection.assignedTo.phoneNumber}`}>{ret.collection.assignedTo.phoneNumber}</a></>}</p> : !dead && <p className="text-sm text-slate-500">Chưa phân công nhân viên đến lấy.</p>}
+        {status === 'APPROVED' && canAssignPickup && <div className="flex flex-wrap items-end gap-3">
+          <label className="space-y-1 text-sm"><span className="block">Nhân viên lấy hàng</span><Select className={`${cellInput} min-w-[220px]`} value={pickupMember} disabled={busy || pickupLoading} onChange={e => setPickupMember(e.target.value)}><option value="">{pickupLoading ? 'Đang tải…' : 'Chọn nhân viên'}</option>{pickupStaff.map(member => <option key={member.storeMemberId} value={member.storeMemberId}>{member.fullName}{member.phoneNumber ? ` · ${member.phoneNumber}` : ''}</option>)}</Select></label>
+          <button type="button" className="h-9 rounded-lg bg-emerald-700 px-4 text-sm font-medium text-white disabled:opacity-50" disabled={busy || pickupLoading || !pickupMember || pickupMember === ret.collection.assignedTo?.storeMemberId} onClick={() => void run(() => returnsApi.assignPickup(id, pickupMember), 'Đã phân công nhân viên lấy hàng', 'Không phân công được nhân viên')}>Phân công lấy hàng</button>
+          {pickupError && <p role="alert" className="text-sm text-rose-700">{pickupError} <button type="button" className="underline" onClick={() => setPickupRevision(v => v + 1)}>Tải lại</button></p>}
+          {!pickupLoading && !pickupError && !pickupStaff.length && <p className="text-sm text-slate-500">Không có nhân viên giao hàng đang hoạt động.</p>}
+        </div>}
+      </section>}
+
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <div className="bg-surface-container-lowest rounded-xl border border-outline-variant shadow-sm p-4 lg:col-span-2">
           <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm">
@@ -399,7 +426,7 @@ export default function ReturnDetailPage() {
       <PermissionAction codes={["RETURNS.APPROVE"]}><ConfirmModal
         open={dialog === 'approve'}
         title="Duyệt yêu cầu trả hàng"
-        message="Sau khi duyệt, khách mang hàng về cửa hàng; nhân viên bấm “Đã nhận hàng trả về” rồi kiểm tra từng dòng. Chưa có hàng hay tiền nào thay đổi."
+        message={ret.collection?.method === 'STAFF_PICKUP' ? 'Sau khi duyệt, phân công nhân viên đến địa chỉ đã chọn để lấy hàng. Khi hàng thực sự về cửa hàng, xác nhận nhận hàng và kiểm tra từng dòng.' : 'Sau khi duyệt, khách mang hàng về cửa hàng; nhân viên bấm “Đã nhận hàng trả về” rồi kiểm tra từng dòng. Chưa có hàng hay tiền nào thay đổi.'}
         confirmLabel="Duyệt"
         busy={busy}
         onConfirm={() => run(() => returnsApi.approve(id), 'Đã duyệt yêu cầu trả hàng', 'Không duyệt được yêu cầu')}

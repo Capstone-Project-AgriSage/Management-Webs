@@ -47,6 +47,7 @@ export interface ReturnItem {
 }
 
 export interface SalesReturn {
+  collection?: { method: 'STORE_DROP_OFF' | 'STAFF_PICKUP'; address: { recipientName: string; recipientPhone: string; addressLine: string; province: string; ward: string | null; district: string | null } | null; assignedTo: ReturnPickupStaff | null; assignedAt: string | null } | null
   id: Uuid
   storeId: Uuid
   returnNumber: string
@@ -131,8 +132,11 @@ export interface CreateReturnItem {
   deliveryItemLotAllocationId?: Uuid | null
   originalStockMovementItemId?: Uuid | null
 }
+export interface ReturnPickupStaff { storeMemberId: Uuid; fullName: string; phoneNumber: string | null }
 
 export const returnsApi = {
+  pickupStaff: () => api<ReturnPickupStaff[]>('/api/returns/pickup-staff'),
+  assignPickup: (id: Uuid, storeMemberId: Uuid) => api<SalesReturn>(`/api/returns/${id}/assign-pickup`, { method: 'POST', body: JSON.stringify({ storeMemberId }) }),
   list: (params: { status?: ReturnStatus; orderId?: Uuid; fromDate?: string; toDate?: string; search?: string; page?: number; pageSize?: number }, signal?: AbortSignal) =>
     api<Paged<ReturnListItem>>(`/api/returns${buildQuery(params)}`, { signal }),
 
