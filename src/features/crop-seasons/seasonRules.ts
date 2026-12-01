@@ -1,3 +1,4 @@
+import { MAX_HARVEST_DAYS, latestDebtDay } from '@/utils/debtLimits'
 import type { CropSeason, CropSeasonStatus } from '@/api/cropSeasonsApi'
 
 export const SEASON_STATUS: Record<CropSeasonStatus, { label: string; className: string }> = {
@@ -43,6 +44,10 @@ export function validateSeasonDates(v: SeasonDates): Partial<Record<keyof Season
     errors.harvestStart = 'Ngày bắt đầu thu hoạch phải sau ngày bắt đầu nhận đơn.'
   if (!errors.harvestStart && !errors.harvestEnd && v.harvestEnd <= v.harvestStart)
     errors.harvestEnd = 'Ngày kết thúc thu hoạch phải sau ngày bắt đầu thu hoạch.'
+  if (!errors.harvestStart && !errors.harvestEnd && daysBetween(v.harvestStart, v.harvestEnd) > MAX_HARVEST_DAYS)
+    errors.harvestEnd = `Thời gian thu hoạch không quá ${MAX_HARVEST_DAYS} ngày.`
+  if (!errors.harvestEnd && v.harvestEnd > latestDebtDay())
+    errors.harvestEnd = 'Ngày kết thúc thu hoạch không quá 3 năm kể từ hôm nay.'
   const grace = Number(v.graceDays)
   if (v.graceDays.trim() === '' || !Number.isInteger(grace) || grace < 0 || grace > 365)
     errors.graceDays = 'Ân hạn là số ngày nguyên từ 0 đến 365.'

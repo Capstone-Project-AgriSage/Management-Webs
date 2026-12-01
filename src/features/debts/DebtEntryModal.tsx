@@ -1,3 +1,4 @@
+import { dueDateProblem, latestDebtDay } from '@/utils/debtLimits'
 import PermissionAction from '@/components/auth/PermissionAction'
 import { DueStateBadge, EntryFlags, OriginalDue } from './DebtSeasonBits'
 import { RolloverEntryModal } from './RolloverModals'
@@ -99,7 +100,7 @@ export default function DebtEntryModal({ entryId, onClose, onChanged }: DebtEntr
         title: 'Đổi hạn trả',
         fields: [
           REASON_CODE_FIELD,
-          { key: 'newDueDate', label: 'Hạn trả mới', type: 'date', required: true, min: todayVn(), hint: 'Không được là ngày trong quá khứ.' },
+          { key: 'newDueDate', label: 'Hạn trả mới', type: 'date', required: true, min: todayVn(), max: latestDebtDay(), check: dueDateProblem, hint: 'Từ hôm nay đến tối đa 3 năm.' },
           { key: 'reason', label: 'Lý do', type: 'textarea', required: true },
         ],
         submitLabel: 'Đổi hạn',
