@@ -11,6 +11,56 @@ export type ReturnReason = 'WRONG_PRODUCT' | 'DAMAGED_PRODUCT' | 'QUALITY_ISSUE'
 
 export type ReturnCondition = 'PENDING_INSPECTION' | 'RESELLABLE' | 'DAMAGED' | 'EXPIRED' | 'UNUSABLE'
 
+/** How the goods reach the store (FLOW_4 §6a): the customer brings them, or a delivery staff member collects them. */
+export type ReceiveMethod = 'CUSTOMER_DROP_OFF' | 'STORE_PICKUP'
+
+export type PickupStatus = 'ASSIGNED' | 'PICKED_UP' | 'FAILED' | 'CANCELLED'
+
+export interface PickupContact {
+  name: string
+  phone: string
+  addressLine: string
+  ward: string | null
+  district: string | null
+  province: string
+}
+
+/** One time a driver is sent to collect the goods; newest first on a return. */
+export interface ReturnPickup {
+  id: Uuid
+  status: PickupStatus
+  assignedToUserId: Uuid
+  assignedToName: string
+  assignedToPhone: string | null
+  contactName: string
+  contactPhone: string
+  addressLine: string
+  ward: string | null
+  district: string | null
+  province: string
+  scheduledAt: string | null
+  note: string | null
+  pickedUpAt: string | null
+  proofImageUrl: string | null
+  failedAt: string | null
+  failureReason: string | null
+  cancelledAt: string | null
+  cancelReason: string | null
+  createdAt: string
+}
+
+export interface AssignPickupRequest {
+  assignedToUserId: Uuid
+  contactName: string
+  contactPhone: string
+  addressLine: string
+  ward?: string | null
+  district?: string | null
+  province: string
+  scheduledAt?: string | null
+  note?: string | null
+}
+
 export interface ReturnListItem {
   id: Uuid
   returnNumber: string
@@ -22,6 +72,9 @@ export interface ReturnListItem {
   totalReturnAmount: number
   totalRefundAmount: number
   requestedAt: string
+  receiveMethod: ReceiveMethod
+  /** The open or latest pickup, if a driver was ever sent. */
+  pickupStatus: PickupStatus | null
 }
 
 export interface ReturnItem {
@@ -76,6 +129,12 @@ export interface SalesReturn {
   totalRefundAmount: number
   items: ReturnItem[]
   refunds: Refund[]
+  receiveMethod: ReceiveMethod
+  /** The Farmer's chosen address (app requests). */
+  pickupAddressId: Uuid | null
+  /** Fills the pickup form: the Farmer's chosen address, else the order's delivery address, else their default address. */
+  suggestedPickupContact: PickupContact | null
+  pickups: ReturnPickup[]
 }
 
 /** One place the goods of an order item left the store from (a pickup sale line or a delivery lot allocation). */
@@ -133,7 +192,7 @@ export interface CreateReturnItem {
 }
 
 export const returnsApi = {
-  list: (params: { status?: ReturnStatus; orderId?: Uuid; fromDate?: string; toDate?: string; search?: string; page?: number; pageSize?: number }, signal?: AbortSignal) =>
+  list: (params: { status?: ReturnStatus; pickupStatus?: PickupStatus; orderId?: Uuid; fromDate?: string; toDate?: string; search?: string; page?: number; pageSize?: number }, signal?: AbortSignal) =>
     api<Paged<ReturnListItem>>(`/api/returns${buildQuery(params)}`, { signal }),
 
   get: (id: Uuid) => api<SalesReturn>(`/api/returns/${id}`),
@@ -165,4 +224,19 @@ export const returnsApi = {
 
   /** Manage. Restocks the RESELLABLE lines into their original lot, reduces unpaid debt first and fixes the refund amount. */
   completeInspection: (id: Uuid) => api<SalesReturn>(`/api/returns/${id}/complete-inspection`, { method: 'POST' }),
+
+  /** REQUESTED or APPROVED; switching to CUSTOMER_DROP_OFF calls off a driver who has not collected yet. */
+  changeReceiveMethod: (id: Uuid, receiveMethod: ReceiveMethod) =>
+    api<SalesReturn>(`/api/returns/${id}/receive-method`, { method: 'PUT', body: JSON.stringify({ receiveMethod }) }),
+
+  /** APPROVED and no open pickup: sends a delivery staff member to collect the goods. */
+  assignPickup: (id: Uuid, data: AssignPickupRequest) =>
+    api<SalesReturn>(`/api/returns/${id}/pickup`, { method: 'POST', body: JSON.stringify(data) }),
+
+  /** Changes the ASSIGNED pickup; another driver cancels the old one and assigns a new one. */
+  changePickup: (id: Uuid, data: AssignPickupRequest) =>
+    api<SalesReturn>(`/api/returns/${id}/pickup`, { method: 'PUT', body: JSON.stringify(data) }),
+
+  cancelPickup: (id: Uuid, reason: string) =>
+    api<SalesReturn>(`/api/returns/${id}/pickup/cancel`, { method: 'POST', body: JSON.stringify({ reason }) }),
 }

@@ -1,4 +1,4 @@
-import type { ReturnCondition, ReturnReason, ReturnStatus } from '@/api/returnsApi'
+import type { PickupStatus, ReceiveMethod, ReturnCondition, ReturnReason, ReturnStatus } from '@/api/returnsApi'
 import type { RefundMethod, RefundStatus } from '@/api/refundsApi'
 
 export const RETURN_STATUS_LABEL: Record<ReturnStatus, string> = {
@@ -21,6 +21,26 @@ export const RETURN_STATUS_BADGE_CLASS: Record<ReturnStatus, string> = {
   INSPECTED: 'bg-violet-100 text-violet-800',
   PARTIALLY_RESOLVED: 'bg-teal-100 text-teal-800',
   COMPLETED: 'bg-emerald-100 text-emerald-800',
+  CANCELLED: 'bg-slate-200 text-slate-600',
+}
+
+/** How the goods reach the store (FLOW_4 §6a). */
+export const RECEIVE_METHOD_LABEL: Record<ReceiveMethod, string> = {
+  CUSTOMER_DROP_OFF: 'Khách mang hàng đến cửa hàng',
+  STORE_PICKUP: 'Nhân viên giao hàng đến lấy',
+}
+
+export const PICKUP_STATUS_LABEL: Record<PickupStatus, string> = {
+  ASSIGNED: 'Chờ tài xế lấy hàng',
+  PICKED_UP: 'Tài xế đã lấy hàng',
+  FAILED: 'Không lấy được',
+  CANCELLED: 'Đã hủy lượt lấy',
+}
+
+export const PICKUP_STATUS_BADGE_CLASS: Record<PickupStatus, string> = {
+  ASSIGNED: 'bg-amber-100 text-amber-800',
+  PICKED_UP: 'bg-emerald-100 text-emerald-800',
+  FAILED: 'bg-rose-100 text-rose-700',
   CANCELLED: 'bg-slate-200 text-slate-600',
 }
 
