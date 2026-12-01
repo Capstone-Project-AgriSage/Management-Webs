@@ -348,7 +348,8 @@ try {
         const days = []
         if (group === 'MONTH') for (let month = 1; month <= 10; month++) days.push(`2026-${String(month).padStart(2, '0')}`)
         else for (let day = q.fromDate; day <= q.toDate; day = addDays(day, 1)) days.push(day)
-        return json({ fromDate: q.fromDate, toDate: q.toDate, groupBy: group, page: 1, pageSize: 100, totalCount: days.length, totalPages: 1, totals: metrics(1000000, 10), rows: days.map((key, index) => ({ key, label: key, ...metrics((index % 5) * 100000, index % 5) })) })
+        // Every day sells something: on the 1st of a month "Tháng này" is a single day, which must still draw the trend.
+        return json({ fromDate: q.fromDate, toDate: q.toDate, groupBy: group, page: 1, pageSize: 100, totalCount: days.length, totalPages: 1, totals: metrics(1000000, 10), rows: days.map((key, index) => ({ key, label: key, ...metrics((index % 5 + 1) * 100000, index % 5 + 1) })) })
       }
       if (url.pathname === '/api/reports/orders') {
         const rows = q.groupBy === 'SOURCE' ? [['COUNTER', 6], ['FARMER_WEB', 3], ['FARMER_MOBILE', 1]] : [['COMPLETED', 4], ['CONFIRMED', 2], ['PENDING_CONFIRMATION', 1], ['CANCELLED', 3]]
