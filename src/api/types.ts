@@ -152,6 +152,7 @@ export interface InventoryLot {
   sku: string
   productName: string
   lotNumber: string | null
+  manufacturingDate?: string | null
   expiryDate: string | null
   isExpired: boolean
   status: 'ACTIVE' | 'QUARANTINED' | 'BLOCKED' | 'DEPLETED'

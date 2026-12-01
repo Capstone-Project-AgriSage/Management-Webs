@@ -11,6 +11,7 @@ import { formatVnd } from '@/utils/money'
 import { formatQty, todayInput, unitLabel } from '@/utils/units'
 import StoreProductSearch from './StoreProductSearch'
 import DateInput from '@/components/ui/DateInput'
+import ReceiptLotPicker from './ReceiptLotPicker'
 
 interface ReceiptLineModalProps {
   receiptId: string
@@ -29,42 +30,38 @@ export default function ReceiptLineModal({ receiptId, item, onClose, onSaved }: 
 
   const [picked, setPicked] = useState<StoreProductRef | null>(null)
   const [product, setProduct] = useState<ProductDetail | null>(null)
-  const [productLoading, setProductLoading] = useState(false)
+  const [productLoading, setProductLoading] = useState(editing)
+  const [productError, setProductError] = useState('')
   const [packagingId, setPackagingId] = useState(item?.productPackagingId ?? '')
   const [quantity, setQuantity] = useState(item ? String(item.receivedQuantity) : '')
   const [cost, setCost] = useState(item ? String(item.purchaseUnitCost) : '')
   const [lot, setLot] = useState(item?.supplierLotNumber ?? '')
+  const [lotMode, setLotMode] = useState<'manufacturer' | 'existing'>('manufacturer')
+  const [selectedLotId, setSelectedLotId] = useState('')
   const [mfg, setMfg] = useState(item?.manufacturingDate ?? '')
   const [expiry, setExpiry] = useState(item?.expiryDate ?? '')
   const [note, setNote] = useState(item?.note ?? '')
   const [busy, setBusy] = useState(false)
 
-  const loadProduct = async (productId: string) => {
-    setProductLoading(true)
-    try {
-      setProduct(await productLookupApi.getProduct(productId))
-    } catch (err) {
-      showToast(describeError(err, 'Không tải được quy cách của sản phẩm'), 'error')
-    } finally {
-      setProductLoading(false)
-    }
-  }
-
-  // Editing: read the product's lot/expiry rules and base unit to show the same hints as when adding.
+  // Do not save until the product's lot/expiry requirements have been loaded.
   useEffect(() => {
-    if (!item) return
+    if (!item && !picked) return
     let cancelled = false
-    productLookupApi
-      .getStoreProduct(item.storeProductId)
-      .then((sp) => productLookupApi.getProduct(sp.productId))
+    const productId = item
+      ? productLookupApi.getStoreProduct(item.storeProductId).then(sp => sp.productId)
+      : Promise.resolve(picked!.productId)
+    productId.then(id => productLookupApi.getProduct(id))
       .then((p) => {
         if (!cancelled) setProduct(p)
       })
-      .catch(() => undefined)
+      .catch(err => {
+        if (!cancelled) setProductError(describeError(err, 'Không tải được thông tin sản phẩm. Đóng và mở lại để thử lại.'))
+      })
+      .finally(() => { if (!cancelled) setProductLoading(false) })
     return () => {
       cancelled = true
     }
-  }, [item])
+  }, [item, picked])
 
   const purchasePackagings = useMemo(() => (product?.packagings ?? []).filter((p) => p.isPurchaseUnit && p.status === 'ACTIVE'), [product])
   const chosen = product?.packagings.find((p) => p.id === packagingId) ?? null
@@ -80,13 +77,17 @@ export default function ReceiptLineModal({ receiptId, item, onClose, onSaved }: 
 
   let problem: string | null = null
   if (!editing && !picked) problem = 'Chọn sản phẩm.'
+  else if (productError) problem = productError
+  else if (productLoading || !product) problem = 'Đang tải quy định số lô và hạn dùng của sản phẩm...'
   else if (!editing && !packagingId) problem = 'Chọn quy cách nhập.'
   else if (quantity !== '' && !qtyOk) problem = 'Số lượng phải là số nguyên từ 1 trở lên.'
   else if (cost.trim() !== '' && !costOk) problem = 'Đơn giá nhập tối đa 2 chữ số thập phân, không âm.'
-  else if (needLot && lot.trim() === '') problem = 'Sản phẩm này theo dõi theo lô: cần nhập số lô.'
+  else if (needLot && lotMode === 'existing' && !selectedLotId) problem = 'Chọn lô trùng với số lô và hạn dùng trên hàng thực nhận.'
+  else if (needLot && lot.trim() === '') problem = 'Nhập LOT / Batch / Số lô in trên bao bì. Nếu không đọc được, cần xác minh với nhà cung cấp.'
   else if (needExpiry && expiry === '') problem = 'Sản phẩm này bắt buộc có hạn dùng.'
   else if (expiry !== '' && expiry < todayInput()) problem = 'Hàng đã hết hạn thì không nhập kho được.'
   else if (mfg !== '' && expiry !== '' && mfg > expiry) problem = 'Ngày sản xuất phải trước hạn dùng.'
+  else if (mfg !== '' && mfg > todayInput()) problem = 'Ngày sản xuất không được ở tương lai.'
 
   const canSubmit = !busy && problem === null && qtyOk && costOk && (editing || (picked !== null && packagingId !== ''))
 
@@ -142,6 +143,12 @@ export default function ReceiptLineModal({ receiptId, item, onClose, onSaved }: 
               setPicked(null)
               setProduct(null)
               setPackagingId('')
+              setLot('')
+              setMfg('')
+              setExpiry('')
+              setLotMode('manufacturer')
+              setSelectedLotId('')
+              setProductError('')
             }}
           >
             Đổi sản phẩm
@@ -153,7 +160,8 @@ export default function ReceiptLineModal({ receiptId, item, onClose, onSaved }: 
           <StoreProductSearch
             onPick={(p) => {
               setPicked(p)
-              loadProduct(p.productId)
+              setProductLoading(true)
+              setProductError('')
             }}
           />
         </div>
@@ -171,7 +179,38 @@ export default function ReceiptLineModal({ receiptId, item, onClose, onSaved }: 
             ))}
           </Select>
         </div>
-      ) : null}<div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      ) : null}{product && <fieldset className="space-y-3 rounded-xl border border-slate-200 p-3 sm:p-4" disabled={busy}>
+          <legend className="px-1 text-sm font-semibold text-slate-800">Thông tin lô hàng</legend>
+          {needLot ? <>
+            <div className="grid grid-cols-2 gap-1 rounded-lg bg-slate-100 p-1" role="radiogroup" aria-label="Phương thức nhập số lô">
+              {([{ value: 'manufacturer', label: 'Nhập lô mới' }, { value: 'existing', label: 'Chọn lô có sẵn' }] as const).map(mode => <label key={mode.value} className={`relative cursor-pointer rounded-md px-2 py-2 text-center text-sm font-medium transition-colors focus-within:ring-2 focus-within:ring-emerald-500 ${lotMode === mode.value ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}>
+                <input type="radio" name="receipt-lot-mode" className="sr-only" value={mode.value} checked={lotMode === mode.value} onChange={() => {
+                  setLotMode(mode.value)
+                  setSelectedLotId('')
+                  setLot('')
+                  setMfg('')
+                  setExpiry('')
+                }} />
+                {mode.label}
+              </label>)}
+            </div>
+            {lotMode === 'existing' && <ReceiptLotPicker storeProductId={item?.storeProductId ?? picked!.id} disabled={busy} onPick={existing => {
+              setSelectedLotId(existing?.id ?? '')
+              setLot(existing?.lotNumber ?? '')
+              setMfg(existing?.manufacturingDate ?? '')
+              setExpiry(existing?.expiryDate ?? '')
+            }} />}
+          </> : <p className="text-xs text-slate-500">Tồn kho được quản lý chung. Số lô (nếu có) chỉ lưu trên phiếu nhập.</p>}
+          {(!needLot || lotMode === 'manufacturer') && <div className="space-y-1">
+            <label className="text-sm font-medium text-slate-700" htmlFor="rl-lot">Số lô nhà sản xuất {needLot ? '*' : '(nếu có)'}</label>
+            <input id="rl-lot" className={inputClassName} maxLength={100} value={lot} aria-describedby="rl-lot-help" placeholder="Ví dụ: AT2509-01" onChange={e => setLot(e.target.value)} />
+            <p id="rl-lot-help" className="text-xs text-slate-500">Chép đúng LOT / Batch trên bao bì, giữ cả số 0 ở đầu.</p>
+          </div>}
+          {needLot && <details className="text-xs text-slate-500">
+            <summary className="w-fit cursor-pointer rounded hover:text-slate-700 focus-visible:outline-emerald-500">Hướng dẫn phân biệt lô</summary>
+            <p className="mt-2 leading-relaxed">Cùng sản phẩm, số lô và hạn dùng thì cộng vào lô cũ. Khác số lô hoặc hạn dùng thì thêm một dòng riêng. Không dùng mã sản phẩm, mã vạch hay số hóa đơn làm số lô.</p>
+          </details>}
+        </fieldset>}<div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div className="space-y-1">
             <label className="text-sm font-medium text-slate-700" htmlFor="rl-qty">
               Số lượng nhận *
@@ -185,22 +224,16 @@ export default function ReceiptLineModal({ receiptId, item, onClose, onSaved }: 
             <input id="rl-cost" type="number" min={0} step="0.01" className={inputClassName} value={cost} onChange={(e) => setCost(e.target.value)} placeholder="Ví dụ 520000" />
           </div>
           <div className="space-y-1">
-            <label className="text-sm font-medium text-slate-700" htmlFor="rl-lot">
-              Số lô {needLot ? '*' : ''}
-            </label>
-            <input id="rl-lot" className={inputClassName} maxLength={100} value={lot} onChange={(e) => setLot(e.target.value)} />
-          </div>
-          <div className="space-y-1">
             <label className="text-sm font-medium text-slate-700" htmlFor="rl-expiry">
               Hạn dùng {needExpiry ? '*' : ''}
             </label>
-            <DateInput id="rl-expiry" className={inputClassName} value={expiry} min={todayInput()} onChange={(e) => setExpiry(e.target.value)} />
+            <DateInput id="rl-expiry" className={inputClassName} value={expiry} min={todayInput()} disabled={needLot && lotMode === 'existing'} onChange={(e) => setExpiry(e.target.value)} />
           </div>
           <div className="space-y-1">
             <label className="text-sm font-medium text-slate-700" htmlFor="rl-mfg">
               Ngày sản xuất
             </label>
-            <DateInput id="rl-mfg" className={inputClassName} value={mfg} onChange={(e) => setMfg(e.target.value)} />
+            <DateInput id="rl-mfg" className={inputClassName} value={mfg} max={todayInput()} disabled={needLot && lotMode === 'existing'} onChange={(e) => setMfg(e.target.value)} />
           </div>
           <div className="space-y-1">
             <label className="text-sm font-medium text-slate-700" htmlFor="rl-note">
