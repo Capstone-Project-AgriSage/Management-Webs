@@ -1,4 +1,4 @@
-import type { ReturnCondition, ReturnReason, ReturnStatus } from '@/api/returnsApi'
+import type { CollectionMethod, ReturnCondition, ReturnPickupStatus, ReturnReason, ReturnStatus } from '@/api/returnsApi'
 import type { RefundMethod, RefundStatus } from '@/api/refundsApi'
 
 export const RETURN_STATUS_LABEL: Record<ReturnStatus, string> = {
@@ -73,6 +73,26 @@ export const REFUND_METHOD_LABEL: Record<RefundMethod, string> = {
   CASH: 'Tiền mặt',
   BANK_TRANSFER: 'Chuyển khoản',
   OTHER_EXTERNAL: 'Hình thức khác',
+}
+
+export const COLLECTION_METHOD_LABEL: Record<CollectionMethod, string> = {
+  STORE_DROP_OFF: 'Khách mang đến',
+  STAFF_PICKUP: 'Nhân viên đến lấy',
+}
+
+/** One pickup attempt (FLOW_4 §6 pickup attempts). */
+export const PICKUP_STATUS_LABEL: Record<ReturnPickupStatus, string> = {
+  ASSIGNED: 'Đã phân công',
+  PICKED_UP: 'Đã lấy hàng',
+  FAILED: 'Không lấy được',
+  CANCELLED: 'Đã hủy',
+}
+
+export const PICKUP_STATUS_BADGE_CLASS: Record<ReturnPickupStatus, string> = {
+  ASSIGNED: 'bg-sky-100 text-sky-800',
+  PICKED_UP: 'bg-emerald-100 text-emerald-800',
+  FAILED: 'bg-rose-100 text-rose-700',
+  CANCELLED: 'bg-slate-200 text-slate-600',
 }
 
 /** Status text of a return: while waiting for refunds it says whether some refund is already paid. */

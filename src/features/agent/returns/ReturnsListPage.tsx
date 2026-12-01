@@ -10,7 +10,7 @@ import { usePageHeader } from '@/context/PageHeaderContext';
 import { useToast } from '@/context/ToastContext';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { describeError } from '@/api/client';
-import { returnsApi, type ReturnListItem, type ReturnStatus } from '@/api/returnsApi';
+import { returnsApi, type ReturnListItem, type ReturnPickupStatus, type ReturnStatus } from '@/api/returnsApi';
 import type { Paged } from '@/api/types';
 
 import FilterSelect from '@/components/ui/FilterSelect'
@@ -18,7 +18,7 @@ import Pagination from '@/components/ui/Pagination'
 import EmptyTableRow from '@/components/ui/EmptyTableRow'
 import { formatVnd } from '@/utils/money';
 import { formatDateTime } from '@/utils/units';
-import { RETURN_STATUS_BADGE_CLASS, RETURN_STATUS_LABEL } from './returnLabels';
+import { COLLECTION_METHOD_LABEL, PICKUP_STATUS_BADGE_CLASS, PICKUP_STATUS_LABEL, RETURN_STATUS_BADGE_CLASS, RETURN_STATUS_LABEL } from './returnLabels';
 import { useReturnsBase } from './returnPaths';
 
 const PAGE_SIZE = 10
@@ -32,6 +32,7 @@ export default function ReturnsListPage() {
   const [search, setSearch] = useState('')
   const debouncedSearch = useDebouncedValue(search)
   const [status, setStatus] = useState('')
+  const [pickupStatus, setPickupStatus] = useState('')
   const [page, setPage] = useState(1)
   const [data, setData] = useState<Paged<ReturnListItem> | null>(null)
   const [loading, setLoading] = useState(false)
@@ -43,6 +44,7 @@ export default function ReturnsListPage() {
     try {
       const res = await returnsApi.list({
         status: (status || undefined) as ReturnStatus | undefined,
+        pickupStatus: (pickupStatus || undefined) as ReturnPickupStatus | undefined,
         search: debouncedSearch.trim() || undefined,
         page,
         pageSize: PAGE_SIZE,
@@ -53,7 +55,7 @@ export default function ReturnsListPage() {
     } finally {
       if (id === request.current) setLoading(false)
     }
-  }, [status, debouncedSearch, page, showToast])
+  }, [status, pickupStatus, debouncedSearch, page, showToast])
 
   useEffect(() => {
     load()
@@ -69,7 +71,7 @@ export default function ReturnsListPage() {
       <ListToolbar search={{ value: search, onChange: (v) => {
               setSearch(v)
               setPage(1)
-            }, placeholder: "Tìm theo mã trả hàng, mã đơn hoặc tên khách..." }} onClear={() => { setSearch(''); setStatus(''); setPage(1) }} actions={<><PermissionAction codes={['RETURNS.CREATE']}><button
+            }, placeholder: "Tìm theo mã trả hàng, mã đơn hoặc tên khách..." }} onClear={() => { setSearch(''); setStatus(''); setPickupStatus(''); setPage(1) }} actions={<><PermissionAction codes={['RETURNS.CREATE']}><button
           type="button"
           onClick={() => navigate(`${base}/new`)}
           className="inline-flex items-center gap-2 h-11 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium shadow-sm"
@@ -85,6 +87,15 @@ export default function ReturnsListPage() {
             }}
             options={[{ value: '', label: 'Tất cả trạng thái' }, ...(Object.keys(RETURN_STATUS_LABEL) as ReturnStatus[]).map((s) => ({ value: s, label: RETURN_STATUS_LABEL[s] }))]}
           />
+<FilterSelect
+            label="Lượt lấy hàng"
+            value={pickupStatus}
+            onChange={(v) => {
+              setPickupStatus(v)
+              setPage(1)
+            }}
+            options={[{ value: '', label: 'Mọi lượt lấy hàng' }, ...(Object.keys(PICKUP_STATUS_LABEL) as ReturnPickupStatus[]).map((s) => ({ value: s, label: PICKUP_STATUS_LABEL[s] }))]}
+          />
       </ListToolbar>
 
       <div className="bg-surface-container-lowest rounded-xl border border-outline-variant shadow-sm overflow-hidden flex flex-col">
@@ -96,6 +107,7 @@ export default function ReturnsListPage() {
                 <th className="py-3 px-3 font-medium">Đơn hàng</th>
                 <th className="py-3 px-3 font-medium">Khách hàng</th>
                 <th className="py-3 px-3 font-medium text-center">Trạng thái</th>
+                <th className="py-3 px-3 font-medium">Nhận hàng</th>
                 <th className="py-3 px-3 font-medium text-right">Giá trị trả</th>
                 <th className="py-3 px-3 font-medium text-right">Cần hoàn tiền</th>
                 <th className="py-3 px-4 font-medium">Yêu cầu lúc</th>
@@ -104,9 +116,9 @@ export default function ReturnsListPage() {
             </thead>
             <tbody className="divide-y divide-outline-variant/50 text-sm">
               {loading && items.length === 0 ? (
-                <EmptyTableRow colSpan={8} message="Đang tải..." className="text-slate-500 animate-pulse" />
+                <EmptyTableRow colSpan={9} message="Đang tải..." className="text-slate-500 animate-pulse" />
               ) : items.length === 0 ? (
-                <EmptyTableRow colSpan={8} message="Chưa có yêu cầu trả hàng nào." />
+                <EmptyTableRow colSpan={9} message="Chưa có yêu cầu trả hàng nào." />
               ) : (
                 items.map((r) => (
                   <tr key={r.id} className="hover:bg-surface-container-low transition-colors cursor-pointer" onClick={() => navigate(`${base}/${r.id}`)}>
@@ -115,6 +127,10 @@ export default function ReturnsListPage() {
                     <td className="py-3 px-3">{r.customerName}</td>
                     <td className="py-3 px-3 text-center">
                       <span className={`text-[11px] font-bold px-2 py-0.5 rounded tracking-wide whitespace-nowrap ${RETURN_STATUS_BADGE_CLASS[r.status]}`}>{RETURN_STATUS_LABEL[r.status]}</span>
+                    </td>
+                    <td className="py-3 px-3 whitespace-nowrap">
+                      <span className="text-xs">{COLLECTION_METHOD_LABEL[r.collectionMethod ?? 'STORE_DROP_OFF']}</span>
+                      {r.pickupStatus && <span className={`ml-2 text-[11px] font-bold px-2 py-0.5 rounded ${PICKUP_STATUS_BADGE_CLASS[r.pickupStatus]}`}>{PICKUP_STATUS_LABEL[r.pickupStatus]}</span>}
                     </td>
                     <td className="py-3 px-3 text-right tabular-nums whitespace-nowrap">{formatVnd(r.totalReturnAmount)}</td>
                     <td className="py-3 px-3 text-right tabular-nums whitespace-nowrap">{r.totalRefundAmount > 0 ? formatVnd(r.totalRefundAmount) : <span className="text-slate-400">-</span>}</td>
