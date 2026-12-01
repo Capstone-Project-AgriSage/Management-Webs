@@ -27,7 +27,7 @@ interface LineEdit {
 }
 
 type LineFilter = 'all' | 'uncounted' | 'differences' | 'stale'
-type Dialog = null | 'start' | 'complete' | 'cancel' | 'delete' | 'refresh'
+type Dialog = null | 'start' | 'submit' | 'recount' | 'complete' | 'cancel' | 'delete' | 'refresh'
 
 const cellInput =
   'h-9 px-2 rounded-md border border-slate-200 bg-white text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500 disabled:bg-slate-50 disabled:text-slate-400'
@@ -44,9 +44,10 @@ export default function StocktakeDetailPage() {
   const navigate = useNavigate()
   const base = useStocktakeBase()
   const { showToast } = useToast()
-  const { user } = useAuth()
+  const { user, currentRole } = useAuth()
   const { has } = usePermission()
-  const canComplete = has('STOCKTAKES.COMPLETE')
+  const canComplete = has('STOCKTAKES.COMPLETE') && (currentRole === 'agent' || currentRole === 'admin')
+  const canSelfComplete = currentRole === 'agent' || currentRole === 'admin'
 
   const [st, setSt] = useState<Stocktake | null>(null)
   const [loading, setLoading] = useState(true)
@@ -58,10 +59,11 @@ export default function StocktakeDetailPage() {
   const [showErrors, setShowErrors] = useState(false)
   const [dialog, setDialog] = useState<Dialog>(null)
   const [cancelReason, setCancelReason] = useState('')
+  const [recountReason, setRecountReason] = useState('')
   const [busy, setBusy] = useState(false)
   useDetailBusy(busy || saving)
 
-  usePageHeader({ title: st ? `Kiểm kê ${st.stocktakeNumber}` : 'Kiểm kê kho', subtitle: 'Đếm từng lô, đối chiếu sổ sách rồi hoàn thành để ghi nhận chênh lệch' })
+  usePageHeader({ title: st ? `Kiểm kê ${st.stocktakeNumber}` : 'Kiểm kê kho', subtitle: 'Đếm từng lô, gửi duyệt và phê duyệt để điều chỉnh tồn kho' })
 
   const load = useCallback(
     async (quiet = false) => {
@@ -219,14 +221,15 @@ export default function StocktakeDetailPage() {
   }
 
   const editable = inProgress
+  const pendingApproval = st.status === 'PENDING_APPROVAL'
+  const active = !['APPROVED', 'CANCELLED'].includes(st.status)
   const blockers: string[] = []
-  if (editable) {
+  if (editable || pendingApproval) {
     if (dirtyItems.length > 0) blockers.push(`${dirtyItems.length} dòng đã sửa chưa lưu`)
     if (staleItems.length > 0) blockers.push(`${staleItems.length} dòng bị cũ cần làm mới và đếm lại`)
     if (uncounted > 0) blockers.push(`${uncounted} lô chưa đếm`)
-    if (countedByMe) blockers.push('bạn là người đã đếm phiếu này, cần một người khác duyệt hoàn thành')
   }
-  const canPressComplete = editable && canComplete && blockers.length === 0
+  const canPressComplete = pendingApproval && canComplete && blockers.length === 0
 
   return (
     <div className="max-w-[1600px] mx-auto flex flex-col gap-space-lg p-space-md">
@@ -243,21 +246,23 @@ export default function StocktakeDetailPage() {
           <button type="button" onClick={() => load(true)} className="inline-flex items-center gap-2 h-10 px-3 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-sm font-medium shadow-sm" title="Tải lại để thấy phiếu kho mới phát sinh">
             <RefreshCw size={16} /> Tải lại
           </button>
-          {st.status === 'DRAFT' ? (
+          {active && <PermissionAction codes={["STOCKTAKES.CANCEL"]}><button type="button" onClick={() => setDialog('cancel')} className="h-10 px-3 rounded-lg border border-slate-200 bg-white text-slate-700 text-sm font-medium">Hủy phiếu</button></PermissionAction>}
+          {pendingApproval && canComplete && <>
+            <button type="button" onClick={() => setDialog('recount')} className="h-10 px-3 rounded-lg border border-amber-300 text-amber-800 text-sm font-medium">Yêu cầu đếm lại</button>
+            <button type="button" onClick={() => setDialog('complete')} disabled={!canPressComplete} className="h-10 px-4 rounded-lg bg-emerald-600 text-white text-sm font-medium disabled:opacity-50">Phê duyệt kiểm kê</button>
+          </>}
+          {st.status === 'DRAFT' || st.status === 'RECOUNT_REQUIRED' ? (
             <>
-              <PermissionAction codes={["STOCKTAKES.DELETE"]}><button type="button" onClick={() => setDialog('delete')} className="h-10 px-3 rounded-lg border border-rose-200 bg-white text-rose-700 hover:bg-rose-50 text-sm font-medium shadow-sm">
+              {st.status === 'DRAFT' && <PermissionAction codes={["STOCKTAKES.DELETE"]}><button type="button" onClick={() => setDialog('delete')} className="h-10 px-3 rounded-lg border border-rose-200 bg-white text-rose-700 hover:bg-rose-50 text-sm font-medium shadow-sm">
                 Xóa phiếu nháp
-              </button></PermissionAction>
+              </button></PermissionAction>}
               <PermissionAction codes={["STOCKTAKES.START"]}><button type="button" onClick={() => setDialog('start')} className="h-10 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium shadow-sm">
-                Bắt đầu kiểm kê
+                {st.status === 'RECOUNT_REQUIRED' ? 'Bắt đầu đếm lại' : 'Bắt đầu kiểm kê'}
               </button></PermissionAction>
             </>
           ) : null}
           {editable ? (
             <>
-              <PermissionAction codes={["STOCKTAKES.CANCEL"]}><button type="button" onClick={() => setDialog('cancel')} className="h-10 px-3 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-sm font-medium shadow-sm">
-                Hủy phiếu
-              </button></PermissionAction>
               <PermissionAction codes={["STOCKTAKES.UPDATE"]}><button
                 type="button"
                 onClick={saveCounts}
@@ -266,22 +271,21 @@ export default function StocktakeDetailPage() {
               >
                 {saving ? 'Đang lưu...' : dirtyItems.length > 0 ? `Lưu số đếm (${dirtyItems.length})` : 'Lưu số đếm'}
               </button></PermissionAction>
-              {canComplete ? (
-                <PermissionAction codes={["STOCKTAKES.COMPLETE"]}><button
+                <PermissionAction codes={["STOCKTAKES.UPDATE"]}><button
                   type="button"
-                  onClick={() => setDialog('complete')}
-                  disabled={!canPressComplete}
+                  onClick={() => setDialog('submit')}
+                  disabled={blockers.length > 0}
                   className="inline-flex items-center gap-2 h-10 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium shadow-sm disabled:opacity-50"
                 >
-                  <CheckCircle2 size={16} /> Hoàn thành kiểm kê
+                  <CheckCircle2 size={16} /> Gửi duyệt
                 </button></PermissionAction>
-              ) : null}
             </>
           ) : null}
         </div>
       </div>
 
       {st.note ? <p className="text-sm text-slate-600 -mt-2">Ghi chú: {st.note}</p> : null}
+      {st.recountReason && <p className="text-sm text-amber-800">Lý do yêu cầu đếm lại: {st.recountReason}</p>}
 
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <KpiCard title="Số lô cần đếm" value={st.totals.lines} />
@@ -322,21 +326,23 @@ export default function StocktakeDetailPage() {
         </div>
       ) : null}
 
-      {editable && !canComplete ? (
+      {st.status === 'RECOUNT_REQUIRED' && <p role="status" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Chủ cửa hàng yêu cầu kiểm đếm lại. Bấm Bắt đầu đếm lại, nhập số đếm mới rồi gửi duyệt.</p>}
+      {pendingApproval && <p role="status" className="rounded-lg bg-sky-50 p-3 text-sm text-sky-900">Phiếu đang chờ Chủ cửa hàng phê duyệt. Tồn kho chưa được điều chỉnh; số đếm đã gửi được khóa.</p>}
+      {editable ? (
         <p className="text-sm text-slate-700 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
-          Đếm và bấm <strong>Lưu số đếm</strong>. Khi đếm xong, báo Chủ cửa hàng kiểm tra và hoàn thành phiếu (người đếm không tự hoàn thành được).
+          Đếm và bấm <strong>Lưu số đếm</strong>, sau đó <strong>Gửi duyệt</strong>. Chủ cửa hàng có thể duyệt cả phiếu do mình tạo và kiểm đếm.
         </p>
       ) : null}
 
-      {editable && canComplete && blockers.length > 0 ? (
+      {(editable || pendingApproval) && blockers.length > 0 ? (
         <p className="text-sm text-slate-700 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
-          Chưa thể hoàn thành: {blockers.join('; ')}.
+          Chưa thể {pendingApproval ? 'phê duyệt' : 'gửi duyệt'}: {blockers.join('; ')}{pendingApproval && staleItems.length > 0 ? '; yêu cầu đếm lại để cập nhật số liệu' : ''}.
         </p>
       ) : null}
 
-      {st.status === 'COMPLETED' ? (
+      {st.status === 'APPROVED' ? (
         <div className="text-sm text-emerald-900 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2">
-          Hoàn thành lúc {formatDateTime(st.completedAt)}.{' '}
+          Đã duyệt lúc {formatDateTime(st.completedAt)}.{' '}
           {st.movements.length > 0 ? (
             <>
               Phiếu kho đã ghi để điều chỉnh chênh lệch:{' '}
@@ -532,9 +538,12 @@ export default function StocktakeDetailPage() {
       /></PermissionAction>
       <PermissionAction codes={["STOCKTAKES.COMPLETE"]}><ConfirmModal
         open={dialog === 'complete'}
-        title="Hoàn thành kiểm kê"
+        title="Phê duyệt kiểm kê"
         message={
           <>
+            {countedByMe && canSelfComplete ? (
+              <p><strong>Bạn đang phê duyệt phiếu do mình đếm.</strong> Bạn có chắc muốn tự phê duyệt? Thao tác này sẽ được ghi vào nhật ký hoạt động.</p>
+            ) : null}
             <p>
               {st.totals.withDifference > 0 ? (
                 <>
@@ -552,7 +561,7 @@ export default function StocktakeDetailPage() {
             <p className="mt-2 text-slate-500">Sau khi hoàn thành, phiếu và các phiếu điều chỉnh không sửa hay xóa được.</p>
           </>
         }
-        confirmLabel="Hoàn thành kiểm kê"
+        confirmLabel="Phê duyệt kiểm kê"
         tone={st.totals.withDifference > 0 ? 'danger' : 'primary'}
         busy={busy}
         onConfirm={() =>
@@ -562,13 +571,21 @@ export default function StocktakeDetailPage() {
               if (!r) return
               setSt(r)
               setEdits({})
-              showToast(r.movements.length > 0 ? `Đã hoàn thành, ghi ${r.movements.length} phiếu điều chỉnh kho` : 'Đã hoàn thành kiểm kê, không có chênh lệch', 'success')
+              showToast(r.movements.length > 0 ? `Đã duyệt, ghi ${r.movements.length} phiếu điều chỉnh kho` : 'Đã duyệt kiểm kê, không có chênh lệch', 'success')
             },
-            'Không hoàn thành được kiểm kê',
+            'Không phê duyệt được kiểm kê',
           )
         }
         onClose={() => setDialog(null)}
       /></PermissionAction>
+      <ConfirmModal open={dialog === 'submit'} title="Gửi duyệt kiểm kê" message="Số đếm sẽ được khóa để Chủ cửa hàng kiểm tra. Tồn kho chỉ được điều chỉnh sau khi phê duyệt." confirmLabel="Gửi duyệt" busy={busy}
+        onConfirm={() => run(() => stocktakeApi.submit(id), r => { if (r) { setSt(r); setEdits({}) } }, 'Không gửi duyệt được phiếu')}
+        onClose={() => setDialog(null)} />
+      <ConfirmModal open={dialog === 'recount'} title="Yêu cầu kiểm đếm lại" message="Kết quả hiện tại được lưu trong nhật ký. Hệ thống lấy lại số sổ sách mới và xóa số đếm để nhân viên kiểm đếm lại toàn bộ phiếu." confirmLabel="Yêu cầu đếm lại" busy={busy}
+        onConfirm={() => run(() => stocktakeApi.requestRecount(id, recountReason.trim()), r => { if (r) { setSt(r); setEdits({}); setRecountReason('') } }, 'Không yêu cầu đếm lại được')}
+        onClose={() => setDialog(null)}>
+        <label className="block text-sm">Lý do yêu cầu đếm lại<textarea aria-label="Lý do yêu cầu đếm lại" className="mt-2 w-full rounded border border-slate-200 p-2" maxLength={1000} value={recountReason} onChange={e => setRecountReason(e.target.value)} /></label>
+      </ConfirmModal>
       <ConfirmModal
         open={dialog === 'cancel'}
         title="Hủy phiếu kiểm kê"

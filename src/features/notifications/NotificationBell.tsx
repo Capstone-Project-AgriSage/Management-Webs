@@ -37,14 +37,14 @@ function Inbox({ onClose, panelId }: { onClose: () => void; panelId: string }) {
 export default function NotificationBell() {
   const { unreadCount } = useNotifications()
   const [open, setOpen] = useState(false)
-  const [position, setPosition] = useState({ top: 70, right: 16 })
+  const [position, setPosition] = useState({ top: 70, right: 12 })
   const anchor = useRef<HTMLButtonElement>(null), panel = useRef<HTMLDivElement>(null)
   const panelId = useId(), location = useLocation()
   const [pathname, setPathname] = useState(location.pathname)
   if (pathname !== location.pathname) { setPathname(location.pathname); setOpen(false) }
   useEffect(() => {
     if (!open) return
-    const positionPanel = () => { const rect = anchor.current?.getBoundingClientRect(); if (rect) setPosition({ top: rect.bottom + 10, right: Math.max(12, Math.min(window.innerWidth - rect.right, window.innerWidth - 400)) }) }
+    const positionPanel = () => { const rect = anchor.current?.getBoundingClientRect(); if (rect) setPosition({ top: rect.bottom + 10, right: 12 }) }
     const click = (event: PointerEvent) => { if (!panel.current?.contains(event.target as Node) && !anchor.current?.contains(event.target as Node)) setOpen(false) }
     const key = (event: KeyboardEvent) => { if (event.key === 'Escape') { setOpen(false); anchor.current?.focus() } }
     positionPanel(); panel.current?.querySelector<HTMLButtonElement>('button')?.focus()

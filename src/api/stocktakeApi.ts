@@ -2,9 +2,9 @@ import { api } from './client'
 import { buildQuery } from './stockApi'
 import type { Paged, Uuid } from './types'
 
-/** Stocktake (flow L4, F4.2). Create / count / refresh / cancel need Operate; completing needs Manage and a different person than the counters. */
+/** Counts are submitted for owner/admin approval before any stock adjustment is posted. */
 
-export type StocktakeStatus = 'DRAFT' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED'
+export type StocktakeStatus = 'DRAFT' | 'IN_PROGRESS' | 'PENDING_APPROVAL' | 'RECOUNT_REQUIRED' | 'APPROVED' | 'CANCELLED'
 
 export type StocktakeReason = 'DAMAGED' | 'EXPIRED' | 'LOST' | 'STOCKTAKE_DIFFERENCE' | 'MANUAL_CORRECTION' | 'OTHER'
 
@@ -43,6 +43,7 @@ export interface StocktakeItem {
 }
 
 export interface Stocktake {
+  recountReason?: string | null
   id: Uuid
   stocktakeNumber: string
   status: StocktakeStatus
@@ -78,6 +79,8 @@ export const stocktakeApi = {
     api<Stocktake>('/api/stocktakes', { method: 'POST', body: JSON.stringify(data) }),
 
   start: (id: Uuid) => api<Stocktake>(`/api/stocktakes/${id}/start`, { method: 'POST' }),
+  submit: (id: Uuid) => api<Stocktake>(`/api/stocktakes/${id}/submit`, { method: 'POST' }),
+  requestRecount: (id: Uuid, reason: string) => api<Stocktake>(`/api/stocktakes/${id}/request-recount`, { method: 'POST', body: JSON.stringify({ reason }) }),
 
   saveCounts: (id: Uuid, counts: StocktakeCount[]) =>
     api<Stocktake>(`/api/stocktakes/${id}/counts`, { method: 'PUT', body: JSON.stringify({ counts }) }),

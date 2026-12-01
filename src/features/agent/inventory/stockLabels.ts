@@ -91,14 +91,18 @@ export const MOVEMENT_TYPE_OPTIONS = (Object.keys(MOVEMENT_TYPE_LABEL) as Moveme
 export const STOCKTAKE_STATUS_LABEL: Record<StocktakeStatus, string> = {
   DRAFT: 'Nháp',
   IN_PROGRESS: 'Đang kiểm kê',
-  COMPLETED: 'Đã hoàn thành',
+  PENDING_APPROVAL: 'Chờ duyệt',
+  RECOUNT_REQUIRED: 'Yêu cầu đếm lại',
+  APPROVED: 'Đã duyệt',
   CANCELLED: 'Đã hủy',
 }
 
 export const STOCKTAKE_STATUS_BADGE_CLASS: Record<StocktakeStatus, string> = {
   DRAFT: 'bg-slate-100 text-slate-700',
   IN_PROGRESS: 'bg-sky-100 text-sky-800',
-  COMPLETED: 'bg-emerald-100 text-emerald-800',
+  PENDING_APPROVAL: 'bg-amber-100 text-amber-800',
+  RECOUNT_REQUIRED: 'bg-orange-100 text-orange-800',
+  APPROVED: 'bg-emerald-100 text-emerald-800',
   CANCELLED: 'bg-slate-200 text-slate-600',
 }
 

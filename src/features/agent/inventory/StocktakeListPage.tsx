@@ -73,7 +73,8 @@ export default function StocktakeListPage() {
     <div className="max-w-[1600px] mx-auto flex flex-col gap-space-lg p-space-md">
       <ListReportCards title="Tổng hợp kiểm kê kho" totalCount={data?.totalCount ?? null} unit="phiếu kiểm kê" loading={loading} error={listError} metrics={[
         { label: 'Đang kiểm kê', value: items.filter(item => item.status === 'IN_PROGRESS').length },
-        { label: 'Kiểm kê hoàn tất', value: items.filter(item => item.status === 'COMPLETED').length },
+        { label: 'Chờ duyệt', value: items.filter(item => item.status === 'PENDING_APPROVAL').length },
+        { label: 'Đã duyệt', value: items.filter(item => item.status === 'APPROVED').length },
         { label: 'Dòng kiểm kê chênh lệch', value: items.reduce((sum, item) => sum + item.differenceCount, 0) },
       ]} />
       <ListToolbar search={{ value: search, onChange: (v) => {
@@ -111,7 +112,7 @@ export default function StocktakeListPage() {
                 <th className="py-3 px-3 font-medium text-center">Đã đếm</th>
                 <th className="py-3 px-3 font-medium text-center">Có chênh lệch</th>
                 <th className="py-3 px-3 font-medium">Tạo lúc</th>
-                <th className="py-3 px-4 font-medium">Hoàn thành lúc</th>
+                <th className="py-3 px-4 font-medium">Phê duyệt lúc</th>
               <th scope="col" className="py-3 px-4 w-16 text-right font-medium">Thao tác</th>
                 </tr>
             </thead>
