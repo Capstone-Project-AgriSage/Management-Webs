@@ -5,6 +5,10 @@
  */
 
 const EXACT: Record<string, string> = {
+  // Debt input limits
+  'The due date must be within three years of today.': 'Hạn trả phải trong vòng 3 năm so với hôm nay.',
+  'A harvest lasts at most 365 days.': 'Thời gian thu hoạch không quá 365 ngày.',
+  'The harvest must end within the next three years.': 'Ngày kết thúc thu hoạch không quá 3 năm kể từ hôm nay.',
   // Credit
   'Order amount must be non-negative money with at most two decimal places.': 'Giá trị đơn phải là số tiền không âm, tối đa hai chữ số thập phân.',
   'Invalid credit status.': 'Trạng thái tín dụng không hợp lệ.',

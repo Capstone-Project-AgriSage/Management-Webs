@@ -1,3 +1,4 @@
+import { dueDateProblem, latestDebtDay } from '@/utils/debtLimits';
 import { useDetailBusy } from '@/hooks/useDetailBusy'
 import { LIST_PAGE_SIZE } from '@/utils/pagination';
 import PermissionAction from '@/components/auth/PermissionAction'
@@ -388,7 +389,7 @@ export default function CustomerDebtPage() {
           fields={[
             { key: 'amount', label: 'Số tiền (đ)', type: 'number', required: true, min: '1' },
             { key: 'cropSeasonId', label: 'Vụ mùa (không bắt buộc)', type: 'select', options: seasons.map((s) => ({ value: s.id, label: `${s.name} — hạn trả ${formatDay(s.paymentDueDate)}` })), hint: 'Chọn vụ thì khoản nợ thuộc vụ đó và có thể bỏ trống hạn trả (lấy hạn của vụ).' },
-            { key: 'dueDate', label: 'Hạn trả', type: 'date', min: todayVn(), hint: 'Bắt buộc nếu không chọn vụ.' },
+            { key: 'dueDate', label: 'Hạn trả', type: 'date', min: todayVn(), max: latestDebtDay(), check: dueDateProblem, hint: 'Bắt buộc nếu không chọn vụ.' },
             { key: 'reason', label: 'Lý do', type: 'textarea', required: true },
           ]}
           submitLabel="Ghi nợ"

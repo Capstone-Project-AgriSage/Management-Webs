@@ -1,3 +1,4 @@
+import { MAX_COUNT, MAX_HORIZON_DAYS, MAX_TERM_DAYS } from '@/utils/debtLimits';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { BellRing, Lock } from 'lucide-react'
 import ConfirmModal from '@/components/ui/ConfirmModal'
@@ -46,23 +47,25 @@ function validatePolicy(v: Values): Partial<Record<keyof Values, string>> {
   const grace = whole(v.defaultGraceDays)
   if (grace === null || grace < 0 || grace > 365) errors.defaultGraceDays = 'Số ngày nguyên từ 0 đến 365.'
   const before = whole(v.remindBefore)
-  if (before === null || before < 1) errors.remindBefore = 'Ít nhất 1 ngày trước hạn.'
+  if (before === null || before < 1 || before > MAX_TERM_DAYS) errors.remindBefore = `Từ 1 đến ${MAX_TERM_DAYS} ngày trước hạn.`
   const first = whole(v.remindAfterFirst)
-  if (first === null || first < 1) errors.remindAfterFirst = 'Ít nhất 1 ngày sau hạn.'
+  if (first === null || first < 1 || first > MAX_TERM_DAYS) errors.remindAfterFirst = `Từ 1 đến ${MAX_TERM_DAYS} ngày sau hạn.`
   const second = whole(v.remindAfterSecond)
   if (second === null || (first !== null && second <= first)) errors.remindAfterSecond = 'Phải lớn hơn mốc nhắc lần đầu sau hạn.'
+  else if (second > MAX_TERM_DAYS) errors.remindAfterSecond = `Tối đa ${MAX_TERM_DAYS} ngày sau hạn.`
   const staff = whole(v.staffRolloverLimit)
-  if (staff === null || staff < 0) errors.staffRolloverLimit = 'Số lần từ 0 trở lên.'
+  if (staff === null || staff < 0 || staff > MAX_COUNT) errors.staffRolloverLimit = `Số lần từ 0 đến ${MAX_COUNT}.`
   const review = whole(v.ownerReviewAfterRollovers)
   if (review === null || review < Math.max(staff ?? 0, 1)) errors.ownerReviewAfterRollovers = 'Không nhỏ hơn số lần nhân viên được gia hạn và ít nhất 1.'
+  else if (review > MAX_COUNT) errors.ownerReviewAfterRollovers = `Tối đa ${MAX_COUNT} lần.`
   const onTime = whole(v.onTimeSeasonsForLimitRaise)
-  if (onTime === null || onTime < 1) errors.onTimeSeasonsForLimitRaise = 'Ít nhất 1 vụ.'
+  if (onTime === null || onTime < 1 || onTime > MAX_COUNT) errors.onTimeSeasonsForLimitRaise = `Từ 1 đến ${MAX_COUNT} vụ.`
   if (v.maxCreditTermDays.trim() !== '') {
     const cap = whole(v.maxCreditTermDays)
-    if (cap === null || cap < 1) errors.maxCreditTermDays = 'Để trống nếu không giới hạn, hoặc ít nhất 1 ngày.'
+    if (cap === null || cap < 1 || cap > MAX_TERM_DAYS) errors.maxCreditTermDays = `Để trống nếu không giới hạn, hoặc từ 1 đến ${MAX_TERM_DAYS} ngày.`
   }
   const total = whole(v.maxTotalExtensionDays)
-  if (total === null || total < 1) errors.maxTotalExtensionDays = 'Ít nhất 1 ngày.'
+  if (total === null || total < 1 || total > MAX_HORIZON_DAYS) errors.maxTotalExtensionDays = `Từ 1 đến ${MAX_HORIZON_DAYS} ngày.`
   return errors
 }
 

@@ -23,6 +23,7 @@ import EmptyTableRow from '@/components/ui/EmptyTableRow'
 import { formatVnd } from '@/utils/money';
 import { formatDay } from '@/utils/creditLabels';
 import { MAX_CREDIT_LIMIT, creditLimitPreview, creditLimitProblem } from '@/utils/creditLimit';
+import { MAX_TERM_DAYS, termDaysProblem } from '@/utils/debtLimits';
 
 type Tab = 'GROUPS' | 'TIERS'
 
@@ -191,7 +192,7 @@ export default function CreditConfigPage() {
     ...(withCode ? [{ key: 'code', label: 'Mã hạng (không đổi được sau khi tạo)', required: true, placeholder: 'VD: LOYAL' }] : []),
     { key: 'name', label: 'Tên hạng', required: true },
     { key: 'defaultCreditLimit', label: 'Hạn mức mặc định (đ)', type: 'number', required: true, min: '0', max: String(MAX_CREDIT_LIMIT), check: creditLimitProblem, preview: creditLimitPreview, hint: `Tối đa ${formatVnd(MAX_CREDIT_LIMIT)}.` },
-    { key: 'defaultPaymentTermDays', label: 'Thời hạn nợ (ngày)', type: 'number', required: true, min: '0', hint: 'Là kỳ hạn của khoản nợ khi bán chịu cho khách thuộc hạng này.' },
+    { key: 'defaultPaymentTermDays', label: 'Thời hạn nợ (ngày)', type: 'number', required: true, min: '0', max: String(MAX_TERM_DAYS), check: termDaysProblem, hint: 'Là kỳ hạn của khoản nợ khi bán chịu cho khách thuộc hạng này.' },
     { key: 'description', label: 'Mô tả', type: 'textarea' },
   ]
 
