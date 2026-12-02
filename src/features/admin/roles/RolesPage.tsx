@@ -1,3 +1,4 @@
+import SectionTabs from '@/components/ui/SectionTabs'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Info, LockKeyhole, RefreshCw, ShieldCheck, Users } from 'lucide-react'
 import { usePageHeader } from '@/context/PageHeaderContext'
@@ -69,7 +70,17 @@ export default function RolesPage() {
   }
   return <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-5 p-3 sm:p-5 lg:p-6">
     <div className="flex flex-wrap items-start justify-between gap-4"><div><div className="mb-2 inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[10px] font-semibold tracking-wide text-emerald-700"><ShieldCheck size={12} />QUẢN LÝ TRUY CẬP</div><h1 className="text-xl font-semibold tracking-tight text-slate-900 sm:text-2xl">Permission Management</h1><p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500">Thiết lập quyền theo vai trò, tinh chỉnh quyền cho từng người dùng.</p></div><div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-500"><span className="size-1.5 rounded-full bg-emerald-500" />RBAC + User Override</div></div>
-    <div role="tablist" aria-label="Phạm vi phân quyền" className="flex gap-1 self-start rounded-xl border border-slate-200 bg-white p-1">{[{ id: 'roles' as const, label: 'Role Permissions', icon: ShieldCheck }, { id: 'users' as const, label: 'User Permissions', icon: Users }].map(item => <button type="button" role="tab" id={`permission-tab-${item.id}`} aria-controls={`permission-panel-${item.id}`} aria-selected={tab === item.id} tabIndex={tab === item.id ? 0 : -1} key={item.id} disabled={busy || userBusy} onClick={() => { changeTab(item.id) }} onKeyDown={e => { if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) { e.preventDefault(); if (!busy && !userBusy) { const next = e.key === 'Home' ? 'roles' : e.key === 'End' ? 'users' : tab === 'roles' ? 'users' : 'roles'; if (next !== tab) changeTab(next) } } }} className={`inline-flex min-h-10 items-center justify-center gap-2 rounded-lg px-3 text-xs font-semibold transition sm:px-5 sm:text-sm ${tab === item.id ? 'bg-emerald-600 text-white shadow-sm' : 'text-slate-500 hover:bg-slate-50'} disabled:cursor-wait`}><item.icon size={16} />{item.label}</button>)}</div>
+    <SectionTabs<'roles' | 'users'> label="Phạm vi phân quyền" active={tab} onChange={changeTab}
+      items={([
+        { id: 'roles', label: <><ShieldCheck size={16} aria-hidden="true" />Role Permissions</> },
+        { id: 'users', label: <><Users size={16} aria-hidden="true" />User Permissions</> },
+      ] as const).map(item => ({
+        ...item,
+        disabled: busy || userBusy,
+        triggerId: `permission-tab-${item.id}`,
+        panelId: `permission-panel-${item.id}`,
+      }))}
+    />
     {error && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">{error}{stale && <p className="mt-1 font-medium">Bản nháp đã cũ. Tải lại cấu hình trước khi tiếp tục.</p>}{!roles.length && <button type="button" onClick={() => void load()} className="ml-3 underline">Thử lại</button>}</div>}
     {busy && !roles.length && <div role="status" className="animate-pulse rounded-2xl border border-slate-200 bg-white p-6"><div className="mb-4 h-10 w-1/3 rounded-lg bg-slate-100" /><div className="h-72 rounded-xl bg-slate-50" /><span className="sr-only">Đang tải cấu hình phân quyền</span></div>}
     {tab === 'roles' && <section role="tabpanel" id="permission-panel-roles" aria-labelledby="permission-tab-roles" className="space-y-4">

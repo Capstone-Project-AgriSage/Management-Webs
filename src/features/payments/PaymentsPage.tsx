@@ -184,10 +184,12 @@ export default function PaymentsPage() {
     <div className="max-w-[1600px] mx-auto flex flex-col gap-space-lg p-space-md">
 
       <BusinessReportCards kind="payments" searchResult={{ count: view === 'orders' ? totalCount : ledgerCount, unit: view === 'orders' ? 'đơn hàng' : 'phiếu thanh toán' }} />
-      <div className="flex flex-wrap gap-2" role="tablist" aria-label="Xem thanh toán">
-        {has('ORDERS.READ') && has('PAYMENTS.READ') && <button type="button" role="tab" aria-selected={view === 'orders'} onClick={() => setView('orders')} className={`min-h-[42px] rounded-[10px] px-4 text-sm font-semibold ${view === 'orders' ? 'bg-primary-dark text-white' : 'border border-slate-200 bg-white text-slate-700'}`}>Theo đơn hàng</button>}
-        {has('PAYMENTS.READ') && <button type="button" role="tab" aria-selected={view === 'payments'} onClick={() => setView('payments')} className={`min-h-[42px] rounded-[10px] px-4 text-sm font-semibold ${view === 'payments' ? 'bg-primary-dark text-white' : 'border border-slate-200 bg-white text-slate-700'}`}>Phiếu thanh toán</button>}
-      </div>
+      <SectionTabs<'orders' | 'payments'> label="Xem thanh toán" active={view} onChange={setView}
+        items={[
+          ...(has('ORDERS.READ') && has('PAYMENTS.READ') ? [{ id: 'orders' as const, label: 'Theo đơn hàng' }] : []),
+          ...(has('PAYMENTS.READ') ? [{ id: 'payments' as const, label: 'Phiếu thanh toán' }] : []),
+        ]}
+      />
       {view === 'payments' ? has('PAYMENTS.READ') ? <PaymentsLedger revision={ledgerRevision} onSelect={setPaymentId} onCountChange={setLedgerCount} /> : <p className="text-sm text-slate-500">Bạn chưa được cấp quyền xem thanh toán.</p> : <>
 
       <ListToolbar search={{ value: search, onChange: (val) => { setSearch(val); setPage(1) }, placeholder: "Tìm theo mã đơn, SĐT..." }} onClear={() => { setSearch(''); setStatus(''); setSource(''); setFromDate(''); setToDate(''); setPage(1) }}>
@@ -404,3 +406,4 @@ export default function PaymentsPage() {
     </div>
   )
 }
+import SectionTabs from '@/components/ui/SectionTabs'

@@ -40,12 +40,10 @@ export default function AiProviderPage() {
   const provider: AiProvider = params.get('provider')?.toUpperCase() === 'GOOGLE' ? 'GOOGLE' : 'ANTHROPIC'
   return (
     <div className="mx-auto flex max-w-[960px] flex-col gap-5 p-space-md">
-      <div role="tablist" aria-label="Nhà cung cấp AI" className="inline-flex self-start rounded-lg border border-slate-200 bg-white p-1 text-sm">
-        {AI_PROVIDERS.map(p => (
-          <button key={p.code} type="button" role="tab" aria-selected={provider === p.code} onClick={() => setParams({ provider: p.code }, { replace: true })}
-            className={`rounded-md px-4 py-1.5 font-semibold ${provider === p.code ? 'bg-primary-dark text-white' : 'text-slate-700'}`}>{p.label}</button>
-        ))}
-      </div>
+      <SectionTabs label="Nhà cung cấp AI" active={provider}
+        items={AI_PROVIDERS.map(({ code, label }) => ({ id: code, label }))}
+        onChange={next => setParams({ provider: next }, { replace: true })}
+      />
       <ProviderPanel key={provider} provider={provider} />
     </div>
   )
@@ -223,3 +221,4 @@ function ProviderPanel({ provider }: { provider: AiProvider }) {
     </div>
   )
 }
+import SectionTabs from '@/components/ui/SectionTabs'

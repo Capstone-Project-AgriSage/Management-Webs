@@ -352,7 +352,7 @@ export default function StocktakeDetailPage() {
                 </span>
               ))}
               (xem ở{' '}
-              <Link to="/agent/inventory/movements" className="font-medium underline">
+              <Link to="/agent/inventory/history" className="font-medium underline">
                 Biến động kho
               </Link>
               )

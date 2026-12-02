@@ -44,14 +44,11 @@ export interface SeasonalSuggestionRow {
 
 /**
  * A seasonal rule filled in from a suggestion (backend FLOW_4 rule 6). Nothing is saved: the owner checks it and saves
- * it with the usual seasonal-rule create. `demandFactorBasis`: LAST_SEASON = median of how much faster each product sold
- * in last year's season than in the 90 days before it; DEFAULT = 1.5 when no product has enough history.
+ * it with the usual seasonal-rule create.
  */
 export interface SeasonalRuleDraft {
   suggestionId: string; name: string; cropType: string; cropName: string; region: string | null
   startsOn: string; endsOn: string; prepareDays: number
-  demandFactor: number; demandFactorBasis: 'LAST_SEASON' | 'DEFAULT'; demandFactorProducts: number
-  comparedFrom: string; comparedTo: string; baselineFrom: string; baselineTo: string
   coveringRule: CoveringRule | null
   items: { storeProductId: string; sku: string; productName: string; baseUnit: string; targetStockLevelBase: number | null }[]
   /** Suggested products left out: the store does not carry them yet. */

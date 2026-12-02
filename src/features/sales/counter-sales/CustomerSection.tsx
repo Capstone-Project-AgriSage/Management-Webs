@@ -1,3 +1,4 @@
+import SectionTabs from '@/components/ui/SectionTabs'
 import { useEffect, useRef, useState } from 'react'
 import { Loader2, Search, UserPlus, UserRound, X } from 'lucide-react'
 import { customersApi, type CustomerResponse } from '@/api/customersApi'
@@ -59,24 +60,18 @@ export default function CustomerSection({ value, onChange }: CustomerSectionProp
     }
   }
 
-  const tab = (kind: DraftCustomer['kind'], text: string) => (
-    <button
-      type="button"
-      role="tab"
-      aria-selected={value.kind === kind}
-      onClick={() => value.kind !== kind && onChange(kind === 'WALK_IN' ? { kind: 'WALK_IN', name: '', phone: '' } : { kind: 'REGISTERED', customer: null, credit: null, addresses: [] })}
-      className={`flex-1 h-8 rounded-md text-sm font-semibold transition-colors ${value.kind === kind ? 'bg-surface-container-lowest text-on-surface shadow-sm' : 'text-on-surface-variant hover:text-on-surface'}`}
-    >
-      {text}
-    </button>
-  )
+  const changeKind = (kind: DraftCustomer['kind']) => {
+    if (value.kind === kind) return
+    onChange(kind === 'WALK_IN'
+      ? { kind: 'WALK_IN', name: '', phone: '' }
+      : { kind: 'REGISTERED', customer: null, credit: null, addresses: [] })
+  }
 
   return (
     <section className="space-y-2.5" aria-label="Khách hàng">
-      <div className="flex gap-1 p-1 rounded-lg bg-surface-container" role="tablist">
-        {tab('WALK_IN', 'Khách lẻ')}
-        {tab('REGISTERED', 'Khách quen')}
-      </div>
+      <SectionTabs<DraftCustomer['kind']> label="Loại khách hàng" active={value.kind} onChange={changeKind}
+        items={[{ id: 'WALK_IN', label: 'Khách lẻ' }, { id: 'REGISTERED', label: 'Khách quen' }]}
+      />
 
       {value.kind === 'WALK_IN' ? (
         <div className="grid grid-cols-2 gap-2">

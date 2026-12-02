@@ -103,6 +103,7 @@ export interface ReceiptImportPreview {
   validRowCount: number
   subtotalAmount: number
   rows: ReceiptImportRow[]
+  duplicateInvoiceReceiptNumber?: string | null
 }
 
 function importForm(header: ReceiptHeaderInput, file: File): FormData {
@@ -149,8 +150,8 @@ export const goodsReceiptsApi = {
   downloadTemplate: () => apiBlob('/api/goods-receipts/import-template'),
 
   /** Nothing is saved: every row is checked like manual entry. */
-  previewImport: (header: ReceiptHeaderInput, file: File) =>
-    api<ReceiptImportPreview>('/api/goods-receipts/import/preview', { method: 'POST', body: importForm(header, file) }),
+  previewImport: (header: ReceiptHeaderInput, file: File, signal?: AbortSignal) =>
+    api<ReceiptImportPreview>('/api/goods-receipts/import/preview', { method: 'POST', body: importForm(header, file), signal }),
 
   /** Creates one DRAFT receipt (source EXCEL_TEMPLATE) when every row is valid; 422 with per-row errors otherwise. */
   importFile: (header: ReceiptHeaderInput, file: File) =>

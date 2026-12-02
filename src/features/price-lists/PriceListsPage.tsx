@@ -3,12 +3,11 @@ import ListToolbar from '@/components/ui/ListToolbar'
 import FilterSelect from '@/components/ui/FilterSelect'
 import { LIST_PAGE_SIZE } from '@/utils/pagination';
 import PermissionAction from '@/components/auth/PermissionAction'
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Plus } from 'lucide-react'
 import { usePageHeader } from '@/context/PageHeaderContext';
 import { useToast } from '@/context/ToastContext';
-import { priceListsApi, type PriceList, type PriceListStatus } from '@/api/priceListsApi';
-import type { Paged } from '@/api/types';
+import { priceListsApi, type PriceList, type PriceListPage, type PriceListStatus } from '@/api/priceListsApi';
 
 import EmptyTableRow from '@/components/ui/EmptyTableRow'
 import StatusBadge from '@/components/ui/StatusBadge'
@@ -27,20 +26,27 @@ const STATUS: Record<PriceListStatus, { label: string; className: string }> = {
   INACTIVE: { label: 'Ngưng áp dụng', className: 'bg-slate-100 text-slate-600 border border-slate-200' },
 }
 
-
+const EFFECTIVE_STATUS = {
+  ...STATUS,
+  SCHEDULED: { label: 'Sắp áp dụng', className: 'bg-blue-50 text-blue-800 border border-blue-200' },
+  EXPIRED: { label: 'Hết hiệu lực', className: 'bg-slate-100 text-slate-600 border border-slate-200' },
+}
 
 type FormState = { list: PriceList | null } | null
 
 // FE_GUIDE_FLOW_1 §M12 — the store owner (and admin) maintain price lists; sales staff only look prices up.
 export default function PriceListsPage() {
   const canManage = useCanManage(["PRICING.CREATE", "PRICING.UPDATE", "PRICING.DELETE", "PRICING.ACTIVATE", "PRICING.DEACTIVATE"])
+  const canEditPrices = useCanManage(['PRICING.UPDATE'])
+  const canDeletePrices = useCanManage(['PRICING.DELETE'])
   usePageHeader({
     title: 'Bảng giá',
     subtitle: canManage ? 'Tạo bảng giá, nhập giá theo quy cách và chọn bảng giá khách lẻ' : 'Tra cứu giá bán theo quy cách',
   })
   const { showToast } = useToast()
 
-  const [data, setData] = useState<Paged<PriceList> | null>(null)
+  const [data, setData] = useState<PriceListPage | null>(null)
+  const loadRequest = useRef(0)
   const [loading, setLoading] = useState(true)
   const [listError, setListError] = useState(false)
   const [page, setPage] = useState(1)
@@ -59,6 +65,7 @@ export default function PriceListsPage() {
   }, [search])
 
   const load = async () => {
+    const request = ++loadRequest.current
     setLoading(true)
     setListError(false)
     try {
@@ -66,13 +73,16 @@ export default function PriceListsPage() {
         priceListsApi.getPriceLists({ search: debouncedSearch || undefined, status: status || undefined, page, pageSize: PAGE_SIZE }),
         priceListsApi.getPriceLists({ isWalkInDefault: true, status: 'ACTIVE', pageSize: 1 }),
       ])
+      if (request !== loadRequest.current) return
       setData(lists)
-      setHasWalkInDefault(walkIn.totalCount > 0)
+      setHasWalkInDefault(walkIn.items.some(list => (list.effectiveStatus ?? list.status) === 'ACTIVE'))
     } catch (err) {
-      showToast(describeApiError(err, 'Không tải được danh sách bảng giá'), 'error')
-      setListError(true)
+      if (request === loadRequest.current) {
+        showToast(describeApiError(err, 'Không tải được danh sách bảng giá'), 'error')
+        setListError(true)
+      }
     } finally {
-      setLoading(false)
+      if (request === loadRequest.current) setLoading(false)
     }
   }
 
@@ -151,10 +161,10 @@ export default function PriceListsPage() {
 
   return (
     <div className="max-w-[1600px] mx-auto flex flex-col gap-space-lg p-space-md">
-      <ListReportCards title="Tổng hợp bảng giá" totalCount={data?.totalCount ?? null} unit="bảng giá" loading={loading} error={listError} metrics={[
-        { label: 'Bảng giá nháp', value: items.filter(item => item.status === 'DRAFT').length },
-        { label: 'Đang áp dụng', value: items.filter(item => item.status === 'ACTIVE').length },
-        { label: 'Ngưng áp dụng', value: items.filter(item => item.status === 'INACTIVE').length },
+      <ListReportCards title="Tổng hợp bảng giá" totalLabel="Tổng bảng giá" totalCount={data?.totalCount ?? null} unit="bảng giá" loading={loading} error={listError} metrics={[
+        { label: 'Bảng giá nháp', value: data?.summary?.draft ?? null, note: 'Toàn bộ kết quả theo bộ lọc' },
+        { label: 'Đang áp dụng', value: data?.summary?.active ?? null, note: 'Toàn bộ kết quả theo bộ lọc' },
+        { label: 'Ngưng áp dụng', value: data?.summary?.inactive ?? null, note: 'Toàn bộ kết quả theo bộ lọc' },
       ]} />
       {!loading && !hasWalkInDefault && (
         <div className="flex items-start gap-3 p-4 rounded-xl border border-amber-200 bg-amber-50 text-amber-900">
@@ -185,7 +195,7 @@ export default function PriceListsPage() {
                 <th className="py-3 px-4" scope="col">Bảng giá</th>
                 <th className="py-3 px-3" scope="col">Hiệu lực</th>
                 <th className="py-3 px-3" scope="col">Áp dụng cho</th>
-                <th className="py-3 px-3 text-right" scope="col">Số giá</th>
+                <th className="py-3 px-3 text-right" scope="col">Số mặt hàng</th>
                 <th className="py-3 px-3 text-center" scope="col">Trạng thái</th>
                 <th className="py-3 px-4 text-right" scope="col">Thao tác</th>
               </tr>
@@ -221,7 +231,7 @@ export default function PriceListsPage() {
                     </td>
                     <td className="py-3.5 px-3 text-right tabular-nums">{list.itemCount}</td>
                     <td className="py-3.5 px-3 text-center">
-                      <StatusBadge label={STATUS[list.status]?.label ?? list.status} className={STATUS[list.status]?.className} />
+                      <StatusBadge label={EFFECTIVE_STATUS[list.effectiveStatus ?? list.status].label} className={EFFECTIVE_STATUS[list.effectiveStatus ?? list.status].className} />
                     </td>
                       <td className="py-3.5 px-4 text-right whitespace-nowrap"><RowActionsMenu triggerLabel={`Thao tác bảng giá ${list.code}`} actions={[
                           { label: 'Xem bảng giá', icon: 'visibility', onClick: () => setItemsOf(list) },
@@ -270,7 +280,8 @@ export default function PriceListsPage() {
         onSubmit={submitForm}
       />
 
-      <PriceListItemsModal list={itemsOf} canEdit={canManage} onClose={() => setItemsOf(null)} onChanged={load} />
+      {itemsOf && <PriceListItemsModal key={itemsOf.id} list={itemsOf} canEdit={canEditPrices} canDelete={canDeletePrices}
+        onClose={() => setItemsOf(null)} onChanged={load} />}
     </div>
   )
 }

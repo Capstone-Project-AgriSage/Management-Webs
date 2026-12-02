@@ -68,11 +68,13 @@ async function request<T>(path: string, init: RequestInit): Promise<T> {
   }
 
   if (res.ok) {
-    if (init.method && !['GET', 'HEAD', 'OPTIONS'].includes(init.method.toUpperCase())) invalidateLookupWrite(path)
+    const isWrite = init.method && !['GET', 'HEAD', 'OPTIONS'].includes(init.method.toUpperCase())
+      && path !== '/api/goods-receipts/import/preview'
+    if (isWrite) invalidateLookupWrite(path)
     const body = res.status === 204 ? '' : await res.text()
     const result = (body ? JSON.parse(body) : undefined) as T
     // Summaries refresh after a successful business write, never after a list GET.
-    if (init.method && !['GET', 'HEAD', 'OPTIONS'].includes(init.method.toUpperCase()) && (
+    if (isWrite && (
       /^\/api\/(orders|payments|refunds|returns|exchanges|goods-receipts|deliveries|inventory|stock-adjustments|stocktakes|customers|customer-groups|credit-tiers|products|store-products)(\/|\?|$)/.test(path)
       || /^\/api\/counter-sales(?:\?|$)/.test(path)
     )) {

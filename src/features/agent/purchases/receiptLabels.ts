@@ -65,6 +65,7 @@ const IMPORT_MESSAGES: [RegExp, string][] = [
   [/misses the column/i, 'File thiếu cột bắt buộc. Tải lại mẫu, giữ nguyên tiêu đề và chỉ điền các dòng hàng.'],
   [/At most 100 characters/i, 'Tối đa 100 ký tự.'],
   [/manufactur.*future/i, 'Ngày sản xuất không được sau ngày hiện tại.'],
+  [/manufactur.*after.*received date/i, 'Ngày sản xuất không được sau ngày nhận hàng.'],
   [/manufactur.*after.*expir/i, 'Ngày sản xuất không được sau hạn sử dụng.'],
   [/not a valid .xlsx/i, 'File không phải bảng tính .xlsx hợp lệ. Tải mẫu mới, điền và lưu lại.'],
   [/larger than 2 MB/i, 'File vượt quá 2 MB. Chia thành nhiều phiếu nhập.'],
@@ -80,6 +81,10 @@ const IMPORT_MESSAGES: [RegExp, string][] = [
   [/DISCONTINUED/i, 'Sản phẩm đã ngừng kinh doanh nên không nhập được.'],
   [/not a purchase unit/i, 'Quy cách này không phải quy cách dùng để nhập hàng.'],
   [/packaging is not ACTIVE/i, 'Quy cách này đang bị ngừng sử dụng.'],
+  [/store product is inactive/i, 'Sản phẩm đang ngừng kinh doanh tại cửa hàng.'],
+  [/quantity exceeds the allowed limit/i, 'Số lượng vượt giới hạn của quy cách này.'],
+  [/line total exceeds the allowed limit/i, 'Thành tiền của dòng vượt giới hạn.'],
+  [/receipt total exceeds the allowed limit/i, 'Tổng tiền phiếu nhập vượt giới hạn.'],
 ]
 
 export function importColumnLabel(column: string): string {
@@ -89,5 +94,9 @@ export function importColumnLabel(column: string): string {
 export function translateImportMessage(message: string): string {
   const prefixed = message.match(/^(SKU|Packaging|Quantity|UnitCost|LotNumber|ExpiryDate|ManufactureDate|Row):\s*(.*)$/i)
   if (prefixed) return `${importColumnLabel(prefixed[1])}: ${translateImportMessage(prefixed[2])}`
+  const duplicateRow = message.match(/^Duplicate of Excel row (\d+)\.$/)
+  if (duplicateRow) return `Trùng dữ liệu với dòng Excel ${duplicateRow[1]}.`
+  const duplicateInvoice = message.match(/^Supplier invoice is already used by receipt ([\w-]+)\.$/)
+  if (duplicateInvoice) return `Số hóa đơn đã được nhà cung cấp sử dụng trên phiếu ${duplicateInvoice[1]}.`
   return IMPORT_MESSAGES.find(([re]) => re.test(message))?.[1] ?? message
 }

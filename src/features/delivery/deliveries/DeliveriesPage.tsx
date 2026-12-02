@@ -1,3 +1,4 @@
+import SectionTabs from '@/components/ui/SectionTabs'
 import { useBusinessDataRefresh } from '@/hooks/useBusinessDataRefresh'
 import ListToolbar from '@/components/ui/ListToolbar'
 import ListReportCards from '@/features/agent/reports/ListReportCards'
@@ -89,31 +90,23 @@ export default function DeliveriesPage() {
         { label: 'Chờ xuất phát', value: counts.retry, note: 'Tất cả chuyến được phân công' },
         { label: 'Đã giao', value: counts.done, note: 'Tất cả chuyến được phân công' },
       ]} />
-      {/* Tabs */}
-      <div className="flex gap-2 overflow-x-auto pb-1">
-        {TABS.map((t) => (
-          <button
-            key={t.key}
-            type="button"
-            onClick={() => { setTab(t.key); setStatus(t.statuses[0]); setPage(1) }}
-            className={`shrink-0 inline-flex items-center gap-1.5 px-space-md py-space-sm rounded font-label-md text-label-md border transition-colors ${
-              tab === t.key
-                ? 'bg-primary text-on-primary border-primary'
-                : 'bg-white text-on-surface-variant border-outline-variant hover:bg-surface-container-low'
-            }`}
-          >
-            <span className="material-symbols-outlined text-[18px]">{t.icon}</span>
-            {t.label}
-            <span
-              className={`ml-1 px-1.5 py-0.5 rounded-full text-[10px] font-bold tabular-nums ${
-                tab === t.key ? 'bg-on-primary/20 text-on-primary' : 'bg-surface-container text-on-surface-variant'
-              }`}
-            >
-              {counts[t.key] ?? '—'}
-            </span>
-          </button>
-        ))}
-      </div>
+      <SectionTabs<TabKey> label="Nhóm phiếu giao hàng" active={tab}
+        items={TABS.map(({ key, label, icon }) => ({
+          id: key,
+          label: <>
+            <span aria-hidden="true" className="material-symbols-outlined text-[18px]">{icon}</span>
+            <span>{label}</span>
+            <span className="rounded-full bg-current/10 px-1.5 py-0.5 text-xs tabular-nums">{counts[key] ?? '—'}</span>
+          </>,
+        }))}
+        onChange={key => {
+          const next = TABS.find(item => item.key === key)
+          if (!next) return
+          setTab(key)
+          setStatus(next.statuses[0])
+          setPage(1)
+        }}
+      />
 
       <ListToolbar search={{ value: search, onChange: value => { setSearch(value); setPage(1) }, placeholder: 'Tìm mã phiếu, mã đơn, tên hoặc SĐT người nhận...' }} onClear={() => { setSearch(''); setStatus(activeTab.statuses[0]); setPage(1) }}>
         <FilterSelect label="Lọc trạng thái giao hàng" value={status} onChange={value => { setStatus(value as DeliveryStatus); setPage(1) }} options={activeTab.statuses.map(value => ({ value, label: labelOf(DELIVERY_STATUS_LABEL, value) }))} />

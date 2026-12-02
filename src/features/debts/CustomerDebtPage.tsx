@@ -249,18 +249,10 @@ export default function CustomerDebtPage() {
       {!noAccount && account?.groups && <DebtGroupCards groups={account.groups} />}
 
       <div className="bg-white rounded-xl shadow-sm border border-slate-100 flex flex-col">
-        <div className="px-4 border-b border-slate-100 flex gap-1" role="tablist">
-          {(['entries', 'ledger', 'followUps'] as Tab[]).map((t) => (
-            <button
-              key={t}
-              role="tab"
-              aria-selected={tab === t}
-              className={`px-3 py-3 text-sm font-medium border-b-2 -mb-px ${tab === t ? 'border-emerald-600 text-emerald-700' : 'border-transparent text-slate-500 hover:text-slate-800'}`}
-              onClick={() => setTab(t)}
-            >
-              {TAB_LABEL[t]}
-            </button>
-          ))}
+        <div className="px-4 py-3">
+          <SectionTabs<Tab> label="Chi tiết công nợ" active={tab} onChange={setTab}
+            items={(['entries', 'ledger', 'followUps'] as const).map(id => ({ id, label: TAB_LABEL[id] }))}
+          />
         </div>
 
         {tab === 'entries' ? (
@@ -403,3 +395,4 @@ export default function CustomerDebtPage() {
     </div>
   )
 }
+import SectionTabs from '@/components/ui/SectionTabs'

@@ -81,6 +81,17 @@ export const REFERENCE_TYPE_LABEL: Record<StockCardReferenceType, string> = {
   SALES_RETURN: 'Phiếu trả hàng',
   STOCKTAKE: 'Kiểm kê',
   DELIVERY: 'Giao hàng',
+  STOCK_MOVEMENT: 'Phiếu kho gốc',
+}
+
+export const MOVEMENT_STATUS_LABEL: Record<string, string> = {
+  DRAFT: 'Nháp', POSTED: 'Đã ghi sổ', CANCELLED: 'Đã hủy', REVERSED: 'Đã đảo',
+}
+
+export function movementReasonLabel(code: string) {
+  if (code === 'STOCKTAKE_DIFFERENCE') return 'Chênh lệch kiểm kê'
+  if (code === 'SALES_RETURN') return 'Khách trả hàng'
+  return ADJUSTMENT_REASONS.find(option => option.value === code)?.label ?? 'Lý do khác'
 }
 
 export const MOVEMENT_TYPE_OPTIONS = (Object.keys(MOVEMENT_TYPE_LABEL) as MovementType[]).map((value) => ({

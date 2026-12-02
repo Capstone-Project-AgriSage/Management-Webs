@@ -99,6 +99,7 @@ export interface CustomerOrder {
   paymentMethods: string[]
   paymentStatus: 'UNPAID' | 'PARTIALLY_PAID' | 'PAID' | string
   orderStatus: string
+  itemCount?: number
 }
 
 export interface PaymentListItem {
@@ -181,9 +182,10 @@ export const customersApi = {
 
   getGroupHistory: (id: string) => api<GroupAssignment[]>(`/api/customers/${id}/group-history`),
 
-  getOrders: (id: string, q: { search?: string; status?: string; paymentStatus?: string; fromDate?: string; toDate?: string; page?: number; pageSize?: number } = {}) =>
+  getOrders: (id: string, q: { search?: string; status?: string; paymentStatus?: string; fromDate?: string; toDate?: string; page?: number; pageSize?: number } = {}, signal?: AbortSignal) =>
     api<PagedResult<CustomerOrder>>(
       `/api/customers/${id}/orders${toQuery({ Search: q.search, Status: q.status, PaymentStatus: q.paymentStatus, FromDate: q.fromDate, ToDate: q.toDate, Page: q.page, PageSize: q.pageSize })}`,
+      { signal },
     ),
 
   getDebtSummary: (id: string) => api<CustomerDebtSummary>(`/api/customers/${id}/debts`),

@@ -1,4 +1,5 @@
-import { useCallback, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useCallback, useState, type ReactNode } from 'react'
+import SectionTabs from '@/components/ui/SectionTabs'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, ReferenceDot, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import {
@@ -235,10 +236,9 @@ function TrendPanel({ trend, requested, ordersTo, idle = false }: { trend: Repor
   const label = `${measure === 'sales' ? 'Doanh thu thuần' : 'Đơn giao'} theo ${UNIT[granularity]}`
   const aside = <>
     {best && value(best) > 0 && <span className="hidden text-xs text-zinc-500 lg:inline">Cao nhất <strong className="font-semibold text-zinc-700">{best.tick}</strong> · {measure === 'sales' ? shortVnd(best.netSales) : `${num(best.orders)} đơn`}</span>}
-    <div role="group" aria-label="Số liệu trên biểu đồ" className="inline-flex rounded-lg border border-zinc-200 bg-zinc-50 p-0.5">
-      {MEASURES.map(([key, name]) => <button key={key} type="button" aria-pressed={measure === key} onClick={() => setMeasure(key)}
-        className={`whitespace-nowrap rounded-md px-2.5 py-1 text-[13px] font-medium transition-colors ${measure === key ? 'bg-[#fff] text-green-800 shadow-sm ring-1 ring-green-200' : 'text-zinc-500 hover:text-zinc-900'}`}>{name}</button>)}
-    </div>
+    <SectionTabs pressed label="Số liệu trên biểu đồ" active={measure} onChange={setMeasure}
+      items={MEASURES.map(([id, label]) => ({ id, label }))}
+    />
   </>
   const axis = { tick: { fontSize: 12, fill: C.axis }, tickLine: false, axisLine: false }
   return <Panel label={label} to={measure === 'orders' ? ordersTo : undefined} aside={aside}>
@@ -863,32 +863,15 @@ const TABS: { id: TabId; label: string; icon: LucideIcon }[] = [
 ]
 const isTab = (value: string | null): value is TabId => TABS.some(tab => tab.id === value)
 
-/**
- * The topics as a tinted bar of tabs, each with its icon; the open one is filled with the project green so it reads at a
- * glance (green-700 keeps white text above 4.5:1). Arrow keys, Home and End move between them (WAI-ARIA tabs pattern).
- */
 function TabBar({ tab, mounted, onChange }: { tab: TabId; mounted: ReadonlySet<TabId>; onChange: (tab: TabId) => void }) {
-  const keys = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
-    const last = TABS.length - 1
-    const next = { ArrowRight: index === last ? 0 : index + 1, ArrowLeft: index === 0 ? last : index - 1, Home: 0, End: last }[event.key]
-    if (next === undefined) return
-    event.preventDefault()
-    onChange(TABS[next].id)
-    document.getElementById(`dashboard-tab-${TABS[next].id}`)?.focus()
-  }
-  return <div className="overflow-x-auto">
-    <div role="tablist" aria-label="Nhóm số liệu" className="flex min-w-max gap-1 rounded-xl border border-zinc-200 bg-zinc-100/80 p-1">
-      {TABS.map((item, index) => {
-        const selected = item.id === tab
-        const Icon = item.icon
-        return <button key={item.id} id={`dashboard-tab-${item.id}`} type="button" role="tab" aria-selected={selected} aria-controls={mounted.has(item.id) ? `dashboard-panel-${item.id}` : undefined} tabIndex={selected ? 0 : -1}
-          onClick={() => onChange(item.id)} onKeyDown={event => keys(event, index)}
-          className={`inline-flex flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-lg px-4 py-2 text-[15px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-700 ${selected ? 'bg-green-700 text-white shadow-sm' : 'text-zinc-700 hover:bg-white hover:text-zinc-900'}`}>
-          <Icon size={17} aria-hidden="true" className={selected ? 'text-white' : 'text-green-700'} />{item.label}
-        </button>
-      })}
-    </div>
-  </div>
+  return <SectionTabs<TabId> label="Nhóm số liệu" active={tab} onChange={onChange}
+    items={TABS.map(({ id, label, icon: Icon }) => ({
+      id,
+      label: <><Icon size={16} aria-hidden="true" />{label}</>,
+      triggerId: `dashboard-tab-${id}`,
+      panelId: mounted.has(id) ? `dashboard-panel-${id}` : undefined,
+    }))}
+  />
 }
 
 /** Where a tab mixes figures of the chosen period with figures as of today, each kind sits under its own heading. */

@@ -92,8 +92,8 @@ export const ordersApi = {
   markReady: (orderId: Uuid) => api<OrderResponse>(`/api/orders/${orderId}/mark-ready`, { method: 'POST' }),
 
   // The list returns summaries without the order lines; the lines only come with the single-order call.
-  getById: (orderId: Uuid) => {
-    return api<OrderResponse>(`/api/orders/${orderId}`)
+  getById: (orderId: Uuid, signal?: AbortSignal) => {
+    return api<OrderResponse>(`/api/orders/${orderId}`, { signal })
   },
 
   getFefoSuggestions: (orderId: Uuid) => {

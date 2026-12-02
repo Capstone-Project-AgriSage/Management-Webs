@@ -101,20 +101,9 @@ export default function CollectCashModal({ open, farmerProfileId, customerName, 
         </div>
       </div>} bodyClassName="space-y-4"><p className="text-sm text-slate-600">
           Dư nợ hiện tại: <strong className="text-slate-900">{formatVnd(outstanding)}</strong>
-        </p><div className="flex bg-slate-100 p-1 rounded-lg w-fit text-sm" role="tablist">
-          {(['auto', 'manual'] as const).map((m) => (
-            <button
-              key={m}
-              type="button"
-              role="tab"
-              aria-selected={mode === m}
-              className={`px-3 py-1.5 rounded-md font-medium ${mode === m ? 'bg-white shadow text-emerald-700' : 'text-slate-600'}`}
-              onClick={() => setMode(m)}
-            >
-              {m === 'auto' ? 'Trừ khoản đến hạn trước' : 'Chọn khoản nợ'}
-            </button>
-          ))}
-        </div>{mode === 'auto' ? (
+        </p><SectionTabs<'auto' | 'manual'> label="Cách phân bổ tiền thu" active={mode} onChange={setMode}
+          items={[{ id: 'auto', label: 'Trừ khoản đến hạn trước' }, { id: 'manual', label: 'Chọn khoản nợ' }]}
+        />{mode === 'auto' ? (
           <>
             <label className="block space-y-1">
               <span className="text-sm font-medium text-slate-700">Số tiền thu (đ)<span className="text-rose-600 ml-0.5">*</span></span>
@@ -191,3 +180,4 @@ export default function CollectCashModal({ open, farmerProfileId, customerName, 
     </Modal>
   )
 }
+import SectionTabs from '@/components/ui/SectionTabs'

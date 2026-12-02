@@ -27,7 +27,6 @@ const PAGE_SIZE = 10
 
 export default function StocktakeListPage() {
   usePageHeader({ title: 'Kiểm kê kho', subtitle: 'Đếm hàng thực tế, đối chiếu với sổ kho và ghi nhận chênh lệch' })
-  const { showToast } = useToast()
   const navigate = useNavigate()
   const base = useStocktakeBase()
 
@@ -54,12 +53,12 @@ export default function StocktakeListPage() {
         pageSize: PAGE_SIZE,
       })
       if (id === request.current) setData(res)
-    } catch (err) {
-      if (id === request.current) { setListError(true); showToast(describeError(err, 'Không tải được danh sách kiểm kê'), 'error') }
+    } catch {
+      if (id === request.current) { setData(null); setListError(true) }
     } finally {
       if (id === request.current) setLoading(false)
     }
-  }, [status, debouncedSearch, page, showToast])
+  }, [status, debouncedSearch, page])
 
   useEffect(() => {
     load()
@@ -119,6 +118,11 @@ export default function StocktakeListPage() {
             <tbody className="divide-y divide-outline-variant/50 text-sm">
               {loading && items.length === 0 ? (
                 <EmptyTableRow colSpan={8} message="Đang tải..." className="text-slate-500 animate-pulse" />
+              ) : listError ? (
+                <tr><td colSpan={8} className="px-4 py-6 text-center text-sm text-rose-700">
+                  <span role="alert">Không tải được danh sách kiểm kê.</span>{' '}
+                  <button type="button" className="font-medium underline" onClick={() => void load()}>Thử lại</button>
+                </td></tr>
               ) : items.length === 0 ? (
                 <EmptyTableRow colSpan={8} message="Chưa có phiếu kiểm kê nào." />
               ) : (

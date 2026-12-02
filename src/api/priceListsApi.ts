@@ -14,6 +14,7 @@ export interface PriceList {
   effectiveTo: string | null
   isWalkInDefault: boolean
   status: PriceListStatus
+  effectiveStatus?: PriceListStatus | 'SCHEDULED' | 'EXPIRED'
   itemCount: number
   groups: { id: Uuid; code: string; name: string }[]
   createdAt: string
@@ -27,7 +28,12 @@ export interface PriceListItem {
   productName: string
   packagingName: string | null
   sellingPrice: number
+  averageCost: number | null
+  defaultSellingPrice: number | null
 }
+
+export type PriceListItemOption = Omit<PriceListItem, 'id' | 'sellingPrice'>
+export type PriceListPage = Paged<PriceList> & { summary: { draft: number; active: number; inactive: number } }
 
 export interface PriceListWriteRequest {
   name: string
@@ -41,6 +47,7 @@ export interface PriceListItemInput {
   storeProductId: Uuid
   productPackagingId: Uuid
   sellingPrice: number
+  confirmBelowCost?: boolean
 }
 
 /**
@@ -57,7 +64,7 @@ const withUtcDays = <T extends PriceListWriteRequest>(data: T): T => ({
 
 export const priceListsApi = {
   getPriceLists: (params: { status?: string; isWalkInDefault?: boolean; search?: string; page?: number; pageSize?: number } = {}) =>
-    api<Paged<PriceList>>(`/api/price-lists${toQuery(params)}`),
+    api<PriceListPage>(`/api/price-lists${toQuery(params)}`),
 
   create: (data: PriceListWriteRequest & { code: string }) =>
     api<PriceList>('/api/price-lists', { method: 'POST', body: JSON.stringify(withUtcDays(data)) }),
@@ -72,8 +79,11 @@ export const priceListsApi = {
 
   deactivate: (id: Uuid) => api<PriceList>(`/api/price-lists/${id}/deactivate`, { method: 'POST' }),
 
-  getItems: (priceListId: Uuid, params: { search?: string; page?: number; pageSize?: number } = {}) =>
-    api<Paged<PriceListItem>>(`/api/price-lists/${priceListId}/items${toQuery(params)}`),
+  getItems: (priceListId: Uuid, params: { search?: string; page?: number; pageSize?: number } = {}, signal?: AbortSignal) =>
+    api<Paged<PriceListItem>>(`/api/price-lists/${priceListId}/items${toQuery(params)}`, { signal }),
+
+  getItemOptions: (priceListId: Uuid, storeProductId: Uuid) =>
+    api<PriceListItemOption[]>(`/api/price-lists/${priceListId}/item-options${toQuery({ storeProductId })}`),
 
   /** Creates or updates up to 500 prices at once; one invalid row rejects the whole batch (422, errors["items[i]"]). */
   updateItems: (priceListId: Uuid, items: PriceListItemInput[]) =>

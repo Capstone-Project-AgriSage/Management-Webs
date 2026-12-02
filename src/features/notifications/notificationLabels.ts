@@ -40,7 +40,7 @@ export function notificationTarget(item: NotificationItem, role: string | null):
     case 'DELIVERY': return prefix + '/deliveries'
     case 'SALES_RETURN': return prefix + '/returns/' + data.entityId
     case 'REFUND': return role === 'agent' ? prefix + '/refunds' : prefix + '/orders'
-    case 'STOCK_MOVEMENT': return role === 'agent' ? prefix + '/inventory/movements' : null
+    case 'STOCK_MOVEMENT': return role === 'agent' ? prefix + '/inventory/history' : null
     case 'STORE_PRODUCT': case 'INVENTORY_LOT': return prefix + '/inventory'
     case 'DEBT_ENTRY': case 'CREDIT_PROFILE': return prefix + '/debts'
     // Seasonal suggestions are shown on the dashboard (and the owner's product page).

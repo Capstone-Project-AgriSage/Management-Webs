@@ -183,7 +183,7 @@ export default function GoodsReceiptDetailPage() {
             điều chỉnh kho
           </Link>{' '}
           ở màn Tồn kho, xem lại ở{' '}
-          <Link to="/agent/inventory/movements" className="font-medium underline">
+          <Link to={`/agent/inventory/history?goodsReceiptId=${receipt.id}`} className="font-medium underline">
             Biến động kho
           </Link>
           .

@@ -181,24 +181,14 @@ export default function DebtsPage() {
       ) : <BusinessReportCards kind="debt" />}
       {canReadDashboard && dashboard && <DebtSeasonPanels dashboard={dashboard} onOpenEntry={setSelectedEntryId} onShowAllDecisions={() => { setTab('entries'); setNeedsDecision(true) }} />}
       <div className="bg-white rounded-xl shadow-sm border border-slate-100 flex flex-col">
-        <div className="px-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex min-w-0 max-w-full flex-wrap gap-1" role="tablist">
-            {([
-              ['accounts', 'Theo khách hàng'],
-              ['entries', 'Khoản nợ'],
-              ['transfers', 'Chuyển khoản chờ duyệt'],
-            ] as [Tab, string][]).map(([t, text]) => (
-              <button
-                key={t}
-                role="tab"
-                aria-selected={tab === t}
-                className={`px-3 py-3 text-sm font-medium border-b-2 -mb-px whitespace-nowrap ${tab === t ? 'border-emerald-600 text-emerald-700' : 'border-transparent text-slate-500 hover:text-slate-800'}`}
-                onClick={() => setTab(t)}
-              >
-                {text}
-              </button>
-            ))}
-          </div>
+        <div className="px-4 pt-4">
+          <SectionTabs<Tab> label="Xem công nợ" active={tab} onChange={setTab}
+            items={[
+              { id: 'accounts', label: 'Theo khách hàng' },
+              { id: 'entries', label: 'Khoản nợ' },
+              { id: 'transfers', label: 'Chuyển khoản chờ duyệt' },
+            ]}
+          />
         </div>
 
         <ListToolbar search={{ value: search, onChange: value => { setSearch(value); setPage(1) }, placeholder: tab === 'entries' ? 'Tìm tên, SĐT, mã khoản nợ, mã đơn...' : 'Tìm tên hoặc số điện thoại...' }} onClear={() => { setSearch(''); setOverdueOnly(false); setEntryStatus(''); setEntrySort('due'); setOriginSeason(''); setCollectionSeason(''); setDueState(''); setRolledOverOnly(false); setNeedsDecision(false); setPage(1) }} actions={<><button type="button" className="h-9 px-3 rounded-lg text-sm font-medium text-slate-500 hover:text-slate-900 hover:bg-slate-100 flex items-center gap-1.5" onClick={refresh}>
@@ -327,3 +317,4 @@ export default function DebtsPage() {
     </div>
   )
 }
+import SectionTabs from '@/components/ui/SectionTabs'

@@ -8,8 +8,8 @@ import FilterSelect from '@/components/ui/FilterSelect'
 import ServerPagination from '@/components/ui/ServerPagination'
 import EmptyTableRow from '@/components/ui/EmptyTableRow'
 import KpiCard from '@/components/ui/KpiCard'
+import SectionTabs from '@/components/ui/SectionTabs'
 import InventoryAnalysisDetail from './InventoryAnalysisDetail'
-import { usePageHeader } from '@/context/PageHeaderContext'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { useRealtimeRefresh } from '@/hooks/useRealtimeRefresh'
 import { useReportData } from '@/features/agent/reports/useReportData'
@@ -19,7 +19,6 @@ import { formatVnd } from '@/utils/money'
 const velocityLabels: Record<string, string> = { FAST: 'Tồn đủ bán ít ngày', STABLE: 'Đang bán', SLOW: 'Chậm / tồn dài ngày', NO_SALES: 'Không có bán ròng' }
 const riskLabels: Record<string, string> = { EXPIRED: 'Đã hết hạn', HELD_STOCK: 'Lô đang giữ / khóa', INSUFFICIENT_HISTORY: 'Chưa đủ lịch sử', ESTIMATED: 'Ước tính theo FEFO' }
 export default function InventoryPlanningReportsPage() {
-  usePageHeader({ title: 'Phân tích tồn kho', subtitle: 'Tốc độ bán và lượng có nguy cơ không bán hết trước hạn' })
   // ?tab=expiry opens the expiry risk (the dashboard's expiring-lots panel links here).
   const [searchParams] = useSearchParams()
   const [tab, setTab] = useState<'velocity' | 'expiry'>(() => (searchParams.get('tab') === 'expiry' ? 'expiry' : 'velocity'))
@@ -47,9 +46,20 @@ export default function InventoryPlanningReportsPage() {
   const metrics = data?.type === 'velocity' ? [
     ['Sản phẩm', data.result.summary.products], ['Tồn đủ bán ít ngày', data.result.summary.fast], ['Bán chậm / tồn dài', data.result.summary.slow], ['Không bán ròng', data.result.summary.noSales],
   ] : data?.type === 'expiry' ? [['Lô theo bộ lọc', data.result.summary.lots], ['Lô có rủi ro xác định', data.result.summary.knownRiskLots], ['Chưa xác định rủi ro', data.result.summary.unknownRiskLots], ['Giá trị rủi ro đã tính', formatVnd(data.result.summary.knownRiskValue)]] : [['Kết quả', '—'], ['Theo dõi', '—'], ['Cần xem xét', '—'], ['Chưa xác định', '—']]
-  return <div className="max-w-[1600px] mx-auto flex flex-col gap-space-lg p-space-md">
-    <section className="agrisage-summary-grid grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4" aria-label="Tổng hợp phân tích kho">{metrics.map(([title, value]) => <KpiCard key={title} title={String(title)} value={value} subtitle="Toàn bộ kết quả theo bộ lọc" />)}</section>
-    <div className="flex flex-wrap justify-between gap-3"><div role="tablist" className="inline-flex border rounded-lg bg-white p-1">{([['velocity', 'Tốc độ bán'], ['expiry', 'Rủi ro hạn dùng']] as const).map(([value, label]) => <button key={value} role="tab" aria-selected={tab === value} className={`px-4 py-2 rounded-md text-sm ${tab === value ? 'bg-emerald-600 text-white' : 'text-slate-600'}`} onClick={() => { setTab(value); setPage(1); setSelected(null) }}>{label}</button>)}</div><Link className="text-sm text-emerald-700" to="/agent/inventory/reports">Báo cáo nhập–xuất–tồn / Excel</Link></div>
+  return <div className="flex min-w-0 flex-col gap-space-md">
+    <section className="agrisage-summary-grid grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3" aria-label="Tổng hợp phân tích kho">{metrics.map(([title, value]) => <KpiCard key={title} title={String(title)} value={value} subtitle="Toàn bộ kết quả theo bộ lọc" />)}</section>
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <SectionTabs label="Loại phân tích tồn kho" active={tab}
+        items={[{ id: 'velocity', label: 'Tốc độ bán' }, { id: 'expiry', label: 'Rủi ro hạn dùng' }]}
+        onChange={value => { setTab(value); setPage(1); setSelected(null) }}
+      />
+      <Link
+        className="inline-flex min-h-9 items-center rounded-lg border border-primary/40 px-3 py-2 text-sm font-medium text-primary-dark transition-colors hover:border-primary hover:bg-primary/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        to="/agent/inventory/reports"
+      >
+        Báo cáo nhập–xuất–tồn / Excel
+      </Link>
+    </div>
     <ListToolbar search={{ value: search, onChange: filter(setSearch), placeholder: 'Tìm SKU hoặc tên sản phẩm...' }} onClear={() => { setSearch(''); setCategory(''); setHistory('90'); setWithin('30'); setVelocity(''); setPage(1) }}>
       <FilterSelect label="Nhóm hàng" value={category} onChange={filter(setCategory)} options={[{ value: '', label: 'Tất cả nhóm hàng' }, ...categories]} />
       <FilterSelect label="Lịch sử bán" value={history} onChange={filter(setHistory)} options={['30', '90', '180', '365'].map(value => ({ value, label: `${value} ngày` }))} />

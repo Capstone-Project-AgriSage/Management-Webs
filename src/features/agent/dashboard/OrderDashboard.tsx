@@ -70,10 +70,9 @@ export default function OrderDashboard({ reports = false, ordersPath, area }: { 
   // In the owner's overview the list is denser: title and count on one line, the status filter beside the search, shorter
   // rows and no footer (the header already says how many and links to all of them).
   const dense = ordersInOverview
-  const statusFilter = <div role="group" aria-label="Lọc theo trạng thái" className="inline-flex flex-wrap gap-0.5 rounded-lg bg-zinc-100 p-1">
-    {TABS.map(tab => <button key={tab.value || 'all'} type="button" aria-pressed={status === tab.value} onClick={() => setStatus(tab.value)}
-      className={`rounded-md px-3 ${dense ? 'py-1' : 'py-1.5'} text-sm transition-colors ${status === tab.value ? 'bg-[#fff] font-medium text-green-800 shadow-sm' : 'text-zinc-600 hover:text-zinc-900'}`}>{tab.label}</button>)}
-  </div>
+  const statusFilter = <SectionTabs<OrderStatus | ''> pressed label="Lọc theo trạng thái" active={status} onChange={setStatus}
+    items={TABS.map(({ value, label }) => ({ id: value, label }))}
+  />
   const searchBox = <label className="relative block w-full sm:w-72">
     <span className="sr-only">Tìm đơn hàng</span>
     <Search size={16} aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
@@ -156,3 +155,4 @@ export default function OrderDashboard({ reports = false, ordersPath, area }: { 
     {!ordersInOverview && recentOrders}
   </div>
 }
+import SectionTabs from '@/components/ui/SectionTabs'

@@ -6,7 +6,7 @@ import DetailModal from '@/components/ui/DetailModal'
 import StatusBadge from '@/components/ui/StatusBadge'
 import ServerPagination from '@/components/ui/ServerPagination'
 import PromptModal from '@/components/ui/PromptModal'
-import { customersApi, type CustomerOrder, type CustomerPayment, type CustomerResponse, type CustomerStatus, type GroupAssignment } from '@/api/customersApi'
+import { customersApi, type CustomerPayment, type CustomerResponse, type CustomerStatus, type GroupAssignment } from '@/api/customersApi'
 import type { CustomerGroupResponse } from '@/api/customerGroupsApi'
 import type { CreditTierResponse } from '@/api/creditTiersApi'
 import type { PagedResult } from '@/api/types'
@@ -15,7 +15,6 @@ import { usePermission } from '@/context/PermissionContext'
 import { formatVnd } from '@/utils/money'
 import {
   CUSTOMER_STATUS_LABEL,
-  ORDER_PAYMENT_STATUS_LABEL,
   PAYMENT_METHOD_LABEL,
   PAYMENT_STATUS_LABEL,
   formatDay,
@@ -24,6 +23,7 @@ import {
   useRoleBase,
 } from '@/utils/creditLabels'
 import CreditPanel from './CreditPanel'
+import CustomerOrdersPanel from './CustomerOrdersPanel'
 
 type Tab = 'overview' | 'credit' | 'group' | 'orders' | 'payments'
 
@@ -34,17 +34,6 @@ const TABS: { key: Tab; label: string }[] = [
   { key: 'orders', label: 'Đơn hàng' },
   { key: 'payments', label: 'Thanh toán nợ' },
 ]
-
-const ORDER_STATUS_LABEL: Record<string, string> = {
-  PENDING_CONFIRMATION: 'Chờ xác nhận',
-  CONFIRMED: 'Đã xác nhận',
-  PREPARING: 'Đang chuẩn bị',
-  READY_FOR_FULFILLMENT: 'Sẵn sàng giao',
-  PARTIALLY_FULFILLED: 'Giao một phần',
-  COMPLETED: 'Hoàn thành',
-  CANCELLED: 'Đã hủy',
-  PARTIALLY_CANCELLED: 'Hủy một phần',
-}
 
 const PAGE_SIZE = 10
 const errorText = (err: unknown, fallback: string) => (err instanceof Error && err.message ? err.message : fallback)
@@ -75,9 +64,7 @@ export default function CustomerDetailModal({ customerId, groups, tiers, onClose
   const [tab, setTab] = useState<Tab>('overview')
   const [customer, setCustomer] = useState<CustomerResponse | null>(null)
   const [groupHistory, setGroupHistory] = useState<GroupAssignment[]>([])
-  const [orders, setOrders] = useState<PagedResult<CustomerOrder> | null>(null)
   const [payments, setPayments] = useState<PagedResult<CustomerPayment> | null>(null)
-  const [ordersPage, setOrdersPage] = useState(1)
   const [paymentsPage, setPaymentsPage] = useState(1)
   const [prompt, setPrompt] = useState<'group' | 'status' | null>(null)
   const [busy, setBusy] = useState(false)
@@ -100,9 +87,7 @@ export default function CustomerDetailModal({ customerId, groups, tiers, onClose
     if (!customerId) return
     setTab('overview')
     setCustomer(null)
-    setOrders(null)
     setPayments(null)
-    setOrdersPage(1)
     setPaymentsPage(1)
     loadCustomer(customerId)
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -111,9 +96,8 @@ export default function CustomerDetailModal({ customerId, groups, tiers, onClose
   useEffect(() => {
     if (!customerId) return
     if (tab === 'group') customersApi.getGroupHistory(customerId).then(setGroupHistory).catch(() => setGroupHistory([]))
-    if (tab === 'orders') customersApi.getOrders(customerId, { page: ordersPage, pageSize: PAGE_SIZE }).then(setOrders).catch(() => setOrders(null))
     if (tab === 'payments') customersApi.getPayments(customerId, { page: paymentsPage, pageSize: PAGE_SIZE }).then(setPayments).catch(() => setPayments(null))
-  }, [customerId, tab, ordersPage, paymentsPage])
+  }, [customerId, tab, paymentsPage])
 
   const refresh = () => {
     if (customerId) loadCustomer(customerId)
@@ -172,18 +156,10 @@ export default function CustomerDetailModal({ customerId, groups, tiers, onClose
             </Link>
             </PermissionAction>
           </div>
-        </div>} bodyClassName="space-y-4"><div className="px-5 border-b border-slate-100 flex gap-1 overflow-x-auto" role="tablist">
-            {TABS.filter(t => t.key !== 'credit' || has('CREDIT.READ')).map((t) => (
-              <button
-                key={t.key}
-                role="tab"
-                aria-selected={tab === t.key}
-                className={`px-3 py-2.5 text-sm font-medium border-b-2 -mb-px whitespace-nowrap ${tab === t.key ? 'border-emerald-600 text-emerald-700' : 'border-transparent text-slate-500 hover:text-slate-800'}`}
-                onClick={() => setTab(t.key)}
-              >
-                {t.label}
-              </button>
-            ))}
+        </div>} bodyClassName="space-y-4"><div className="px-5">
+            <SectionTabs<Tab> label="Chi tiết khách hàng" active={tab} onChange={setTab}
+              items={TABS.filter(item => item.key !== 'credit' || has('CREDIT.READ')).map(({ key, label }) => ({ id: key, label }))}
+            />
           </div><div className="p-5 overflow-y-auto">
             {tab === 'overview' && (
               <div className="space-y-4">
@@ -251,44 +227,7 @@ export default function CustomerDetailModal({ customerId, groups, tiers, onClose
               </div>
             )}
 
-            {tab === 'orders' && (
-              <div className="rounded-lg border border-slate-200 overflow-hidden">
-                <table className="w-full text-sm">
-                  <thead className="bg-slate-50 text-xs text-slate-500">
-                    <tr>
-                      <th className="text-left px-3 py-2 font-semibold">Mã đơn</th>
-                      <th className="text-left px-3 py-2 font-semibold">Ngày</th>
-                      <th className="text-right px-3 py-2 font-semibold">Tổng tiền</th>
-                      <th className="text-left px-3 py-2 font-semibold">Thanh toán</th>
-                      <th className="text-left px-3 py-2 font-semibold">Trạng thái</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {!orders ? (
-                      <tr><td colSpan={5} className="px-3 py-6 text-center text-slate-500">Đang tải...</td></tr>
-                    ) : orders.items.length === 0 ? (
-                      <tr><td colSpan={5} className="px-3 py-6 text-center text-slate-500">Khách chưa có đơn hàng.</td></tr>
-                    ) : (
-                      orders.items.map((o) => (
-                        <tr key={o.orderId}>
-                          <td className="px-3 py-2 font-mono">{o.orderNumber}</td>
-                          <td className="px-3 py-2">{formatDay(o.orderDate)}</td>
-                          <td className="px-3 py-2 text-right tabular-nums">{formatVnd(o.totalAmount)}</td>
-                          <td className="px-3 py-2">
-                            {label(ORDER_PAYMENT_STATUS_LABEL, o.paymentStatus)}
-                            {o.paymentMethods.length > 0 && <span className="text-xs text-slate-500"> · {o.paymentMethods.map((m) => label(PAYMENT_METHOD_LABEL, m)).join(', ')}</span>}
-                          </td>
-                          <td className="px-3 py-2">{label(ORDER_STATUS_LABEL, o.orderStatus)}</td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-                {orders && orders.totalCount > PAGE_SIZE && (
-                  <ServerPagination page={ordersPage} pageSize={PAGE_SIZE} totalCount={orders.totalCount} totalPages={orders.totalPages} unitLabel="đơn" onPageChange={setOrdersPage} />
-                )}
-              </div>
-            )}
+            {tab === 'orders' && <CustomerOrdersPanel key={c.id} customerId={c.id} />}
 
             {tab === 'payments' && (
               <div className="rounded-lg border border-slate-200 overflow-hidden">
@@ -379,3 +318,4 @@ export default function CustomerDetailModal({ customerId, groups, tiers, onClose
     </DetailModal>
   )
 }
+import SectionTabs from '@/components/ui/SectionTabs'

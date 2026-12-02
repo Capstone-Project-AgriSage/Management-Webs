@@ -5,8 +5,8 @@ import ModalLayout from '@/components/ui/ModalLayout'
 import ListToolbar from '@/components/ui/ListToolbar'
 import PermissionAction from '@/components/auth/PermissionAction'
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { CalendarClock, ChevronsRight, History } from 'lucide-react'
+import { Link, useSearchParams } from 'react-router-dom';
+import { CalendarClock, ChevronsRight } from 'lucide-react'
 import { usePageHeader } from '@/context/PageHeaderContext';
 import { useToast } from '@/context/ToastContext';
 import { usePermission } from '@/context/PermissionContext';
@@ -28,6 +28,9 @@ import StockAdjustmentModal, { type AdjustmentTarget } from './StockAdjustmentMo
 import PlanningSettingsModal from './PlanningSettingsModal';
 import { catalogApi } from '@/api/catalogApi';
 import { ALERT_BADGE_CLASS, ALERT_LABEL, LOT_STATUS_BADGE_CLASS, LOT_STATUS_LABEL, daysUntil, expiryLabel } from './stockLabels';
+import InventorySectionNav from './InventorySectionNav'
+import StockHistoryPage from './StockHistoryPage'
+import InventoryReportsPage from './InventoryReportsPage'
 
 const PAGE_SIZE = 10
 const EXPIRING_DAYS_DEFAULT = 30
@@ -50,16 +53,19 @@ interface LotsState {
   totalPages: number
 }
 
-type Tab = 'summary' | 'alerts'
-
-export default function StockOverviewPage() {
+export default function StockOverviewPage({ reportEntry = false }: { reportEntry?: boolean }) {
   const lotsRequest = useRef<Record<string, number>>({})
-  usePageHeader({ title: 'Tồn kho', subtitle: 'Tồn theo sản phẩm và lô, hạn dùng, cảnh báo và điều chỉnh kho' })
+  usePageHeader({ title: 'Quản lý tồn kho', subtitle: 'Theo dõi, kiểm soát và báo cáo tình hình hàng hóa trong kho' })
   const { showToast } = useToast()
   const { has } = usePermission()
   const canReadReports = has('REPORTS.READ')
 
-  const [tab, setTab] = useState<Tab>('summary')
+  const [searchParams, setSearchParams] = useSearchParams()
+  const requestedSection = reportEntry ? 'reports' : searchParams.get('section') ?? searchParams.get('tab')
+  const section = requestedSection === 'history' || requestedSection === 'reports' || requestedSection === 'alerts'
+    ? requestedSection
+    : 'stock'
+  const canReadInventory = has('INVENTORY.READ')
   const [kpis, setKpis] = useState<Kpis>({ stockValue: null, expiredValue: null, expiring: null, expired: null, lowStock: null, outOfStock: null })
   const [planningSettings, setPlanningSettings] = useState<string | null>(null)
   const [alertSearch, setAlertSearch] = useState('')
@@ -182,23 +188,23 @@ export default function StockOverviewPage() {
   )
 
   useEffect(() => {
-    loadKpis()
-  }, [loadKpis])
+    if (canReadInventory) loadKpis()
+  }, [canReadInventory, loadKpis])
 
   useEffect(() => {
-    loadSummary()
-  }, [loadSummary])
+    if (section === 'stock') loadSummary()
+  }, [section, loadSummary])
 
   useEffect(() => {
-    if (tab === 'alerts') loadAlerts()
-  }, [tab, loadAlerts])
+    if (section === 'alerts') loadAlerts()
+  }, [section, loadAlerts])
 
   const refreshAll = useCallback(() => {
-    loadKpis()
-    loadSummary()
-    if (tab === 'alerts') loadAlerts()
+    if (canReadInventory) loadKpis()
+    if (section === 'stock' || section === 'alerts') loadSummary()
+    if (section === 'alerts') loadAlerts()
     if (selectedProduct) loadLots(selectedProduct.storeProductId, lotsByProduct[selectedProduct.storeProductId]?.page ?? 1)
-  }, [loadKpis, loadSummary, loadAlerts, loadLots, tab, selectedProduct, lotsByProduct])
+  }, [canReadInventory, loadKpis, loadSummary, loadAlerts, loadLots, section, selectedProduct, lotsByProduct])
 
   useRealtimeRefresh(['inventory'], refreshAll)
 
@@ -278,14 +284,14 @@ export default function StockOverviewPage() {
   const goToAlerts = (type: '' | AlertType) => {
     setAlertType(type)
     setAlertPage(1)
-    setTab('alerts')
+    setSearchParams({ section: 'alerts' })
   }
 
   const summaryItems = summary?.items ?? []
   const alertItems = alerts?.items ?? []
 
-  return (
-    <div className="max-w-[1600px] mx-auto flex flex-col gap-space-lg p-space-md">
+  const stockContent = (
+    <>
       {/* KPIs */}
       <section aria-label="Tổng hợp tồn kho" className="agrisage-summary-grid grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-4">
         <button type="button" className="text-left" onClick={() => goToAlerts('OUT_OF_STOCK')}><KpiCard title="Hết hàng để bán" value={kpis.outOfStock ?? '—'} subtitle="Không còn hàng hợp lệ chưa giữ cho đơn" /></button>
@@ -324,54 +330,7 @@ export default function StockOverviewPage() {
         </button>
       </section>
 
-      {/* Tabs + actions */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex rounded-lg border border-slate-200 bg-white p-1 shadow-sm" role="tablist">
-          {(
-            [
-              ['summary', 'Tồn theo sản phẩm'],
-              ['alerts', 'Cảnh báo'],
-            ] as const
-          ).map(([value, label]) => (
-            <button
-              key={value}
-              type="button"
-              role="tab"
-              aria-selected={tab === value}
-              onClick={() => setTab(value)}
-              className={`px-4 py-1.5 rounded-md text-sm font-medium transition-colors ${
-                tab === value ? 'bg-emerald-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-50'
-              }`}
-            >
-              {label}
-              {value === 'alerts' && (kpis.expiring || kpis.expired || kpis.lowStock || kpis.outOfStock) ? (
-                <span className="ml-2 inline-flex items-center justify-center min-w-5 h-5 px-1.5 rounded-full bg-rose-500 text-white text-[11px] font-bold">
-                  {(kpis.expiring ?? 0) + (kpis.expired ?? 0) + (kpis.lowStock ?? 0) + (kpis.outOfStock ?? 0)}
-                </span>
-              ) : null}
-            </button>
-          ))}
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          {has('REPLENISHMENT.READ') && <Link to="/agent/inventory/replenishment" className="px-3 py-2 rounded-lg border border-emerald-200 text-emerald-700 bg-white text-sm font-medium">Kế hoạch nhập hàng</Link>}
-          <Link
-            to="/agent/inventory/movements"
-            className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-sm font-medium shadow-sm"
-          >
-            <History size={16} /> Biến động kho
-          </Link>
-          <PermissionAction codes={["INVENTORY.EXPIRE_DUE_LOTS"]}><button
-            type="button"
-            onClick={() => setExpireOpen(true)}
-            className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 text-sm font-medium shadow-sm"
-          >
-            <CalendarClock size={16} /> Đánh dấu lô hết hạn
-          </button></PermissionAction>
-        </div>
-      </div>
-
-      {tab === 'summary' ? (
+      {section === 'stock' ? (
         <section aria-label="Tồn theo sản phẩm">
           <ListToolbar search={{ value: search, onChange: (v) => {
                 setSearch(v)
@@ -608,7 +567,7 @@ export default function StockOverviewPage() {
                   Các lô của {item.productName} (đơn vị: {unitLabel(item.baseUnit)})
                 </span>
                 <Link
-                  to={`/agent/inventory/stock-card?storeProductId=${item.storeProductId}`}
+                  to={`/agent/inventory/history?tab=card&storeProductId=${item.storeProductId}`}
                   onClick={() => setSelectedProduct(null)}
                   className="inline-flex items-center gap-1 text-sm font-medium text-emerald-700 hover:text-emerald-800"
                 >
@@ -720,6 +679,34 @@ export default function StockOverviewPage() {
         onClose={() => setLotToToggle(null)}
       /></PermissionAction>
       {planningSettings && <PlanningSettingsModal id={planningSettings} onClose={() => setPlanningSettings(null)} onSaved={() => { setPlanningSettings(null); refreshAll() }} />}
+    </>
+  )
+
+  return (
+    <div className="max-w-[1600px] mx-auto flex min-w-0 flex-col gap-space-md p-space-md">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <InventorySectionNav
+          active={section}
+          canReadInventory={canReadInventory}
+          canReadReports={canReadReports}
+          alertCount={(kpis.expiring ?? 0) + (kpis.expired ?? 0) + (kpis.lowStock ?? 0) + (kpis.outOfStock ?? 0)}
+        />
+        {(section === 'stock' || section === 'alerts') && (
+          <div className="flex flex-wrap items-center gap-2">
+            {has('REPLENISHMENT.READ') && <Link to="/agent/inventory/replenishment" className="px-3 py-2 rounded-lg border border-emerald-200 text-emerald-700 bg-white text-sm font-medium">Kế hoạch nhập hàng</Link>}
+            <PermissionAction codes={["INVENTORY.EXPIRE_DUE_LOTS"]}><button
+              type="button"
+              onClick={() => setExpireOpen(true)}
+              className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 text-sm font-medium shadow-sm"
+            >
+              <CalendarClock size={16} /> Đánh dấu lô hết hạn
+            </button></PermissionAction>
+          </div>
+        )}
+      </div>
+      {section === 'history' ? <StockHistoryPage />
+        : section === 'reports' ? (canReadReports ? <InventoryReportsPage /> : <p role="alert">Bạn chưa có quyền xem báo cáo kho.</p>)
+        : stockContent}
     </div>
   )
 }

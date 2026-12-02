@@ -1,280 +1,335 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { Download, FileUp, LoaderCircle } from 'lucide-react'
+import { ApiError, describeError, saveBlob } from '@/api/client'
+import { goodsReceiptsApi, type ReceiptImportPreview } from '@/api/goodsReceiptsApi'
 import PermissionAction from '@/components/auth/PermissionAction'
-import { useDetailBusy } from '@/hooks/useDetailBusy'
-import { useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Download, FileUp, ListChecks } from 'lucide-react';
-import { usePageHeader } from '@/context/PageHeaderContext';
-import { useToast } from '@/context/ToastContext';
-import { ApiError, describeError, saveBlob } from '@/api/client';
-import { goodsReceiptsApi, type ReceiptHeaderInput, type ReceiptImportPreview } from '@/api/goodsReceiptsApi';
-import EmptyTableRow from '@/components/ui/EmptyTableRow'
-import { formatVnd } from '@/utils/money';
-import { formatDate, formatQty } from '@/utils/units';
-import SupplierSelect from './SupplierSelect'
-import { RECEIPTS_BASE, importColumnLabel, localInputToIso, nowLocalInput, translateImportMessage } from './receiptLabels';
 import DateInput, { DateTimeInput } from '@/components/ui/DateInput'
+import { usePageHeader } from '@/context/PageHeaderContext'
+import { usePermission } from '@/context/PermissionContext'
+import { useToast } from '@/context/ToastContext'
+import { useDetailBusy } from '@/hooks/useDetailBusy'
+import { formatDate, formatQty } from '@/utils/units'
+import SupplierSelect from './SupplierSelect'
+import { RECEIPTS_BASE, importColumnLabel, localInputToIso, nowLocalInput, translateImportMessage } from './receiptLabels'
 
 const MAX_BYTES = 2 * 1024 * 1024
+const inputClassName = 'w-full h-10 px-3 rounded-lg border border-outline-variant bg-surface text-sm text-on-surface focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500'
+const secondaryButton = 'inline-flex items-center justify-center gap-2 rounded-lg border border-outline-variant px-3 py-2 text-sm font-medium text-on-surface hover:bg-surface-container-low disabled:opacity-50'
+const cell = 'px-3 py-2'
+const money = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 })
+const formatVnd = (value: number) => money.format(value) + ' đ'
 
-const inputClassName =
-  'w-full h-10 px-3 rounded-lg border border-slate-200 text-sm text-slate-900 placeholder:text-slate-400 focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 transition-colors'
+interface RowIssue {
+  rowNumber: number
+  messages: string[]
+}
+
+function importProblem(error: unknown, fallback: string) {
+  if (error instanceof ApiError) {
+    const messages = Object.values(error.errors ?? {}).flat()
+    if (messages.length) return messages.map(translateImportMessage).join(' ')
+    if (error.detail) return translateImportMessage(error.detail)
+  }
+  return describeError(error, fallback)
+}
+
+function confirmationIssues(error: unknown): RowIssue[] {
+  if (!(error instanceof ApiError) || error.status !== 422) return []
+  return Object.entries(error.errors ?? {}).flatMap(([key, messages]) => {
+    const match = /^row (\d+)$/i.exec(key)
+    return match ? [{ rowNumber: Number(match[1]), messages: messages.map(translateImportMessage) }] : []
+  }).sort((a, b) => a.rowNumber - b.rowNumber)
+}
+
+function downloadIssues(issues: RowIssue[]) {
+  const quote = (value: string) => {
+    const safe = /^\s*[=+\-@]/.test(value) ? "'" + value : value
+    return '"' + safe.replaceAll('"', '""') + '"'
+  }
+  const lines = issues.flatMap(({ rowNumber, messages }) => messages.map(message => rowNumber + ',' + quote(message)))
+  const report = new Blob(['\uFEFFDòng Excel,Nội dung lỗi\r\n', lines.join('\r\n')], { type: 'text/csv;charset=utf-8' })
+  saveBlob(report, 'bao-cao-loi-nhap-hang.csv')
+}
 
 export default function ReceiptImportPage() {
-  usePageHeader({ title: 'Nhập hàng từ Excel', subtitle: 'Tải mẫu, điền, kiểm tra từng dòng rồi tạo phiếu nháp' })
+  usePageHeader({ title: 'Nhập hàng từ Excel', subtitle: 'Tạo phiếu nhập hàng từ danh sách sản phẩm trong Excel' })
   const { showToast } = useToast()
+  const { has } = usePermission()
+  const canPreview = has('GOODS_RECEIPTS.PREVIEW_IMPORT')
   const navigate = useNavigate()
   const fileInput = useRef<HTMLInputElement>(null)
+  const submitting = useRef(false)
 
   const [supplierId, setSupplierId] = useState('')
-  const [receivedAt, setReceivedAt] = useState(nowLocalInput())
+  const [receivedAt, setReceivedAt] = useState(nowLocalInput)
   const [invoiceNumber, setInvoiceNumber] = useState('')
   const [invoiceDate, setInvoiceDate] = useState('')
   const [note, setNote] = useState('')
   const [file, setFile] = useState<File | null>(null)
-  const [preview, setPreview] = useState<ReceiptImportPreview | null>(null)
-  const [fileProblem, setFileProblem] = useState<string | null>(null)
-  const [busy, setBusy] = useState<null | 'template' | 'preview' | 'import'>(null)
-  useDetailBusy(busy !== null)
+  const [fileProblem, setFileProblem] = useState('')
+  const [downloading, setDownloading] = useState(false)
+  const [creating, setCreating] = useState(false)
+  useDetailBusy(creating)
 
-  const header = (): ReceiptHeaderInput => ({
+  const invoice = invoiceNumber.trim() || null
+  const header = useMemo(() => ({
     supplierId,
     receivedAt: localInputToIso(receivedAt),
-    supplierInvoiceNumber: invoiceNumber.trim() || null,
-    supplierInvoiceDate: invoiceDate || null,
-    note: note.trim() || null,
-  })
+    supplierInvoiceNumber: invoice,
+  }), [supplierId, receivedAt, invoice])
 
-  // Any change invalidates the checked preview: it must be checked again before importing.
-  const changed = <T,>(setter: (v: T) => void) => (v: T) => {
-    setter(v)
-    setPreview(null)
-    setFileProblem(null)
+  const check = useMemo(() => canPreview && file && header.supplierId && header.receivedAt
+    ? { header, file }
+    : null, [canPreview, file, header])
+  const [result, setResult] = useState<{
+    check: NonNullable<typeof check>
+    preview?: ReceiptImportPreview
+    problem?: string
+    issues?: RowIssue[]
+  } | null>(null)
+
+  useEffect(() => {
+    if (!check) return
+    const controller = new AbortController()
+    const timer = window.setTimeout(async () => {
+      try {
+        const preview = await goodsReceiptsApi.previewImport(check.header, check.file, controller.signal)
+        if (!controller.signal.aborted) setResult({ check, preview })
+      } catch (error) {
+        if (!controller.signal.aborted) setResult({ check, problem: importProblem(error, 'Không kiểm tra được file') })
+      }
+    }, 250)
+    return () => {
+      window.clearTimeout(timer)
+      controller.abort()
+    }
+  }, [check])
+
+  const current = check && result?.check === check ? result : null
+  const preview = current?.preview
+  const validating = check !== null && current === null
+  const duplicateInvoice = preview?.duplicateInvoiceReceiptNumber
+  const issues = current?.issues ?? preview?.rows.flatMap(row => row.errors.length ? [{
+    rowNumber: row.rowNumber,
+    messages: row.errors.map(error => importColumnLabel(error.column) + ': ' + translateImportMessage(error.message)),
+  }] : []) ?? []
+  const invalidRows = new Set(issues.map(issue => issue.rowNumber))
+  const allValid = !!preview && preview.rowCount > 0 && preview.validRowCount === preview.rowCount
+    && issues.length === 0 && !duplicateInvoice && !current?.problem
+
+  const pickFile = (selected: File) => {
+    setFile(null)
+    setFileProblem('')
+    if (!selected.name.toLowerCase().endsWith('.xlsx')) {
+      setFileProblem('Chỉ nhận file Excel .xlsx.')
+    } else if (selected.size > MAX_BYTES) {
+      setFileProblem('File vượt quá 2 MB.')
+    } else if (selected.size === 0) {
+      setFileProblem('File rỗng. Hãy chọn file Excel đã điền dữ liệu.')
+    } else {
+      setFile(selected)
+    }
   }
 
   const downloadTemplate = async () => {
-    setBusy('template')
+    setDownloading(true)
     try {
       const { blob, fileName } = await goodsReceiptsApi.downloadTemplate()
       saveBlob(blob, fileName ?? 'AgriSage-goods-receipt-template.xlsx')
-    } catch (err) {
-      showToast(describeError(err, 'Không tải được file mẫu'), 'error')
+    } catch (error) {
+      showToast(describeError(error, 'Không tải được file mẫu'), 'error')
     } finally {
-      setBusy(null)
-    }
-  }
-
-  const pickFile = (f: File | null) => {
-    setPreview(null)
-    setFileProblem(null)
-    if (f && !f.name.toLowerCase().endsWith('.xlsx')) {
-      setFile(null)
-      setFileProblem('Chỉ nhận file Excel .xlsx.')
-      return
-    }
-    if (f && f.size > MAX_BYTES) {
-      setFile(null)
-      setFileProblem('File quá lớn (tối đa 2 MB).')
-      return
-    }
-    setFile(f)
-  }
-
-  const failure = (err: unknown, fallback: string) => {
-    if (err instanceof ApiError && err.errors?.file) {
-      setFileProblem(err.errors.file.map(translateImportMessage).join(' '))
-    } else if (err instanceof ApiError && err.status === 422 && err.errors) {
-      const lines = Object.entries(err.errors).flatMap(([row, msgs]) => msgs.map((m) => `${row.replace(/^row /i, 'Dòng ')}: ${translateImportMessage(m)}`))
-      setFileProblem(`File có dòng không hợp lệ, chưa lưu dữ liệu. ${lines.slice(0, 5).join(' · ')}`)
-    } else {
-      showToast(describeError(err, fallback), 'error')
-    }
-  }
-
-  const check = async () => {
-    if (!file || !supplierId) return
-    setBusy('preview')
-    setFileProblem(null)
-    try {
-      setPreview(await goodsReceiptsApi.previewImport(header(), file))
-    } catch (err) {
-      setPreview(null)
-      failure(err, 'Không kiểm tra được file')
-    } finally {
-      setBusy(null)
+      setDownloading(false)
     }
   }
 
   const create = async () => {
-    if (!file || !supplierId || !preview) return
-    setBusy('import')
+    if (!allValid || !check || submitting.current) return
+    submitting.current = true
+    setCreating(true)
     try {
-      const receipt = await goodsReceiptsApi.importFile(header(), file)
-      showToast(`Đã tạo phiếu nháp ${receipt.receiptNumber} với ${receipt.items.length} dòng, hãy kiểm tra rồi xác nhận`, 'success')
-      navigate(`${RECEIPTS_BASE}/${receipt.id}`)
-    } catch (err) {
-      failure(err, 'Không tạo được phiếu từ file')
-      setBusy(null)
+      const receipt = await goodsReceiptsApi.importFile({
+        ...check.header,
+        supplierInvoiceDate: invoiceDate || null,
+        note: note.trim() || null,
+      }, check.file)
+      showToast('Đã tạo phiếu nháp ' + receipt.receiptNumber + '. Hãy kiểm tra phiếu trước khi xác nhận nhập kho.', 'success')
+      navigate(RECEIPTS_BASE + '/' + receipt.id)
+    } catch (error) {
+      const problem = importProblem(error, 'Không tạo được phiếu từ file')
+      const newIssues = confirmationIssues(error)
+      if (error instanceof ApiError && [400, 404, 409, 422].includes(error.status)) {
+        setResult({ check, preview, problem: newIssues.length ? 'Dữ liệu đã thay đổi. Hãy sửa các dòng bên dưới rồi chọn lại file.' : problem, issues: newIssues })
+      } else {
+        showToast(problem, 'error')
+      }
+    } finally {
+      submitting.current = false
+      setCreating(false)
     }
   }
 
-  const allValid = preview !== null && preview.rowCount > 0 && preview.validRowCount === preview.rowCount
-  const badRows = preview ? preview.rowCount - preview.validRowCount : 0
-
   return (
-    <div className="max-w-[1600px] mx-auto flex flex-col gap-space-lg p-space-md">
-      <Link to={RECEIPTS_BASE} onClick={(event) => { if (busy !== null) event.preventDefault() }} aria-disabled={busy !== null} className="inline-flex items-center gap-1 text-sm font-medium text-slate-600 hover:text-slate-900 w-fit aria-disabled:opacity-50">
-        <ArrowLeft size={16} /> Danh sách phiếu nhập
-      </Link>
-
-      <div className="bg-surface-container-lowest rounded-xl border border-outline-variant shadow-sm p-4 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h3 className="font-semibold text-on-surface">1. Tải file mẫu</h3>
-            <p className="text-sm text-on-surface-variant">Mẫu tiếng Việt gồm Nhập hàng, Sản phẩm và Hướng dẫn. Điền từ dòng 6 tại trang Nhập hàng. Tối đa 500 dòng, 2 MB. Mẫu tiếng Anh cũ vẫn được hỗ trợ.</p>
-          </div>
-          <button
-            type="button"
-            onClick={downloadTemplate}
-            disabled={busy !== null}
-            className="inline-flex items-center gap-2 h-10 px-4 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-sm font-medium shadow-sm disabled:opacity-50"
-          >
-            <Download size={16} /> {busy === 'template' ? 'Đang tải...' : 'Tải file mẫu (.xlsx)'}
-          </button>
-        </div>
-        <dl className="grid gap-3 text-sm text-slate-700 sm:grid-cols-3">
-          <div><dt className="font-semibold">Ngày tháng</dt><dd>Gõ 2028-06-30 cho ngày 30/06/2028. Ngày sản xuất có thể để trống nếu không có thông tin.</dd></div>
-          <div><dt className="font-semibold">Giá nhập / quy cách (đ)</dt><dd>Gõ 80000 cho 80.000 đồng. Chọn chai thì nhập giá 1 chai, chọn thùng thì nhập giá 1 thùng. Không nhập tổng tiền.</dd></div>
-          <div><dt className="font-semibold">Số lô nhà sản xuất</dt><dd>Chép LOT / Batch / Số lô trên bao bì, giữ cả số 0 đầu. Không dùng mã sản phẩm hay số hóa đơn. Xem cột bắt buộc tại trang Sản phẩm.</dd></div>
-        </dl>
-      </div>
-
-      <div className="bg-surface-container-lowest rounded-xl border border-outline-variant shadow-sm p-4 space-y-4">
-        <h3 className="font-semibold text-on-surface">2. Thông tin phiếu và file đã điền</h3>
-        <fieldset disabled={busy !== null} className="contents">
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
+    <div className="mx-auto flex max-w-[1400px] flex-col gap-4 p-space-md text-on-surface">
+      <section className="rounded-xl border border-outline-variant bg-surface-container-lowest p-4 sm:p-5">
+        <h2 className="mb-3 font-semibold">Thông tin phiếu nhập</h2>
+        <fieldset disabled={creating} className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div className="space-y-1">
-            <label className="text-sm font-medium text-slate-700" htmlFor="im-supplier">
-              Nhà cung cấp *
-            </label>
-            <SupplierSelect id="im-supplier" value={supplierId} onChange={changed(setSupplierId)} />
+            <label htmlFor="im-supplier" className="text-sm font-medium">Nhà cung cấp *</label>
+            <SupplierSelect id="im-supplier" value={supplierId} onChange={setSupplierId} />
           </div>
           <div className="space-y-1">
-            <label className="text-sm font-medium text-slate-700" htmlFor="im-at">
-              Thời điểm nhận hàng
-            </label>
-            <DateTimeInput id="im-at" className={inputClassName} value={receivedAt} max={nowLocalInput()} onChange={(e) => changed(setReceivedAt)(e.target.value)} />
+            <label htmlFor="im-at" className="text-sm font-medium">Thời điểm nhận hàng *</label>
+            <DateTimeInput id="im-at" className={inputClassName} value={receivedAt} max={nowLocalInput()} onChange={event => setReceivedAt(event.target.value)} />
           </div>
           <div className="space-y-1">
-            <label className="text-sm font-medium text-slate-700" htmlFor="im-inv">
-              Số hóa đơn
-            </label>
-            <input id="im-inv" className={inputClassName} maxLength={100} value={invoiceNumber} onChange={(e) => changed(setInvoiceNumber)(e.target.value)} />
+            <label htmlFor="im-inv" className="text-sm font-medium">Số hóa đơn</label>
+            <input id="im-inv" className={inputClassName} maxLength={100} value={invoiceNumber} onChange={event => setInvoiceNumber(event.target.value)} />
           </div>
           <div className="space-y-1">
-            <label className="text-sm font-medium text-slate-700" htmlFor="im-invdate">
-              Ngày hóa đơn
-            </label>
-            <DateInput id="im-invdate" className={inputClassName} value={invoiceDate} onChange={(e) => changed(setInvoiceDate)(e.target.value)} />
+            <label htmlFor="im-invdate" className="text-sm font-medium">Ngày hóa đơn</label>
+            <DateInput id="im-invdate" className={inputClassName} value={invoiceDate} onChange={event => setInvoiceDate(event.target.value)} />
           </div>
-        </div>
-        <div className="space-y-1">
-          <label className="text-sm font-medium text-slate-700" htmlFor="im-note">
-            Ghi chú
-          </label>
-          <input id="im-note" className={inputClassName} maxLength={1000} value={note} onChange={(e) => changed(setNote)(e.target.value)} />
-        </div>
-        <div className="flex flex-wrap items-center gap-3">
-          <input ref={fileInput} id="im-file" type="file" accept=".xlsx" className="sr-only" onChange={(e) => { pickFile(e.target.files?.[0] ?? null); e.target.value = '' }} />
-          <button type="button" onClick={() => fileInput.current?.click()} className="inline-flex items-center gap-2 h-10 px-4 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-sm font-medium shadow-sm">
-            <FileUp size={16} /> Chọn file Excel
-          </button>
-          <span className="text-sm text-slate-600">{file ? `${file.name} (${Math.max(1, Math.round(file.size / 1024))} KB)` : 'Chưa chọn file'}</span>
-          <PermissionAction codes={["GOODS_RECEIPTS.PREVIEW_IMPORT"]}><button
-            type="button"
-            onClick={check}
-            disabled={!file || !supplierId || busy !== null}
-            className="inline-flex items-center gap-2 h-10 px-4 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-sm font-medium shadow-sm disabled:opacity-50 ml-auto"
-          >
-            <ListChecks size={16} /> {busy === 'preview' ? 'Đang kiểm tra...' : 'Kiểm tra file'}
-          </button></PermissionAction>
-        </div>
-        {fileProblem ? (
-          <p className="text-sm text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2" role="alert">
-            {fileProblem}
-          </p>
-        ) : null}
+          <div className="space-y-1 sm:col-span-2">
+            <label htmlFor="im-note" className="text-sm font-medium">Ghi chú</label>
+            <input id="im-note" className={inputClassName} maxLength={1000} value={note} onChange={event => setNote(event.target.value)} />
+          </div>
         </fieldset>
-      </div>
+      </section>
 
-      {preview ? (
-        <div className="bg-surface-container-lowest rounded-xl border border-outline-variant shadow-sm overflow-hidden">
-          <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-b border-outline-variant">
-            <div>
-              <h3 className="font-semibold text-on-surface">3. Kết quả kiểm tra: {preview.fileName ?? 'file'}</h3>
-              <p className={`text-sm ${allValid ? 'text-emerald-700' : 'text-rose-700'}`}>
-                {allValid
-                  ? `Cả ${preview.rowCount} dòng đều hợp lệ, tổng ${formatVnd(preview.subtotalAmount)}.`
-                  : `${badRows} trên ${preview.rowCount} dòng có lỗi. Sửa trong file Excel rồi chọn lại file để kiểm tra; chưa tạo phiếu được.`}
-              </p>
-            </div>
-            <PermissionAction codes={["GOODS_RECEIPTS.IMPORT"]}><button
-              type="button"
-              onClick={create}
-              disabled={!allValid || busy !== null}
-              className="inline-flex items-center gap-2 h-10 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium shadow-sm disabled:opacity-50"
-            >
-              {busy === 'import' ? 'Đang tạo...' : 'Tạo phiếu nhập nháp'}
-            </button></PermissionAction>
+      <section className="space-y-3 rounded-xl border border-outline-variant bg-surface-container-lowest p-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-semibold">File Excel</h2>
+          <PermissionAction codes={['GOODS_RECEIPTS.READ']}>
+            <button type="button" className={secondaryButton} onClick={downloadTemplate} disabled={downloading || creating}>
+              <Download size={16} /> {downloading ? 'Đang tải…' : 'Tải file mẫu'}
+            </button>
+          </PermissionAction>
+        </div>
+        <p className="text-sm text-on-surface-variant">Điền từ dòng 6 của trang Nhập hàng trong file mẫu. Định dạng .xlsx, tối đa 500 dòng và 2 MB.</p>
+        <div className="flex flex-wrap items-center gap-3 rounded-lg border border-dashed border-outline-variant bg-surface-container-low/50 p-4">
+          {canPreview && (
+            <>
+              <input ref={fileInput} id="im-file" type="file" accept=".xlsx" className="hidden"
+                aria-label="File Excel"
+                onChange={event => {
+                  const selected = event.target.files?.[0]
+                  if (selected) pickFile(selected)
+                  event.target.value = ''
+                }} />
+              <button type="button" className={secondaryButton} onClick={() => fileInput.current?.click()}
+                disabled={creating || !header.supplierId || !header.receivedAt}>
+                <FileUp size={16} /> {file ? 'Thay đổi file' : 'Chọn file Excel'}
+              </button>
+            </>
+          )}
+          <div className="min-w-0 flex-1 text-sm text-on-surface-variant">
+            {file && <p className="break-all font-medium text-on-surface">{file.name} <span className="text-on-surface-variant">({Math.max(1, Math.round(file.size / 1024))} KB)</span></p>}
+            <p role="status" className="flex items-center gap-2">
+              {!canPreview ? 'Bạn chưa có quyền kiểm tra file nhập hàng.'
+                : !header.supplierId || !header.receivedAt ? 'Chọn nhà cung cấp và thời điểm nhận hàng.'
+                : validating ? <><LoaderCircle size={16} className="animate-spin" aria-hidden="true" /> Đang kiểm tra file…</>
+                : allValid ? <span className="font-medium text-emerald-700">File hợp lệ</span>
+                : issues.length ? <span className="font-medium text-rose-700">File có dòng lỗi</span>
+                : duplicateInvoice ? 'Đã kiểm tra · Trùng số hóa đơn'
+                : current?.problem || fileProblem ? 'Kiểm tra chưa thành công'
+                : 'File được kiểm tra tự động khi chọn.'}
+            </p>
           </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left">
-              <thead className="bg-surface-container-low text-xs text-on-surface-variant uppercase tracking-wider border-b border-outline-variant">
+        </div>
+        {(fileProblem || current?.problem || duplicateInvoice) && (
+          <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800">
+            {fileProblem || current?.problem || ('Số hóa đơn đã được nhà cung cấp sử dụng trên phiếu ' + duplicateInvoice + '. Hãy kiểm tra lại số hóa đơn.')}
+          </p>
+        )}
+      </section>
+
+      {preview && (
+        <section className="overflow-hidden rounded-xl border border-outline-variant bg-surface-container-lowest">
+          <div className="space-y-3 px-4 py-4 sm:px-5">
+            <h2 className="font-semibold">Xem trước dữ liệu nhập hàng</h2>
+            <dl className="grid grid-cols-3 gap-3 text-sm">
+              <div><dt className="text-on-surface-variant">Tổng số dòng</dt><dd className="text-xl font-semibold tabular-nums">{preview.rowCount}</dd></div>
+              <div><dt className="text-on-surface-variant">Hợp lệ</dt><dd className="text-xl font-semibold tabular-nums text-emerald-700">{preview.rowCount - issues.length}</dd></div>
+              <div><dt className="text-on-surface-variant">Có lỗi</dt><dd className="text-xl font-semibold tabular-nums text-rose-700">{issues.length}</dd></div>
+            </dl>
+          </div>
+          <div className="max-h-96 overflow-auto border-y border-outline-variant" tabIndex={0} aria-label="Bảng xem trước phiếu nhập">
+            <table className="w-full text-left text-sm">
+              <thead className="sticky top-0 bg-surface-container-low text-xs text-on-surface-variant">
                 <tr>
-                  <th className="py-3 px-4 font-medium">Dòng</th>
-                  <th className="py-3 px-3 font-medium">Sản phẩm</th>
-                  <th className="py-3 px-3 font-medium">Quy cách</th>
-                  <th className="py-3 px-3 font-medium text-right">Số lượng</th>
-                  <th className="py-3 px-3 font-medium text-right">Giá nhập / quy cách (đ)</th>
-                  <th className="py-3 px-3 font-medium">Số lô</th>
-                  <th className="py-3 px-3 font-medium">Hạn dùng</th>
-                  <th className="py-3 px-3 font-medium">Ngày sản xuất</th>
-                  <th className="py-3 px-3 font-medium text-right">Thành tiền</th>
-                  <th className="py-3 px-4 font-medium">Lỗi</th>
+                  {['Dòng Excel', 'Sản phẩm', 'Quy cách', 'Số lô', 'NSX', 'HSD', 'Số lượng', 'Giá nhập', 'Thành tiền'].map((label, index) => (
+                    <th key={label} scope="col" className={cell + ' whitespace-nowrap font-medium' + (index >= 6 ? ' text-right' : '')}>{label}</th>
+                  ))}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-outline-variant/50 text-sm">
-                {preview.rows.length === 0 ? (
-                  <EmptyTableRow colSpan={10} message="File không có dòng dữ liệu. Điền tại trang Nhập hàng từ dòng 6 rồi lưu và chọn lại file." />
-                ) : (
-                  preview.rows.map((r) => (
-                    <tr key={r.rowNumber} className={r.errors.length > 0 ? 'bg-rose-50' : ''}>
-                      <td className="py-2.5 px-4 tabular-nums">{r.rowNumber}</td>
-                      <td className="py-2.5 px-3">
-                        <div className="font-medium">{r.productName ?? <span className="text-slate-400">Không nhận ra</span>}</div>
-                        <div className="font-mono text-xs text-slate-500">{r.sku ?? ''}</div>
-                      </td>
-                      <td className="py-2.5 px-3">{r.packaging ?? '-'}</td>
-                      <td className="py-2.5 px-3 text-right tabular-nums">{r.quantity === null ? '-' : formatQty(r.quantity)}</td>
-                      <td className="py-2.5 px-3 text-right tabular-nums whitespace-nowrap">{r.unitCost === null ? '-' : formatVnd(r.unitCost)}</td>
-                      <td className="py-2.5 px-3 font-mono text-xs">{r.lotNumber ?? '-'}</td>
-                      <td className="py-2.5 px-3 whitespace-nowrap">{r.expiryDate ? formatDate(r.expiryDate) : '-'}</td>
-                      <td className="py-2.5 px-3 whitespace-nowrap">{r.manufactureDate ? formatDate(r.manufactureDate) : '-'}</td>
-                      <td className="py-2.5 px-3 text-right tabular-nums whitespace-nowrap">{r.lineTotalAmount === null ? '-' : formatVnd(r.lineTotalAmount)}</td>
-                      <td className="py-2.5 px-4 text-xs text-rose-700 min-w-[240px]">
-                        {r.errors.map((e, i) => (
-                          <div key={i}>
-                            <strong>{importColumnLabel(e.column)}</strong>: {translateImportMessage(e.message)}
-                          </div>
-                        ))}
-                      </td>
-                    </tr>
-                  ))
-                )}
+              <tbody className="divide-y divide-outline-variant/60">
+                {preview.rows.map(row => (
+                  <tr key={row.rowNumber} className={invalidRows.has(row.rowNumber) ? 'bg-rose-50/70 text-slate-900' : ''}>
+                    <td className={cell + ' tabular-nums'}>{row.rowNumber}</td>
+                    <td className={cell}>
+                      <div className="font-medium">{row.productName ?? 'Không nhận diện được'}</div>
+                      <div className="text-xs">{row.sku}</div>
+                    </td>
+                    <td className={cell}>{row.packaging ?? '–'}</td>
+                    <td className={cell}>{row.lotNumber ?? '–'}</td>
+                    <td className={cell + ' whitespace-nowrap'}>{row.manufactureDate ? formatDate(row.manufactureDate) : '–'}</td>
+                    <td className={cell + ' whitespace-nowrap'}>{row.expiryDate ? formatDate(row.expiryDate) : '–'}</td>
+                    <td className={cell + ' text-right tabular-nums'}>{row.quantity === null ? '–' : formatQty(row.quantity)}</td>
+                    <td className={cell + ' whitespace-nowrap text-right tabular-nums'}>{row.unitCost === null ? '–' : formatVnd(row.unitCost)}</td>
+                    <td className={cell + ' whitespace-nowrap text-right tabular-nums'}>{row.lineTotalAmount === null ? '–' : formatVnd(row.lineTotalAmount)}</td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>
-        </div>
-      ) : null}
+          <p className="flex justify-between gap-3 px-4 py-3 text-sm font-semibold sm:px-5">
+            <span>{allValid ? 'Tổng tiền nhập hàng' : 'Tổng tiền các dòng hợp lệ'}</span>
+            <span className="tabular-nums">{formatVnd(current?.issues?.length
+              ? preview.rows.reduce((sum, row) => invalidRows.has(row.rowNumber) ? sum : sum + (row.lineTotalAmount ?? 0), 0)
+              : preview.subtotalAmount)}</span>
+          </p>
+        </section>
+      )}
+
+      {issues.length > 0 && (
+        <section className="space-y-3 rounded-xl border border-rose-200 bg-surface-container-lowest p-4 sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-semibold text-rose-700">Phát hiện {issues.length} dòng không hợp lệ</h2>
+            <button type="button" className={secondaryButton} onClick={() => downloadIssues(issues)}>
+              <Download size={16} /> Tải báo cáo lỗi (.csv)
+            </button>
+          </div>
+          <p className="text-sm text-on-surface-variant">Sửa các dòng dưới đây trong Excel rồi chọn lại file.</p>
+          <div className="max-h-72 overflow-auto" tabIndex={0} aria-label="Bảng lỗi theo dòng Excel">
+            <table className="w-full text-left text-sm">
+              <thead className="sticky top-0 bg-surface-container-low text-on-surface-variant">
+                <tr><th scope="col" className={cell + ' w-28'}>Dòng Excel</th><th scope="col" className={cell}>Nội dung lỗi</th></tr>
+              </thead>
+              <tbody className="divide-y divide-outline-variant">
+                {issues.map(issue => (
+                  <tr key={issue.rowNumber}>
+                    <th scope="row" className={cell + ' align-top font-medium tabular-nums'}>{issue.rowNumber}</th>
+                    <td className={cell}>{issue.messages.map((message, index) => <div key={index}>{message}</div>)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
+      <div className="flex flex-wrap justify-end gap-2">
+        <Link to={RECEIPTS_BASE} onClick={event => { if (creating) event.preventDefault() }} aria-disabled={creating}
+          className={secondaryButton}>Hủy bỏ</Link>
+        <PermissionAction codes={['GOODS_RECEIPTS.IMPORT']}>
+          <button type="button" onClick={create} disabled={!allValid || creating}
+            className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-50">
+            {creating ? 'Đang tạo phiếu…' : 'Tạo phiếu nhập hàng'}
+          </button>
+        </PermissionAction>
+      </div>
     </div>
   )
 }

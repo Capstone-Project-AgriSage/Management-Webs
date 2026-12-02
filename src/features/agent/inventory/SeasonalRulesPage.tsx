@@ -10,7 +10,6 @@ import EmptyTableRow from '@/components/ui/EmptyTableRow'
 import KpiCard from '@/components/ui/KpiCard'
 import ConfirmModal from '@/components/ui/ConfirmModal'
 import SeasonalRuleDetail from './SeasonalRuleDetail'
-import { usePageHeader } from '@/context/PageHeaderContext'
 import { useToast } from '@/context/ToastContext'
 import { usePermission } from '@/context/PermissionContext'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
@@ -19,7 +18,6 @@ import { formatDate } from '@/utils/units'
 import SeasonalRuleFormModal from './SeasonalRuleFormModal'
 
 export default function SeasonalRulesPage() {
-  usePageHeader({ title: 'Quy tắc nhập hàng theo mùa vụ', subtitle: 'Lịch chuẩn bị hàng và danh mục sản phẩm do đại lý cấu hình' })
   const { showToast } = useToast()
   const { has } = usePermission()
   const canManage = has('SEASONAL_RULES.MANAGE')
@@ -53,7 +51,7 @@ export default function SeasonalRulesPage() {
     catch (err) { showToast(describeError(err, 'Không ngừng áp dụng được quy tắc.'), 'error') }
     finally { setBusy(false) }
   }
-  return <div className="max-w-[1600px] mx-auto flex flex-col gap-space-lg p-space-md">
+  return <div className="flex flex-col gap-space-lg">
     <section className="agrisage-summary-grid grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4" aria-label="Tổng hợp quy tắc theo bộ lọc">
       <KpiCard title="Quy tắc" value={data?.summary.total ?? '—'} subtitle="Toàn bộ kết quả theo bộ lọc" />
       <KpiCard title="Đang bật" value={data?.summary.active ?? '—'} subtitle="Cho phép tính vào kế hoạch" />
@@ -72,7 +70,7 @@ export default function SeasonalRulesPage() {
       <thead className="bg-surface-container-low text-xs uppercase text-on-surface-variant"><tr>{['Quy tắc', 'Thời gian áp dụng', 'Chuẩn bị / Hệ số', 'Sản phẩm', 'Trạng thái', 'Thao tác'].map(h => <th key={h} className="px-4 py-3">{h}</th>)}</tr></thead>
       <tbody className="divide-y divide-outline-variant/50">{loading ? <EmptyTableRow colSpan={6} message="Đang tải quy tắc..." /> : !data?.items.length ? <EmptyTableRow colSpan={6} message="Không có quy tắc phù hợp." /> : data.items.map(r => <tr key={r.id} className="hover:bg-surface-container-low">
         <td className="px-4 py-3"><strong>{r.name}</strong><p className="text-xs text-slate-500">{r.cropType}{r.region ? ` · ${r.region}` : ''}</p></td>
-        <td className="px-4 py-3">{formatDate(r.startsOn)} – {formatDate(r.endsOn)}</td><td className="px-4 py-3">Trước {r.prepareDays} ngày · ×{r.demandFactor}</td><td className="px-4 py-3">{r.items.length}</td>
+        <td className="px-4 py-3">{formatDate(r.startsOn)} – {formatDate(r.endsOn)}</td><td className="px-4 py-3">Trước {r.prepareDays} ngày</td><td className="px-4 py-3">{r.items.length}</td>
         <td className="px-4 py-3"><span className={`rounded px-2 py-1 text-xs ${r.isActive ? 'bg-emerald-50 text-emerald-800' : 'bg-slate-100 text-slate-600'}`}>{r.isActive ? 'Đang bật' : 'Ngừng áp dụng'}</span></td>
         <td className="px-4 py-3 text-right whitespace-nowrap"><RowActionsMenu disabled={busy} triggerLabel={`Thao tác quy tắc ${r.name}`} actions={[
           { label: 'Xem chi tiết', icon: 'visibility', onClick: () => { void open(r.id, false) } },

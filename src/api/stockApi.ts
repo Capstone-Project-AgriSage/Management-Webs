@@ -1,4 +1,4 @@
-import { api } from './client'
+import { api, apiBlob } from './client'
 import type { Paged, Uuid } from './types'
 
 /** Stock overview, alerts, lots and manual adjustments (flow L4, F4.1 / F4.2). Quantities are in BASE units of the product. */
@@ -79,6 +79,8 @@ export interface StockMovementItem {
   quantityOnHandAfter: number | null
   totalCostValueAfter: number | null
   note: string | null
+  baseUnit?: string | null
+  quantityOnHandBefore?: number | null
 }
 
 export interface StockMovement {
@@ -98,6 +100,8 @@ export interface StockMovement {
   postedAt: string | null
   postedBy: Uuid | null
   items: StockMovementItem[]
+  reference?: StockMovementReference | null
+  operatorName?: string | null
 }
 
 export type MovementType = 'STOCK_IN' | 'SALE' | 'RETURN_IN' | 'ADJUSTMENT_IN' | 'ADJUSTMENT_OUT' | 'REVERSAL'
@@ -110,22 +114,32 @@ export interface StockMovementListItem {
   occurredAt: string
   goodsReceiptId: Uuid | null
   itemCount: number
+  reference?: StockMovementReference | null
+  operatorName?: string | null
+  reasonCode?: string | null
+}
+
+export interface StockMovementPage extends Paged<StockMovementListItem> {
+  summary: { posted: number; reversed: number; unposted: number }
 }
 
 /** The document a stock card line comes from; null for a manual adjustment. */
-export type StockCardReferenceType = 'ORDER' | 'GOODS_RECEIPT' | 'SALES_RETURN' | 'STOCKTAKE' | 'DELIVERY'
+export type StockCardReferenceType = 'ORDER' | 'GOODS_RECEIPT' | 'SALES_RETURN' | 'STOCKTAKE' | 'DELIVERY' | 'STOCK_MOVEMENT'
+export interface StockMovementReference { type: StockCardReferenceType; id: Uuid; number: string | null }
+type StockCardQuery = { storeProductId: Uuid; inventoryLotId?: Uuid; fromDate: string; toDate: string }
 
 export interface StockCardLine {
   postedAt: string
   movementId: Uuid
   movementNumber: string
   movementType: MovementType
-  reference: { type: StockCardReferenceType; id: Uuid; number: string | null } | null
+  reference: StockMovementReference | null
   lotNumber: string | null
   inBaseQuantity: number
   outBaseQuantity: number
   balanceBaseQuantity: number
   unitCost: number
+  reasonCode?: string | null
 }
 
 export interface StockCard {
@@ -138,6 +152,8 @@ export interface StockCard {
   openingBaseQuantity: number
   lines: StockCardLine[]
   closingBaseQuantity: number
+  totalInBaseQuantity: number
+  totalOutBaseQuantity: number
 }
 
 export interface ExpireDueResult {
@@ -164,14 +180,16 @@ export const stockApi = {
   getLots: (params: { storeProductId?: Uuid; status?: LotStatus; hasStock?: boolean; search?: string; page?: number; pageSize?: number }) =>
     api<Paged<StockLot>>(`/api/inventory/lots${query(params)}`),
 
-  getMovements: (params: { type?: MovementType; fromDate?: string; toDate?: string; goodsReceiptId?: Uuid; page?: number; pageSize?: number }) =>
-    api<Paged<StockMovementListItem>>(`/api/inventory/stock-movements${query(params)}`),
+  getMovements: (params: { type?: MovementType; fromDate?: string; toDate?: string; movementNumber?: string; goodsReceiptId?: Uuid; page?: number; pageSize?: number }) =>
+    api<StockMovementPage>(`/api/inventory/stock-movements${query(params)}`),
 
-  getMovement: (id: Uuid) => api<StockMovement>(`/api/inventory/stock-movements/${id}`),
+  getMovement: (id: Uuid, signal?: AbortSignal) => api<StockMovement>(`/api/inventory/stock-movements/${id}`, { signal }),
 
   /** Opening + every POSTED movement of the period = closing. `inventoryLotId` narrows it to one lot; at most 366 days. */
-  getStockCard: (params: { storeProductId: Uuid; inventoryLotId?: Uuid; fromDate: string; toDate: string }) =>
-    api<StockCard>(`/api/inventory/stock-card${query(params)}`),
+  getStockCard: (params: StockCardQuery, signal?: AbortSignal) =>
+    api<StockCard>(`/api/inventory/stock-card${query(params)}`, { signal }),
+
+  exportStockCard: (params: StockCardQuery) => apiBlob(`/api/inventory/stock-card/export${query(params)}`),
 
   getLot: (lotId: Uuid) => api<StockLot>(`/api/inventory/lots/${lotId}`),
 

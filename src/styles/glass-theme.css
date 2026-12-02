@@ -141,8 +141,6 @@ body { background: #ffffff; }
 
 .agrisage-glass-app .agrisage-counter-sales .agrisage-counter-product { background: var(--glass-row); border-color: var(--glass-border); }
 .agrisage-glass-app .agrisage-counter-sales .agrisage-counter-product:hover { background: rgb(242 255 236 / .85); border-color: #56ae75; }
-.agrisage-glass-app .agrisage-counter-sales [role=tablist] { background: var(--glass-field); }
-.agrisage-glass-app .agrisage-counter-sales [role=tab][aria-selected=true] { background: linear-gradient(145deg, #17a551, #08733a); color: white; }
 
 :where(.agrisage-glass-app, .modal-panel, .agrisage-auth) :is(input, select, textarea):not(:where([type=checkbox], [type=radio], [type=file], [type=hidden])) { background-color: var(--glass-field); color: #20382d; border-color: #e2e8f0; border-radius: 12px; }
 :where(.agrisage-glass-app, .modal-panel, .agrisage-auth) :is(input, select, textarea):focus-visible { border-color: #279d54; box-shadow: 0 0 0 3px rgb(45 161 81 / .15); }

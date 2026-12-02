@@ -4,11 +4,11 @@ import Pagination from '@/components/ui/Pagination'
 import ListToolbar from '@/components/ui/ListToolbar'
 import { Link } from 'react-router-dom'
 import { replenishmentApi } from '@/api/replenishmentApi'
+import SectionTabs from '@/components/ui/SectionTabs'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { useEffect, useRef, useState } from 'react';
 
 import KpiCard from '@/components/ui/KpiCard'
-import { usePageHeader } from '@/context/PageHeaderContext';
 import { useToast } from '@/context/ToastContext';
 import { describeError } from '@/api/client';
 import { catalogApi } from '@/api/catalogApi';
@@ -41,7 +41,6 @@ function Amount({ amount }: { amount: InventoryMovementAmount }) {
 }
 
 export default function InventoryReportsPage() {
-  usePageHeader({ title: 'Báo cáo kho', subtitle: 'Xuất - nhập - tồn theo kỳ và định giá tồn kho (chỉ Chủ cửa hàng và Admin)' })
   const { showToast } = useToast()
 
   const [tab, setTab] = useState<Tab>('movement')
@@ -109,36 +108,28 @@ export default function InventoryReportsPage() {
   ]
 
   return (
-    <div className="max-w-[1600px] mx-auto flex flex-col gap-space-lg p-space-md">
-      <div className="flex flex-wrap justify-end gap-3 text-sm"><Link className="px-3 py-2 border rounded-lg text-emerald-700" to="/agent/inventory/reports/planning">Phân tích tốc độ bán / rủi ro hạn dùng</Link>
-        {tab === 'movement' && <button disabled={exporting || !!rangeProblem} className="px-3 py-2 rounded-lg bg-emerald-600 text-white disabled:opacity-50" onClick={async () => {
-          setExporting(true)
-          try { await replenishmentApi.exportMovement({ fromDate: from, toDate: to, categoryId: categoryId || undefined, search: search.trim() || undefined }); showToast('Đã tải báo cáo Excel.', 'success') }
-          catch (err) { showToast(describeError(err, 'Không xuất được Excel.'), 'error') }
-          finally { setExporting(false) }
-        }}>{exporting ? 'Đang xuất...' : 'Xuất Excel tiếng Việt'}</button>}
-      </div>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex rounded-lg border border-slate-200 bg-white p-1 shadow-sm" role="tablist">
-          {(
-            [
-              ['movement', 'Xuất - nhập - tồn'],
-              ['valuation', 'Định giá kho'],
-            ] as const
-          ).map(([value, label]) => (
-            <button
-              key={value}
-              type="button"
-              role="tab"
-              aria-selected={tab === value}
-              onClick={() => setTab(value)}
-              className={`px-4 py-1.5 rounded-md text-sm font-medium transition-colors ${tab === value ? 'bg-emerald-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-50'}`}
-            >
-              {label}
-            </button>
-          ))}
+    <div className="flex min-w-0 flex-col gap-space-md">
+      <section aria-label="Tổng hợp báo cáo kho" aria-busy={loading} className="agrisage-summary-grid grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {summaryMetrics.map(metric => <KpiCard key={metric.title} title={metric.title} value={loading ? '…' : loadError || rangeProblem || metric.value == null ? '—' : metric.money ? formatVnd(metric.value) : metric.value.toLocaleString('vi-VN')} subtitle={tab === 'movement' ? 'Theo kỳ và danh mục đã chọn' : 'Toàn bộ kết quả theo danh mục đã chọn'} />)}
+      </section>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <SectionTabs label="Loại báo cáo kho" active={tab} onChange={setTab}
+          items={[{ id: 'movement', label: 'Xuất - nhập - tồn' }, { id: 'valuation', label: 'Định giá kho' }]}
+        />
+        <div className="flex flex-wrap gap-2 text-sm">
+          <Link className="px-3 py-2 border rounded-lg text-emerald-700" to="/agent/inventory/reports/planning">Phân tích tốc độ bán / rủi ro hạn dùng</Link>
+          {tab === 'movement' && <button disabled={exporting || !!rangeProblem} className="px-3 py-2 rounded-lg bg-emerald-600 text-white disabled:opacity-50" onClick={async () => {
+            setExporting(true)
+            try {
+              await replenishmentApi.exportMovement({ fromDate: from, toDate: to, categoryId: categoryId || undefined, search: search.trim() || undefined })
+              showToast('Đã tải báo cáo Excel.', 'success')
+            } catch (err) {
+              showToast(describeError(err, 'Không xuất được Excel.'), 'error')
+            } finally {
+              setExporting(false)
+            }
+          }}>{exporting ? 'Đang xuất...' : 'Xuất Excel'}</button>}
         </div>
-
       </div>
 
       <ListToolbar search={{ value: search, onChange: setSearch, placeholder: 'Tìm mã hoặc tên sản phẩm...' }} onClear={() => { setSearch(''); setCategoryId(''); setFrom(monthStartInput()); setTo(todayInput()) }}>
@@ -159,10 +150,6 @@ export default function InventoryReportsPage() {
         </div>
       </ListToolbar>
       {tab === 'movement' && <p className="text-sm text-slate-600">File Excel gồm báo cáo và trang Hướng dẫn. Số lượng theo đơn vị cơ sở, giá trị bằng đồng (VND), kỳ báo cáo theo ngày/tháng/năm. File xuất toàn bộ kết quả theo bộ lọc, không chỉ trang đang xem.</p>}
-
-      <div className="agrisage-summary-grid grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4" aria-busy={loading}>
-        {summaryMetrics.map(metric => <KpiCard key={metric.title} title={metric.title} value={loading ? '…' : loadError || rangeProblem || metric.value == null ? '—' : metric.money ? formatVnd(metric.value) : metric.value.toLocaleString('vi-VN')} subtitle={tab === 'movement' ? 'Theo kỳ và danh mục đã chọn' : 'Toàn bộ kết quả theo danh mục đã chọn'} />)}
-      </div>
 
       {rangeProblem ? (
         <p className="text-sm text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2" role="alert">

@@ -6,7 +6,7 @@ import { join } from 'node:path'
 // F4.7 seasonal product suggestions (backend FLOW_4 "Seasonal product suggestions"): no AI and no screen that asks for
 // a suggestion. The server's reminder prepares them; the store sees them on the dashboard and the product page, and a
 // notification opens the dashboard. An owner with SEASONAL_RULES.MANAGE can open the seasonal-rule form filled in
-// from a season and save it; that is the only write allowed. Every API request is intercepted.
+// from a season and save it. The planning settings check also exercises its own product update.
 const { chromium } = await import(process.env.UI_PLAYWRIGHT_MODULE ? pathToFileURL(process.env.UI_PLAYWRIGHT_MODULE).href : 'playwright')
 const browser = await chromium.launch({ headless: true, channel: process.env.UI_BROWSER_CHANNEL })
 const base = process.env.UI_TEST_URL || 'http://127.0.0.1:5175'
@@ -26,7 +26,7 @@ const RUN = '01a21157-e9c2-7011-9056-ec5725b68987'
 const STARTED = '01a21157-e9c2-7011-9056-ec5725b68988'
 const COVERED = '01a21157-e9c2-7011-9056-ec5725b68989'
 const READ = ['SEASONAL_RULES.READ', 'STORE_PRODUCTS.READ', 'PRODUCTS.READ', 'INVENTORY.READ']
-const MANAGE = [...READ, 'SEASONAL_RULES.MANAGE']
+const MANAGE = [...READ, 'SEASONAL_RULES.MANAGE', 'REPLENISHMENT.READ', 'STORE_PRODUCTS.UPDATE']
 
 const item = (rank, extra) => ({ id: `item-${rank}`, rank, productId: `p-${rank}`, storeProductId: `sp-${rank}`, inStore: true,
   sku: `SKU-${rank}`, productName: `Sản phẩm ${rank}`, baseUnit: 'BAG', group: 'FERTILIZER', confidence: 'MEDIUM',
@@ -45,12 +45,10 @@ const run = {
     item(3), item(4), item(5), item(6, { productName: 'Sản phẩm thứ sáu' }),
   ],
 }
-// The rule the server fills in from the run (backend FLOW_4 rule 6): carried products only, the factor from last season.
+// The rule the server fills in from the run (backend FLOW_4 rule 6): carried products and their optional targets.
 const draft = {
   suggestionId: RUN, name: `Vụ Lúa ${dmy(startsOn)} – ${dmy(endsOn)}`, cropType: 'RICE', cropName: 'Lúa', region: 'Cần Thơ',
-  startsOn, endsOn, prepareDays: 14, demandFactor: 1.8, demandFactorBasis: 'LAST_SEASON', demandFactorProducts: 3,
-  comparedFrom: run.comparedFrom, comparedTo: run.comparedTo, baselineFrom: addDays(run.comparedFrom, -90),
-  baselineTo: addDays(run.comparedFrom, -1), coveringRule: null,
+  startsOn, endsOn, prepareDays: 14, coveringRule: null,
   items: [
     { storeProductId: 'sp-1', sku: 'SKU-1', productName: 'Phân NPK 16-16-8', baseUnit: 'BAG', targetStockLevelBase: 104 },
     { storeProductId: 'sp-3', sku: 'SKU-3', productName: 'Sản phẩm 3', baseUnit: 'BAG', targetStockLevelBase: null },
@@ -76,6 +74,26 @@ async function session({ permissions = READ, role = 'STORE_OWNER' } = {}) {
     if (path === '/api/auth/me') return json({ id: 'owner', fullName: 'Chủ cửa hàng', role, status: 'ACTIVE' })
     if (path === '/api/me/permissions') return json({ permissions })
     if (path.endsWith('/unread-count')) return json({ count: 0 })
+    if (path === '/api/suppliers') return json(paged([{ id: 'supplier-1', name: 'Nhà cung cấp thử nghiệm' }]))
+    if (path === '/api/store-products/sp-1') {
+      const product = { id: 'sp-1', name: 'Giống lúa', sku: 'SKU-1', storeSku: null, minStockLevelBase: 100,
+        replenishment: { method: 'MIN_MAX', enabled: true, targetStockLevelBase: 150, leadTimeDays: 7,
+          safetyStockBase: 0, targetCoverageDays: 14 } }
+      if (method === 'PUT' && permissions.includes('STORE_PRODUCTS.UPDATE')) {
+        state.planningSettings = request.postDataJSON()
+        return json({ ...product, ...state.planningSettings })
+      }
+      if (method === 'GET') return json(product)
+    }
+    if (path === '/api/inventory/replenishment/suggestions') {
+      const items = [
+        { storeProductId: 'sp-1', sku: 'SKU-1', productName: 'Giống lúa', baseUnit: 'KG', sellableBaseQuantity: 100,
+          targetBaseQuantity: 500, suggestedBaseQuantity: 400, suggestedPurchaseQuantity: null, reasonCodes: ['SEASONAL'] },
+        { storeProductId: 'sp-2', sku: 'SKU-2', productName: 'Bình phun thuốc', baseUnit: 'PIECE', sellableBaseQuantity: 5,
+          targetBaseQuantity: 20, suggestedBaseQuantity: 15, suggestedPurchaseQuantity: null, reasonCodes: ['LOW_STOCK'] },
+      ].map(item => ({ ...item, daysOfStock: null, estimatedStockoutDate: null, leadTimeDays: 7, priority: 'MEDIUM', dataStatus: 'SUFFICIENT' }))
+      return json({ ...paged(items), generatedAt: new Date().toISOString(), fromDate: addDays(vnToday, -90), toDate: vnToday })
+    }
     if (path === '/api/inventory/seasonal-suggestions') return json(paged([
       // A season that has started already is not "upcoming" and is left out.
       { id: STARTED, cropType: 'CORN', cropName: 'Bắp (ngô)', startsOn: addDays(vnToday, -3), endsOn, itemCount: 2, createdAt: new Date().toISOString(), coveringRule: null },
@@ -89,7 +107,7 @@ async function session({ permissions = READ, role = 'STORE_OWNER' } = {}) {
       return json({ ...draft, coveringRule: state.saved ? RULE : null })
     }
     if (path.startsWith('/api/inventory/seasonal-suggestions/')) { failures.push(`Unexpected read ${path}`); return json({}, 404) }
-    // The one write: the owner saves the filled-in rule with the usual seasonal-rule create.
+    // The owner saves the filled-in rule with the usual seasonal-rule create.
     if (method === 'POST' && path === '/api/inventory/seasonal-rules' && permissions.includes('SEASONAL_RULES.MANAGE')) {
       state.saved = request.postDataJSON()
       return json({ ...state.saved, id: RULE.id, version: 0, items: [] }, 201)
@@ -181,7 +199,7 @@ try {
   await other.context.close()
 
   // 5. An owner with SEASONAL_RULES.MANAGE turns a season into a seasonal rule: the suggestion dialog closes, the form
-  // opens filled in (crop, days, preparation, factor from last season, carried products and targets), and only "Lưu"
+  // opens filled in (crop, days, preparation, carried products and targets), and only "Lưu"
   // writes.
   const manager = await session({ permissions: MANAGE })
   const mp = manager.page
@@ -197,29 +215,67 @@ try {
   await form.waitFor()
   await mp.getByRole('heading', { name: 'Gợi ý nhập hàng vụ Lúa' }).waitFor({ state: 'detached' })
   const note = form.getByRole('note', { name: 'Căn cứ của bản nháp' })
-  assert.match(await note.innerText(), /Hệ số nhu cầu 1,8 tính từ mùa trước[\s\S]*trung vị của 3 sản phẩm/)
   assert.match(await note.innerText(), /chưa kinh doanh: Thuốc trị rầy nâu/)
   assert.equal(await form.getByLabel('Tên quy tắc').inputValue(), draft.name)
   assert.equal(await form.getByLabel('Cây trồng').inputValue(), 'RICE')
   assert.equal(await form.getByLabel('Chuẩn bị trước (ngày)').inputValue(), '14')
-  assert.equal(await form.getByLabel('Hệ số nhu cầu').inputValue(), '1.8')
-  assert.equal(await form.getByLabel('Mục tiêu Phân NPK 16-16-8').inputValue(), '104')
-  assert.equal(await form.getByLabel('Mục tiêu Sản phẩm 3').inputValue(), '')
+  assert.equal(await form.getByLabel('Hệ số nhu cầu').count(), 0)
+  const priority = form.locator('select[aria-label="Mức ưu tiên Phân NPK 16-16-8"]')
+  assert.equal(await priority.inputValue(), 'MEDIUM')
+  assert.equal(await priority.locator('option').count(), 3)
+  await priority.selectOption('HIGH')
+  assert.equal(await priority.inputValue(), 'HIGH')
+  assert.equal(await form.getByLabel('Tồn mục tiêu Phân NPK 16-16-8').inputValue(), '104')
+  assert.equal(await form.getByLabel('Tồn mục tiêu Sản phẩm 3').inputValue(), '')
   assert.equal(await form.getByText('Thuốc trị rầy nâu', { exact: true }).count(), 0, 'a product the store does not carry is no rule line')
   assert.equal(manager.state.requests.filter(r => r.path.endsWith('/rule-draft')).length, 1)
   assert.equal(manager.state.saved, null, 'opening the form saves nothing')
   await shot(mp, 'rule-draft')
-  pass('The form opens filled in from the season, explains the factor and the products left out, and saves nothing yet')
+  pass('The form opens filled in from the season, allows editing priority and shows the optional targets and products left out, and saves nothing yet')
 
-  await form.getByLabel('Hệ số nhu cầu').fill('2')
+  await form.getByLabel('Tồn mục tiêu Phân NPK 16-16-8').fill('120')
   await form.getByRole('button', { name: 'Lưu quy tắc' }).click()
   await mp.getByText('Đã tạo quy tắc mùa vụ cho vụ Lúa.').waitFor()
   assert.deepEqual(manager.state.saved, {
-    name: draft.name, cropType: 'RICE', region: 'Cần Thơ', startsOn, endsOn, prepareDays: 14, demandFactor: 2, isActive: true,
-    items: [{ storeProductId: 'sp-1', targetStockLevelBase: 104 }, { storeProductId: 'sp-3', targetStockLevelBase: null }],
+    name: draft.name, cropType: 'RICE', region: 'Cần Thơ', startsOn, endsOn, prepareDays: 14, isActive: true,
+    items: [{ storeProductId: 'sp-1', targetStockLevelBase: 120, priority: 'HIGH' }, { storeProductId: 'sp-3', targetStockLevelBase: null, priority: 'MEDIUM' }],
   })
   await banner.waitFor({ state: 'detached' })
   pass('Saving posts the edited rule once; the season is then covered and leaves the dashboard')
+
+  await mp.goto(`${base}/agent/inventory/replenishment`)
+  await mp.getByRole('columnheader', { name: 'Tồn mục tiêu' }).waitFor()
+  const seasonalRow = mp.getByRole('row', { name: /Giống lúa/ })
+  const regularRow = mp.getByRole('row', { name: /Bình phun thuốc/ })
+  const stockCells = async row => (await row.getByRole('cell').allTextContents()).slice(1, 4).map(text => Number.parseInt(text.trim(), 10))
+  assert.deepEqual(await stockCells(seasonalRow), [100, 500, 400])
+  assert.deepEqual(await stockCells(regularRow), [5, 20, 15])
+  assert.match(await seasonalRow.innerText(), /Mùa vụ/)
+  assert.match(await regularRow.innerText(), /Dưới ngưỡng tối thiểu/)
+  pass('The replenishment table displays sellable stock, target, purchase quantity and both shortage reasons')
+  await seasonalRow.getByRole('button', { name: /Thao tác/ }).click()
+  await mp.getByText('Cấu hình nhập hàng', { exact: true }).click()
+  const planning = mp.getByRole('dialog')
+  await planning.getByLabel('Tồn kho mục tiêu').waitFor()
+  assert.equal(await planning.getByLabel('Tồn an toàn').count(), 0)
+  assert.equal(await planning.getByLabel('Tồn tối thiểu dự phòng khi thiếu lịch sử bán').count(), 0)
+  await planning.getByLabel('Theo tốc độ bán hàng').check()
+  await planning.getByLabel('Tồn an toàn').fill('90')
+  await planning.getByLabel('Tồn tối thiểu dự phòng khi thiếu lịch sử bán').fill('200')
+  assert.equal(await planning.getByLabel('Tồn kho mục tiêu').count(), 0)
+  assert.equal(await planning.getByLabel('Số lượng nhập tối thiểu').count(), 0)
+  assert.equal(await planning.getByLabel('Bội số nhập hàng').count(), 0)
+  await planning.getByLabel('Nhà cung cấp ưu tiên').selectOption('supplier-1')
+  await planning.getByRole('button', { name: 'Lưu cấu hình' }).click()
+  await mp.getByText('Đã lưu cấu hình nhập hàng.').waitFor()
+  assert.deepEqual(manager.state.planningSettings.replenishment, {
+    enabled: true, method: 'DEMAND_BASED', leadTimeDays: 7, targetStockLevelBase: 150,
+    safetyStockBase: 90, targetCoverageDays: 14,
+    preferredSupplierId: 'supplier-1',
+    fallbackMinStockLevelBase: 200,
+  })
+  assert.equal(manager.state.planningSettings.minStockLevelBase, 100)
+  pass('Planning method switches fields and saves the fallback minimum and preferred supplier')
   await manager.context.close()
 } catch (error) {
   failures.push(error.stack || String(error))

@@ -64,10 +64,9 @@ export default function DashboardPage() {
         <Link to={LIST_PATH} className="inline-flex h-10 items-center gap-1 rounded-lg border border-slate-200 bg-[#fff] px-3 text-sm font-medium text-slate-700 hover:bg-slate-50 hover:text-slate-900">Xem tất cả<ArrowUpRight size={15} aria-hidden="true" /></Link>
       </div>
       <div className="px-5">
-        <div role="group" aria-label="Lọc theo trạng thái" className="inline-flex flex-wrap gap-0.5 rounded-xl bg-slate-100 p-1">
-          {TABS.map(item => <button key={item.key || 'all'} type="button" aria-pressed={tab === item.key} onClick={() => setTab(item.key)}
-            className={`rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${tab === item.key ? 'bg-[#fff] text-green-800 shadow-sm' : 'text-slate-500 hover:text-slate-900'}`}>{item.label}</button>)}
-        </div>
+        <SectionTabs<string> pressed label="Lọc theo trạng thái" active={tab} onChange={setTab}
+          items={TABS.map(({ key, label }) => ({ id: key, label }))}
+        />
       </div>
       <div className="mt-2 overflow-x-auto"><table className="w-full text-left text-sm sm:min-w-[650px]">
         <thead className="text-slate-500"><tr><th className="px-4 py-3">Mã phiếu</th><th className="px-4 py-3">Người nhận</th><th className="hidden px-4 py-3 sm:table-cell">Trạng thái</th><th className="hidden px-4 py-3 sm:table-cell">Hẹn giao</th><th className="hidden px-4 py-3 text-right sm:table-cell">Mặt hàng</th></tr></thead>
@@ -85,3 +84,4 @@ export default function DashboardPage() {
     </section>}
   </div>
 }
+import SectionTabs from '@/components/ui/SectionTabs'

@@ -1,29 +1,34 @@
 import { api, apiBlob, saveBlob, toQuery } from './client'
 import type { Paged } from './types'
 
+export type ReplenishmentMethod = 'MIN_MAX' | 'DEMAND_BASED'
 export interface ReplenishmentSettings {
   enabled: boolean; targetStockLevelBase: number | null; leadTimeDays: number
   safetyStockBase: number; targetCoverageDays: number
+  method?: ReplenishmentMethod; preferredSupplierId?: string | null
+  fallbackMinStockLevelBase?: number | null
 }
 export interface StorePlanningProduct {
   id: string; name: string; sku: string; storeSku: string | null
   minStockLevelBase: number | null; replenishment: ReplenishmentSettings
 }
+export type ReplenishmentPriority = 'HIGH' | 'MEDIUM' | 'LOW'
 export interface SeasonalProduct {
-  storeProductId: string; sku: string; productName: string; targetStockLevelBase: number | null
+  storeProductId: string; sku: string; productName: string; baseUnit: string; targetStockLevelBase: number | null
+  priority: ReplenishmentPriority
 }
 export interface SeasonalRule {
   id: string; name: string; cropType: string; region: string | null; startsOn: string; endsOn: string
-  prepareDays: number; demandFactor: number; isActive: boolean; version: number; items: SeasonalProduct[]
+  prepareDays: number; isActive: boolean; version: number; items: SeasonalProduct[]
 }
 export interface SeasonalRuleInput {
   name: string; cropType: string; region: string | null; startsOn: string; endsOn: string
-  prepareDays: number; demandFactor: number; isActive: boolean; version?: number
-  items: { storeProductId: string; targetStockLevelBase: number | null }[]
+  prepareDays: number; isActive: boolean; version?: number
+  items: { storeProductId: string; targetStockLevelBase: number | null; priority: ReplenishmentPriority }[]
 }
 export interface SeasonalInfluence {
   id: string; name: string; cropType: string; region: string | null; startsOn: string; endsOn: string
-  demandFactor: number; targetStockLevelBase: number | null
+  prepareDays: number; targetStockLevelBase: number | null; priority: ReplenishmentPriority
 }
 export interface ReplenishmentItem {
   storeProductId: string; sku: string; productName: string; baseUnit: string
@@ -33,8 +38,9 @@ export interface ReplenishmentItem {
   purchaseConversionToBase: number; averageDailySales: number | null; expectedDemandBaseQuantity: number | null
   daysOfStock: number | null; estimatedStockoutDate: string | null; suggestedOrderDate: string | null
   leadTimeDays: number; soldBaseQuantity: number; observedDays: number; saleDays: number
-  priority: 'HIGH' | 'MEDIUM' | 'LOW'; dataStatus: string; reasonCodes: string[]; explanation: string
+  priority: ReplenishmentPriority; dataStatus: string; reasonCodes: string[]; explanation: string
   warnings: string[]; seasons: SeasonalInfluence[]; forecast: { date: string; expectedBaseQuantity: number }[]
+  method?: ReplenishmentMethod; preferredSupplierName?: string | null
 }
 export type PlanningView = 'suggestions' | 'stockout' | 'forecast' | 'seasonal'
 export interface PlanningQuery {

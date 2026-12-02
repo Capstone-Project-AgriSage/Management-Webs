@@ -4,6 +4,7 @@ import { NavLink } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
 import type { NavItem } from '@/types';
 import { useEffect, useRef } from 'react';
+import { inventoryPlanningPath } from '@/features/agent/inventory/inventoryPlanningNavigation';
 
 /* ── Admin-only imports (used for dynamic badges) ── */
 
@@ -28,6 +29,8 @@ interface SidebarProps {
   onToggle: () => void
 }
 
+const inventoryPlanningItem: NavItem = { label: 'Kế hoạch nhập hàng', to: inventoryPlanningPath, icon: 'shopping_cart' }
+
 function useNavConfig() {
   const { user, currentRole } = useAuth()
 
@@ -42,10 +45,8 @@ function useNavConfig() {
       { label: 'Danh mục sản phẩm', to: '/admin/products/categories', icon: 'category' },
       { label: 'Thương hiệu', to: '/admin/products/brands', icon: 'branding_watermark' },
       { label: 'Sản phẩm gốc', to: '/admin/products/master', icon: 'inventory_2' },
-      { label: 'Tồn kho đại lý', to: '/agent/inventory', icon: 'warehouse' },
-      { label: 'Kế hoạch nhập hàng', to: '/agent/inventory/replenishment', icon: 'shopping_cart' },
-      { label: 'Quy tắc mùa vụ nhập hàng', to: '/agent/inventory/seasonal-rules', icon: 'event' },
-      { label: 'Phân tích tồn kho', to: '/agent/inventory/reports/planning', icon: 'monitoring' },
+      { label: 'Quản lý tồn kho', to: '/agent/inventory', icon: 'warehouse' },
+      inventoryPlanningItem,
       { label: 'Hoạt chất', to: '/admin/products/ingredients', icon: 'science' },
       { label: 'AI Models', to: '/admin/ai/models', icon: 'model_training' },
       { label: 'AI Policy', to: '/admin/ai/policies', icon: 'settings_suggest' },
@@ -85,12 +86,8 @@ function useNavConfig() {
           { label: 'Sản phẩm', to: '/agent/products', icon: 'category' },
           { label: 'Danh mục sản phẩm', to: '/agent/products/categories', icon: 'account_tree' },
           { label: 'Thương hiệu', to: '/agent/products/brands', icon: 'branding_watermark' },
-          { label: 'Tồn kho', to: '/agent/inventory', icon: 'inventory_2' },
-          { label: 'Kế hoạch nhập hàng', to: '/agent/inventory/replenishment', icon: 'shopping_cart' },
-          { label: 'Quy tắc mùa vụ nhập hàng', to: '/agent/inventory/seasonal-rules', icon: 'event' },
-          { label: 'Phân tích tồn kho', to: '/agent/inventory/reports/planning', icon: 'monitoring' },
-          { label: 'Biến động kho', to: '/agent/inventory/movements', icon: 'sync_alt' },
-          { label: 'Thẻ kho', to: '/agent/inventory/stock-card', icon: 'menu_book' },
+          { label: 'Quản lý tồn kho', to: '/agent/inventory', icon: 'inventory_2' },
+          inventoryPlanningItem,
           { label: 'Kiểm kê', to: '/agent/inventory/stocktake', icon: 'fact_check' },
           { label: 'Giao hàng', to: '/agent/deliveries', icon: 'local_shipping' },
           { label: 'Bản đồ giao hàng', to: '/agent/deliveries/map', icon: 'map' },
@@ -138,10 +135,8 @@ function useNavConfig() {
       { label: 'Trả hàng', to: '/sales/returns', icon: 'assignment_return' },
       { label: 'Đổi hàng', to: '/sales/exchanges', icon: 'swap_horiz' },
       { label: 'Công nợ', to: '/sales/debts', icon: 'pending_actions' },
-      { label: 'Kho', to: '/sales/inventory', icon: 'inventory_2' },
-      { label: 'Kế hoạch nhập hàng', to: '/agent/inventory/replenishment', icon: 'shopping_cart' },
-      { label: 'Quy tắc mùa vụ nhập hàng', to: '/agent/inventory/seasonal-rules', icon: 'event' },
-      { label: 'Phân tích tồn kho', to: '/agent/inventory/reports/planning', icon: 'monitoring' },
+      { label: 'Quản lý tồn kho', to: '/agent/inventory', icon: 'inventory_2' },
+      inventoryPlanningItem,
       { label: 'Kiểm kê', to: '/sales/inventory/stocktake', icon: 'fact_check' },
       { label: 'Bảng giá', to: '/sales/price-lists', icon: 'price_change' },
       // Shown by the DIAGNOSIS.READ permission (canAccessRoute below); no review right any more.

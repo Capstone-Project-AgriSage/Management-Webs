@@ -2,7 +2,8 @@ import ExchangesPage from '@/features/exchanges/ExchangesPage'
 import ExchangeCreatePage from '@/features/exchanges/ExchangeCreatePage'
 import ExchangeDetailPage from '@/features/exchanges/ExchangeDetailPage'
 import { DetailListLayout, DetailRoute } from '@/components/ui/DetailRoute'
-import { createBrowserRouter, Navigate } from 'react-router-dom'
+import { createBrowserRouter, Navigate, useLocation } from 'react-router-dom'
+import { inventoryPlanningPath } from '@/features/agent/inventory/inventoryPlanningNavigation'
 import { lazy, Suspense } from 'react'
 import { useAuth } from '@/context/AuthContext'
 import DashboardLayout from '@/layouts/DashboardLayout'
@@ -45,9 +46,7 @@ import DiseaseContentPage from '@/features/diagnosis/DiseaseContentPage'
 import AdvisorySessionsPage from '@/features/diagnosis/AdvisorySessionsPage'
 import NotFoundPage from '@/features/not-found/NotFoundPage'
 import AgentInventoryPage from '@/features/agent/inventory/StockOverviewPage'
-import AgentInventoryMovementsPage from '@/features/agent/inventory/StockMovementsPage'
-import AgentStockCardPage from '@/features/agent/inventory/StockCardPage'
-import AgentInventoryReportsPage from '@/features/agent/inventory/InventoryReportsPage'
+import { StockHistoryRedirect } from '@/features/agent/inventory/StockHistoryPage'
 import AgentStocktakePage from '@/features/agent/inventory/StocktakeListPage'
 import StocktakeDetailPage from '@/features/agent/inventory/StocktakeDetailPage'
 import AgentDeliveriesPage from '@/features/agent/deliveries/DeliveriesPage'
@@ -72,7 +71,6 @@ import CounterSalesPage from '@/features/sales/counter-sales/CounterSalesPage'
 import CustomersPage from '@/features/customers/CustomersPage'
 import DebtsPage from '@/features/debts/DebtsPage'
 import CustomerDebtPage from '@/features/debts/CustomerDebtPage'
-import SalesInventoryPage from '@/features/sales/inventory/InventoryPage'
 import PriceListsPage from '@/features/price-lists/PriceListsPage'
 import CropSeasonsPage from '@/features/crop-seasons/CropSeasonsPage'
 import DebtPolicyPage from '@/features/debts/DebtPolicyPage'
@@ -89,11 +87,16 @@ import DeliveryDetailPage from '@/features/delivery/deliveries/DeliveryDetailPag
 const AgentDeliveryReportsPage = lazy(() => import('@/features/agent/deliveries/DeliveryReportsPage'))
 const DeliveryMapPage = lazy(() => import('@/features/agent/deliveries/DeliveryMapPage'))
 const mapFallback = <p role="status" className="p-5 text-sm text-slate-500">Đang tải bản đồ...</p>
-const ReplenishmentPage = lazy(() => import('@/features/agent/inventory/ReplenishmentPage'))
-const SeasonalRulesPage = lazy(() => import('@/features/agent/inventory/SeasonalRulesPage'))
-const InventoryPlanningReportsPage = lazy(() => import('@/features/agent/inventory/InventoryPlanningReportsPage'))
+const InventoryPlanningPage = lazy(() => import('@/features/agent/inventory/InventoryPlanningPage'))
 const DebtReportsPage = lazy(() => import('@/features/agent/debts/DebtReportsPage'))
 const reportFallback = <p role="status" className="p-5 text-sm text-slate-500">Đang tải báo cáo...</p>
+
+function InventoryPlanningRedirect({ section }: { section: 'suggestions' | 'seasonal-rules' | 'analysis' }) {
+  const { search, hash } = useLocation()
+  const params = new URLSearchParams(search)
+  params.set('section', section)
+  return <Navigate replace to={{ pathname: inventoryPlanningPath, search: `?${params}`, hash }} />
+}
 
 function RootRedirect() {
   const { currentRole } = useAuth()
@@ -238,20 +241,28 @@ export const router = createBrowserRouter([
             element: <RequireRole role={["admin", "agent", "sales_staff"]}><AgentInventoryPage /></RequireRole>,
           },
           {
+            path: inventoryPlanningPath,
+            element: <RequireRole role={["admin", "agent", "sales_staff"]}><Suspense fallback={reportFallback}><InventoryPlanningPage /></Suspense></RequireRole>,
+          },
+          {
             path: 'agent/inventory/replenishment',
-            element: <RequireRole role={["admin", "agent", "sales_staff"]}><Suspense fallback={reportFallback}><ReplenishmentPage /></Suspense></RequireRole>,
+            element: <RequireRole role={["admin", "agent", "sales_staff"]}><InventoryPlanningRedirect section="suggestions" /></RequireRole>,
           },
           {
             path: 'agent/inventory/seasonal-rules',
-            element: <RequireRole role={["admin", "agent", "sales_staff"]}><Suspense fallback={reportFallback}><SeasonalRulesPage /></Suspense></RequireRole>,
+            element: <RequireRole role={["admin", "agent", "sales_staff"]}><InventoryPlanningRedirect section="seasonal-rules" /></RequireRole>,
           },
           {
             path: 'agent/inventory/reports/planning',
-            element: <RequireRole role={["admin", "agent", "sales_staff"]}><Suspense fallback={reportFallback}><InventoryPlanningReportsPage /></Suspense></RequireRole>,
+            element: <RequireRole role={["admin", "agent", "sales_staff"]}><InventoryPlanningRedirect section="analysis" /></RequireRole>,
           },
           {
             path: 'agent/inventory/stock-card',
-            element: <RequireRole role={["admin", "agent", "sales_staff"]}><AgentStockCardPage /></RequireRole>,
+            element: <StockHistoryRedirect card />,
+          },
+          {
+            path: 'agent/inventory/history',
+            element: <RequireRole role={["admin", "agent", "sales_staff"]}><StockHistoryRedirect /></RequireRole>,
           },
           {
             path: 'agent/farmers',
@@ -268,7 +279,7 @@ export const router = createBrowserRouter([
           },
           {
             path: 'agent/inventory/movements',
-            element: <RequireRole role={["admin", "agent", "sales_staff"]}><AgentInventoryMovementsPage /></RequireRole>,
+            element: <StockHistoryRedirect />,
           },
           {
             path: 'agent/refunds',
@@ -285,7 +296,7 @@ export const router = createBrowserRouter([
           },
           {
             path: 'agent/inventory/reports',
-            element: <RequireRole role={["admin", "agent", "sales_staff"]}><AgentInventoryReportsPage /></RequireRole>,
+            element: <RequireRole role={["admin", "agent", "sales_staff"]}><AgentInventoryPage reportEntry /></RequireRole>,
           },
           {
             path: 'agent/inventory/stocktake',
@@ -389,7 +400,7 @@ export const router = createBrowserRouter([
           },
           {
             path: 'sales/inventory',
-            element: <RequireRole role="sales_staff"><SalesInventoryPage /></RequireRole>,
+            element: <Navigate to="/agent/inventory" replace />,
           },
           {
             path: 'sales/returns',

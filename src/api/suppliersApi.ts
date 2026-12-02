@@ -23,8 +23,8 @@ export interface Supplier {
 export type SupplierInput = Omit<Supplier, 'id' | 'isActive'>
 
 export const suppliersApi = {
-  list: (params: { isActive?: boolean; search?: string; page?: number; pageSize?: number }) =>
-    api<Paged<Supplier>>(`/api/suppliers${buildQuery(params)}`),
+  list: (params: { isActive?: boolean; search?: string; page?: number; pageSize?: number }, signal?: AbortSignal) =>
+    api<Paged<Supplier>>(`/api/suppliers${buildQuery(params)}`, { signal }),
 
   get: (id: Uuid) => api<Supplier>(`/api/suppliers/${id}`),
 

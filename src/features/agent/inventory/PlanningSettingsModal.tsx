@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react'
 import { ApiError, describeError } from '@/api/client'
-import { replenishmentApi, type StorePlanningProduct } from '@/api/replenishmentApi'
+import { replenishmentApi, type ReplenishmentMethod, type StorePlanningProduct } from '@/api/replenishmentApi'
+import { suppliersApi, type Supplier } from '@/api/suppliersApi'
 import DetailModal from '@/components/ui/DetailModal'
 import ModalLayout from '@/components/ui/ModalLayout'
+import Select from '@/components/ui/Select'
 import { useToast } from '@/context/ToastContext'
 
 const input = 'w-full h-10 rounded-lg border border-slate-200 px-3 text-sm focus:ring-1 focus:ring-emerald-500'
@@ -11,47 +13,121 @@ export default function PlanningSettingsModal({ id, onClose, onSaved }: { id: st
   const [product, setProduct] = useState<StorePlanningProduct | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const [values, setValues] = useState({ minimum: '', target: '', lead: '7', safety: '0', coverage: '14', enabled: true })
+  const [suppliers, setSuppliers] = useState<Supplier[]>([])
+  const [supplierStatus, setSupplierStatus] = useState<'loading' | 'loaded' | 'failed'>('loading')
+  const [method, setMethod] = useState<ReplenishmentMethod>('MIN_MAX')
+  const [values, setValues] = useState({
+    minimum: '', target: '', lead: '7', safety: '0', coverage: '14', fallbackMinimum: '',
+    supplier: '', enabled: true,
+  })
   useEffect(() => {
     const controller = new AbortController()
     replenishmentApi.product(id, controller.signal).then(p => {
       if (controller.signal.aborted) return
       setProduct(p)
+      setMethod(p.replenishment.method ?? 'MIN_MAX')
       setValues({ minimum: p.minStockLevelBase?.toString() ?? '', target: p.replenishment.targetStockLevelBase?.toString() ?? '',
         lead: String(p.replenishment.leadTimeDays), safety: String(p.replenishment.safetyStockBase),
-        coverage: String(p.replenishment.targetCoverageDays), enabled: p.replenishment.enabled })
+        coverage: String(p.replenishment.targetCoverageDays), enabled: p.replenishment.enabled,
+        fallbackMinimum: p.replenishment.fallbackMinStockLevelBase?.toString() ?? '',
+        supplier: p.replenishment.preferredSupplierId ?? '' })
     }).catch(err => { if (!controller.signal.aborted) setError(describeError(err, 'Không tải được cấu hình.')) })
     return () => controller.abort()
   }, [id])
+  useEffect(() => {
+    const controller = new AbortController()
+    async function loadSuppliers() {
+      try {
+        const items: Supplier[] = []
+        for (let page = 1; !controller.signal.aborted; page++) {
+          const result = await suppliersApi.list({ isActive: true, page, pageSize: 100 }, controller.signal)
+          items.push(...result.items)
+          if (page >= result.totalPages) break
+        }
+        if (!controller.signal.aborted) {
+          setSuppliers(items)
+          setSupplierStatus('loaded')
+        }
+      } catch {
+        if (!controller.signal.aborted) setSupplierStatus('failed')
+      }
+    }
+    void loadSuppliers()
+    return () => controller.abort()
+  }, [])
   const save = async (event: React.FormEvent) => {
     event.preventDefault()
     if (!product || busy) return
     const integer = (value: string) => value.trim() !== '' && Number.isSafeInteger(Number(value)) && Number(value) >= 0
-    if (![values.lead, values.safety, values.coverage].every(integer)
-      || (values.minimum !== '' && !integer(values.minimum)) || (values.target !== '' && !integer(values.target))) {
-      setError('Số lượng và số ngày phải là số nguyên không âm hợp lệ.'); return
+    if (!integer(values.lead)
+      || (method === 'DEMAND_BASED' && ![values.safety, values.coverage].every(integer))
+      || (method === 'DEMAND_BASED' && values.fallbackMinimum !== '' && !integer(values.fallbackMinimum))
+      || (method === 'MIN_MAX' && [values.minimum, values.target].some(value => value !== '' && !integer(value)))) {
+      setError('Số lượng và số ngày phải là số nguyên không âm hợp lệ.')
+      return
     }
+    const numberOrNull = (value: string) => value === '' ? null : Number(value)
     setBusy(true); setError(null)
     try {
       await replenishmentApi.configure(id, { storeSku: product.storeSku,
-        minStockLevelBase: values.minimum === '' ? null : Number(values.minimum),
-        replenishment: { enabled: values.enabled, targetStockLevelBase: values.target === '' ? null : Number(values.target),
-          leadTimeDays: Number(values.lead), safetyStockBase: Number(values.safety), targetCoverageDays: Number(values.coverage) } })
+        minStockLevelBase: method === 'MIN_MAX' ? numberOrNull(values.minimum) : product.minStockLevelBase,
+        replenishment: {
+          enabled: values.enabled, method, leadTimeDays: Number(values.lead),
+          targetStockLevelBase: method === 'MIN_MAX' ? numberOrNull(values.target) : product.replenishment.targetStockLevelBase,
+          safetyStockBase: method === 'DEMAND_BASED' ? Number(values.safety) : product.replenishment.safetyStockBase,
+          targetCoverageDays: method === 'DEMAND_BASED' ? Number(values.coverage) : product.replenishment.targetCoverageDays,
+          preferredSupplierId: values.supplier || null,
+          fallbackMinStockLevelBase: method === 'DEMAND_BASED' ? numberOrNull(values.fallbackMinimum)
+            : product.replenishment.fallbackMinStockLevelBase ?? null,
+        } })
       showToast('Đã lưu cấu hình nhập hàng.', 'success'); onSaved()
     } catch (err) { setError(err instanceof ApiError ? describeError(err, 'Không lưu được cấu hình.') : 'Không lưu được cấu hình.') }
     finally { setBusy(false) }
   }
+  const methodFields: ReadonlyArray<readonly ['minimum' | 'target' | 'safety' | 'coverage', string, number, number | undefined, boolean]> = [
+    ...(method === 'MIN_MAX'
+      ? [['minimum', 'Tồn tối thiểu', 0, undefined, false], ['target', 'Tồn kho mục tiêu', 0, undefined, false]] as const
+      : [['safety', 'Tồn an toàn', 0, undefined, true], ['coverage', 'Dự trữ thêm (ngày)', 1, 90, true]] as const),
+  ]
   return <DetailModal open onClose={onClose} busy={busy}><ModalLayout header={<h3 className="text-lg font-semibold">Cấu hình nhập hàng{product ? ` · ${product.name}` : ''}</h3>}>
     {!product ? <p role={error ? 'alert' : 'status'}>{error ?? 'Đang tải cấu hình...'}</p> : <form onSubmit={save} className="space-y-4">
       {error && <p role="alert" className="text-sm text-rose-700">{error}</p>}
-      <p className="text-sm text-slate-500">Số lượng theo đơn vị cơ sở. Để trống mục tiêu để tính theo tốc độ bán; khi chưa đủ lịch sử sẽ dùng ngưỡng tối thiểu.</p>
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">{([
-        ['minimum', 'Tồn tối thiểu', 0, undefined], ['target', 'Mục tiêu cố định', 0, undefined],
-        ['lead', 'Thời gian chờ nhập (ngày)', 0, 365], ['safety', 'Tồn an toàn', 0, undefined], ['coverage', 'Dự trữ thêm (ngày)', 1, 90],
-      ] as const).map(([key, label, min, max]) => <label key={key} className="space-y-1 text-sm font-medium block">{label}
-        <input className={input} type="number" min={min} max={max} step="1" value={values[key]} required={key !== 'minimum' && key !== 'target'}
-          onChange={e => setValues(v => ({ ...v, [key]: e.target.value }))} /></label>)}</div>
-      <label className="flex gap-2 text-sm"><input type="checkbox" checked={values.enabled} onChange={e => setValues(v => ({ ...v, enabled: e.target.checked }))} />Đưa vào kế hoạch nhập hàng</label>
+      <fieldset disabled={busy} className="space-y-3">
+        <legend className="text-sm font-semibold">Phương pháp nhập hàng</legend>
+        <label className="flex items-center gap-2 text-sm"><input type="radio" name="planning-method" checked={method === 'MIN_MAX'} onChange={() => setMethod('MIN_MAX')} />Theo mức tồn kho cố định</label>
+        <label className="flex items-center gap-2 text-sm"><input type="radio" name="planning-method" checked={method === 'DEMAND_BASED'} onChange={() => setMethod('DEMAND_BASED')} />Theo tốc độ bán hàng</label>
+      </fieldset>
+      <p className="text-sm text-slate-500">{method === 'MIN_MAX'
+        ? 'Khi tồn có thể bán thấp hơn mức tối thiểu, đề xuất nhập đến mức mục tiêu. Nếu để trống mục tiêu, hệ thống dùng mức tối thiểu.'
+        : 'Hệ thống dùng tốc độ bán khi có ít nhất 14 ngày theo dõi và 3 ngày có xuất bán.'}</p>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">{methodFields.map(([key, label, min, max, required]) => <label key={key} className="space-y-1 text-sm font-medium block">{label}
+        <input className={input} type="number" min={min} max={max} step="1" value={values[key]} required={required} disabled={busy}
+          onChange={e => setValues(v => ({ ...v, [key]: e.target.value }))} /></label>)}
+        {method === 'DEMAND_BASED' && <label className="block space-y-1 text-sm font-medium sm:col-span-2">
+          Tồn tối thiểu dự phòng khi thiếu lịch sử bán
+          <input className={input} type="number" min={0} step={1} value={values.fallbackMinimum} disabled={busy}
+            placeholder="Không bắt buộc" aria-describedby="fallback-minimum-hint"
+            onChange={e => setValues(v => ({ ...v, fallbackMinimum: e.target.value }))} />
+          <span id="fallback-minimum-hint" className="block text-xs font-normal text-slate-500">
+            Khi chưa đủ dữ liệu bán, hệ thống đề xuất nhập bù đến mức này nếu tồn có thể bán thấp hơn.
+          </span>
+        </label>}
+      </div>
+      <label className="block space-y-1 text-sm font-medium">Thời gian chờ nhập (ngày)
+        <input className={input} type="number" min={0} max={365} step={1} required value={values.lead} disabled={busy}
+          onChange={e => setValues(v => ({ ...v, lead: e.target.value }))} />
+      </label>
+      <label className="block space-y-1 border-t border-outline-variant pt-3 text-sm font-medium">Nhà cung cấp ưu tiên
+        <Select className={input} value={values.supplier} disabled={busy || supplierStatus !== 'loaded'}
+          onChange={e => setValues(v => ({ ...v, supplier: e.target.value }))}>
+          <option value="">{supplierStatus === 'loading' ? 'Đang tải…' : supplierStatus === 'failed' ? 'Không tải được nhà cung cấp' : 'Không chọn'}</option>
+          {values.supplier && !suppliers.some(s => s.id === values.supplier) && <option value={values.supplier}>
+            {supplierStatus === 'loaded' ? 'Nhà cung cấp đã ngừng hoạt động' : 'Nhà cung cấp đã lưu'}
+          </option>}
+          {suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+        </Select>
+      </label>
+      <label className="flex gap-2 text-sm"><input type="checkbox" checked={values.enabled} disabled={busy} onChange={e => setValues(v => ({ ...v, enabled: e.target.checked }))} />Đưa vào kế hoạch nhập hàng</label>
       <div className="flex justify-end gap-3"><button type="button" disabled={busy} onClick={onClose} className="px-4 py-2 border rounded-lg">Hủy</button>
         <button disabled={busy} className="px-4 py-2 bg-emerald-600 text-white rounded-lg disabled:opacity-50">{busy ? 'Đang lưu...' : 'Lưu cấu hình'}</button></div>
     </form>}

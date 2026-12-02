@@ -1,6 +1,6 @@
 import RowActionsMenu from '@/components/ui/RowActionsMenu'
 import { useCallback, useEffect, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { useSearchParams } from 'react-router-dom'
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts'
 import { replenishmentApi, type PlanningView, type ReplenishmentItem } from '@/api/replenishmentApi'
 import { catalogApi } from '@/api/catalogApi'
@@ -9,15 +9,15 @@ import FilterSelect from '@/components/ui/FilterSelect'
 import ServerPagination from '@/components/ui/ServerPagination'
 import EmptyTableRow from '@/components/ui/EmptyTableRow'
 import KpiCard from '@/components/ui/KpiCard'
+import SectionTabs from '@/components/ui/SectionTabs'
 import DetailModal from '@/components/ui/DetailModal'
 import ModalLayout from '@/components/ui/ModalLayout'
-import { usePermission } from '@/context/PermissionContext'
-import { usePageHeader } from '@/context/PageHeaderContext'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { useRealtimeRefresh } from '@/hooks/useRealtimeRefresh'
 import { useReportData } from '@/features/agent/reports/useReportData'
 import { formatDate, formatQtyUnit, unitLabel } from '@/utils/units'
 import PlanningSettingsModal from './PlanningSettingsModal'
+import { replenishmentPriorityLabels as priorityLabels } from './replenishmentPriority'
 import { vnDateTime } from '@/utils/date'
 
 const views: { value: PlanningView; label: string }[] = [
@@ -25,14 +25,11 @@ const views: { value: PlanningView; label: string }[] = [
   { value: 'forecast', label: 'Dự báo bán' }, { value: 'seasonal', label: 'Theo mùa vụ' },
 ]
 const reasonLabels: Record<string, string> = { OUT_OF_STOCK: 'Hết hàng để bán', LOW_STOCK: 'Dưới ngưỡng tối thiểu',
-  LEAD_TIME_RISK: 'Nguy cơ thiếu khi chờ nhập', SEASONAL: 'Chuẩn bị mùa vụ', NEEDS_CONFIGURATION: 'Cần cấu hình' }
+  LEAD_TIME_RISK: 'Nguy cơ thiếu khi chờ nhập', SEASONAL: 'Mùa vụ', NEEDS_CONFIGURATION: 'Cần cấu hình' }
 const dataLabels: Record<string, string> = { SUFFICIENT: 'Đủ dữ liệu', INSUFFICIENT_HISTORY: 'Chưa đủ lịch sử', NO_DEMAND: 'Nhu cầu ròng bằng 0' }
-const priorityLabels = { HIGH: 'Cao', MEDIUM: 'Trung bình', LOW: 'Thấp' }
 const priorityClass = { HIGH: 'bg-rose-100 text-rose-700', MEDIUM: 'bg-amber-100 text-amber-800', LOW: 'bg-slate-100 text-slate-600' }
 
 export default function ReplenishmentPage() {
-  usePageHeader({ title: 'Kế hoạch nhập hàng', subtitle: 'Đề xuất từ tồn có thể bán, lịch sử bán và lịch mùa vụ đã cấu hình' })
-  const { has } = usePermission()
   const [params, setParams] = useSearchParams()
   const view = views.some(v => v.value === params.get('tab')) ? params.get('tab') as PlanningView : 'suggestions'
   const [search, setSearch] = useState('')
@@ -72,22 +69,28 @@ export default function ReplenishmentPage() {
   const filter = (setter: (value: string) => void) => (value: string) => { setter(value); setPage(1); setSelected(null) }
   const qty = (value: number | null, unit: string) => value === null ? 'Chưa xác định' : formatQtyUnit(value, unit)
   const cards = data?.summary
-  return <div className="max-w-[1600px] mx-auto flex flex-col gap-space-lg p-space-md">
-    <section className="agrisage-summary-grid grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4" aria-label="Tổng hợp kế hoạch theo bộ lọc">
+  const showTarget = view === 'suggestions' || view === 'seasonal'
+  return <div className="flex min-w-0 flex-col gap-space-md">
+    <section className="agrisage-summary-grid grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3" aria-label="Tổng hợp kế hoạch theo bộ lọc">
       <KpiCard title="Sản phẩm theo bộ lọc" value={cards?.totalProducts ?? '—'} subtitle="Toàn bộ kết quả, không chỉ trang hiện tại" />
       <KpiCard title="Hết hàng để bán" value={cards?.outOfStock ?? '—'} subtitle="Không còn lượng hợp lệ chưa giữ cho đơn" />
       <KpiCard title="Ưu tiên cao" value={cards?.highPriority ?? '—'} subtitle="Cần xem xét đặt nhập sớm" />
       <KpiCard title="Chưa đủ lịch sử" value={cards?.insufficientHistory ?? '—'} subtitle="Có thể dùng mức tồn cấu hình" />
     </section>
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <div role="tablist" className="flex flex-wrap rounded-lg border border-slate-200 bg-white p-1">
-        {views.map(v => <button key={v.value} role="tab" aria-selected={view === v.value} onClick={() => { setParams({ tab: v.value }); setPage(1); setSelected(null) }}
-          className={`px-4 py-2 rounded-md text-sm font-medium ${view === v.value ? 'bg-emerald-600 text-white' : 'text-slate-600 hover:bg-slate-50'}`}>{v.label}</button>)}
-      </div>
-      <div className="flex gap-3 text-sm font-medium text-emerald-700">
-        {has('SEASONAL_RULES.READ') && <Link to="/agent/inventory/seasonal-rules">Quy tắc mùa vụ</Link>}
-        <button onClick={refresh}>Tải lại</button>
-      </div>
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <SectionTabs
+        label="Phạm vi đề xuất nhập hàng"
+        active={view}
+        items={views.map(({ value, label }) => ({ id: value, label }))}
+        onChange={value => {
+          const next = new URLSearchParams(params)
+          next.set('tab', value)
+          setParams(next)
+          setPage(1)
+          setSelected(null)
+        }}
+      />
+      <button type="button" onClick={refresh} className="px-3 py-2 text-sm font-medium text-primary-dark">Tải lại</button>
     </div>
     <ListToolbar layout="grid" search={{ value: search, onChange: filter(setSearch), label: 'Tìm kiếm sản phẩm', placeholder: 'Tìm theo SKU hoặc tên sản phẩm...' }}
       onClear={() => { setSearch(''); setCategory(''); setPriority(''); setReason(''); setDataStatus(''); setHistory('90'); setHorizon('30'); setSortBy('priority'); setPage(1) }}>
@@ -97,17 +100,18 @@ export default function ReplenishmentPage() {
       <FilterSelect label="Dữ liệu" value={dataStatus} onChange={filter(setDataStatus)} options={[{ value: '', label: 'Tất cả tình trạng dữ liệu' }, ...Object.entries(dataLabels).map(([value, label]) => ({ value, label }))]} />
       <FilterSelect label="Lịch sử bán" value={history} onChange={filter(setHistory)} options={['30', '90', '180', '365'].map(value => ({ value, label: `${value} ngày đã hoàn tất` }))} />
       <FilterSelect label="Kỳ dự báo" value={horizon} onChange={filter(setHorizon)} options={['7', '14', '30', '60', '90'].map(value => ({ value, label: `${value} ngày tới` }))} />
-      <FilterSelect label="Sắp xếp" value={sortBy} onChange={filter(setSortBy)} options={[{ value: 'priority', label: 'Ưu tiên cao trước' }, { value: 'name', label: 'Tên sản phẩm' }, { value: 'stockout', label: 'Ngày tồn còn lại tăng dần' }, { value: 'quantity', label: 'Lượng nhập tăng dần' }]} />
+      <FilterSelect label="Sắp xếp" value={sortBy} onChange={filter(setSortBy)} options={[{ value: 'priority', label: view === 'suggestions' ? 'Mùa vụ trước, rồi theo ưu tiên' : 'Ưu tiên cao trước' }, { value: 'name', label: 'Tên sản phẩm' }, { value: 'stockout', label: 'Ngày tồn còn lại tăng dần' }, { value: 'quantity', label: 'Lượng nhập tăng dần' }]} />
     </ListToolbar>
     {error && <div role="alert" className="p-4 rounded-lg bg-rose-50 text-rose-700">{error} <button onClick={refresh} className="underline">Thử lại</button></div>}
     <p className="text-xs text-slate-500">{data ? `Dữ liệu bán: ${formatDate(data.fromDate)} – ${formatDate(data.toDate)}. Tính lúc ${vnDateTime(data.generatedAt)}.` : 'Đang chuẩn bị số liệu.'} Đề xuất cần người phụ trách xem xét, không tự thay đổi tồn kho.</p>
     <div className="bg-surface-container-lowest rounded-xl border border-outline-variant shadow-sm overflow-hidden">
       <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead className="bg-surface-container-low text-xs text-on-surface-variant uppercase border-b border-outline-variant"><tr>
-        {['Sản phẩm', 'Còn bán được', view === 'forecast' ? 'Nhu cầu dự báo' : 'Đề nghị nhập', 'Đủ bán / Chờ nhập', 'Dự kiến hết hàng', 'Lý do / Dữ liệu', 'Ưu tiên', 'Thao tác'].map(h => <th key={h} className="px-4 py-3 font-medium">{h}</th>)}
+        {['Sản phẩm', 'Tồn có thể bán', ...(showTarget ? ['Tồn mục tiêu'] : []), view === 'forecast' ? 'Nhu cầu dự báo' : 'Đề xuất nhập', 'Đủ bán / Chờ nhập', 'Dự kiến hết hàng', 'Lý do / Dữ liệu', 'Ưu tiên', 'Thao tác'].map(h => <th key={h} className="px-4 py-3 font-medium">{h}</th>)}
       </tr></thead><tbody className="divide-y divide-outline-variant/50">
-        {loading ? <EmptyTableRow colSpan={8} message="Đang tính kế hoạch nhập hàng..." /> : !data?.items.length ? <EmptyTableRow colSpan={8} message={error ? 'Chưa tải được dữ liệu.' : 'Không có sản phẩm phù hợp với bộ lọc.'} /> : data.items.map(row => <tr key={row.storeProductId} className="hover:bg-surface-container-low">
+        {loading ? <EmptyTableRow colSpan={showTarget ? 9 : 8} message="Đang tính kế hoạch nhập hàng..." /> : !data?.items.length ? <EmptyTableRow colSpan={showTarget ? 9 : 8} message={error ? 'Chưa tải được dữ liệu.' : 'Không có sản phẩm phù hợp với bộ lọc.'} /> : data.items.map(row => <tr key={row.storeProductId} className="hover:bg-surface-container-low">
           <td className="px-4 py-3"><div className="font-medium">{row.productName}</div><span className="text-xs text-slate-500 font-mono">{row.sku}</span></td>
           <td className="px-4 py-3 whitespace-nowrap">{qty(row.sellableBaseQuantity, row.baseUnit)}</td>
+          {showTarget && <td className="px-4 py-3 whitespace-nowrap">{qty(row.targetBaseQuantity, row.baseUnit)}</td>}
           <td className="px-4 py-3"><div>{qty(view === 'forecast' ? row.expectedDemandBaseQuantity : row.suggestedBaseQuantity, row.baseUnit)}</div>{view !== 'forecast' && row.suggestedPurchaseQuantity !== null && <div className="text-xs text-slate-500">{row.suggestedPurchaseQuantity} {row.purchaseUnit}</div>}</td>
           <td className="px-4 py-3">{row.daysOfStock === null ? 'Chưa xác định' : `${row.daysOfStock} ngày`}<div className="text-xs text-slate-500">Chờ nhập {row.leadTimeDays} ngày</div></td>
           <td className="px-4 py-3 whitespace-nowrap">{row.estimatedStockoutDate ? formatDate(row.estimatedStockoutDate) : 'Chưa xác định'}</td>
@@ -127,8 +131,10 @@ export default function ReplenishmentPage() {
         <p>Thực tế: <strong>{qty(selected.onHandBaseQuantity, selected.baseUnit)}</strong></p><p>Đã giữ: <strong>{qty(selected.reservedBaseQuantity, selected.baseUnit)}</strong></p><p>Có thể bán: <strong>{qty(selected.sellableBaseQuantity, selected.baseUnit)}</strong></p>
         <p>Bình quân/ngày: <strong>{qty(selected.averageDailySales, selected.baseUnit)}</strong></p><p>Lượng bán ròng: <strong>{qty(selected.soldBaseQuantity, selected.baseUnit)}</strong></p><p>Theo dõi: <strong>{selected.observedDays} ngày, {selected.saleDays} ngày bán</strong></p>
         <p>Mục tiêu: <strong>{qty(selected.targetBaseQuantity, selected.baseUnit)}</strong></p><p>Ngày nên đặt: <strong>{selected.suggestedOrderDate ? formatDate(selected.suggestedOrderDate) : 'Chưa xác định'}</strong></p>
+        {selected.method && <p>Phương pháp: <strong>{selected.method === 'DEMAND_BASED' ? 'Theo tốc độ bán hàng' : 'Theo mức tồn kho cố định'}</strong></p>}
+        {selected.preferredSupplierName && <p>Nhà cung cấp ưu tiên: <strong>{selected.preferredSupplierName}</strong></p>}
       </div>
-      {selected.seasons.map(s => <div key={s.id} className="p-3 rounded-lg bg-emerald-50 text-sm"><strong>{s.name}</strong> · {s.cropType}{s.region ? ` · ${s.region}` : ''}<p>{formatDate(s.startsOn)} – {formatDate(s.endsOn)} · hệ số {s.demandFactor}</p></div>)}
+      {selected.seasons.map(s => <div key={s.id} className="p-3 rounded-lg bg-emerald-50 text-sm"><strong>{s.name}</strong> · {s.cropType}{s.region ? ` · ${s.region}` : ''}<p>{formatDate(s.startsOn)} – {formatDate(s.endsOn)} · Chuẩn bị trước {s.prepareDays} ngày · Ưu tiên {priorityLabels[s.priority ?? 'MEDIUM']}</p></div>)}
       <ul className="list-disc pl-5 text-sm text-amber-800 space-y-1">{selected.warnings.map(w => <li key={w}>{w}</li>)}</ul>
       {selected.forecast.length > 0 && <div><h4 className="font-medium mb-3">Nhu cầu dự báo mỗi ngày ({unitLabel(selected.baseUnit)})</h4><div className="h-64 w-full"><ResponsiveContainer width="100%" height="100%"><LineChart data={selected.forecast}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="date" tickFormatter={v => String(v).slice(5)} /><YAxis /><Tooltip /><Line type="stepAfter" dataKey="expectedBaseQuantity" name="Nhu cầu" stroke="#059669" dot={false} /></LineChart></ResponsiveContainer></div></div>}
     </ModalLayout></DetailModal>}

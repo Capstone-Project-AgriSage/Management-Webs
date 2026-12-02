@@ -300,20 +300,13 @@ export default function CreditConfigPage() {
   return (
     <div className="max-w-[1200px] mx-auto flex flex-col gap-space-lg pb-10">
       <BusinessReportCards kind="credit" />
-      <div className="flex bg-surface-container-low p-1 rounded-lg w-fit" role="tablist">
-        {(['GROUPS', 'TIERS'] as Tab[]).filter(tab => tab === 'GROUPS' ? canReadGroups : canReadTiers).map((tab) => (
-          <button
-            key={tab}
-            role="tab"
-            aria-selected={activeTab === tab}
-            className={`px-6 py-2 rounded-md font-label-md text-label-md transition-colors ${activeTab === tab ? 'bg-primary-dark shadow text-white font-bold' : 'text-on-surface-variant hover:text-on-surface'
-              }`}
-            onClick={() => { setActiveTab(tab); setPage(1) }}
-          >
-            {tab === 'GROUPS' ? 'Nhóm khách hàng' : 'Hạng tín dụng'}
-          </button>
-        ))}
-      </div>
+      <SectionTabs<Tab> label="Cấu hình tín dụng" active={activeTab}
+        items={[
+          ...(canReadGroups ? [{ id: 'GROUPS' as const, label: 'Nhóm khách hàng' }] : []),
+          ...(canReadTiers ? [{ id: 'TIERS' as const, label: 'Hạng tín dụng' }] : []),
+        ]}
+        onChange={next => { setActiveTab(next); setPage(1) }}
+      />
 
       <ListToolbar search={{ value: search, onChange: value => { setSearch(value); setPage(1) }, placeholder: activeTab === 'GROUPS' ? 'Tìm mã hoặc tên nhóm khách...' : 'Tìm mã hoặc tên hạng tín dụng...' }} onClear={() => { setSearch(''); setActiveFilter(''); setPage(1) }} actions={<>{activeTab === 'GROUPS' ? (<PermissionAction codes={['CUSTOMER_GROUPS.CREATE']}><Button icon="add" onClick={() => setPrompt({ kind: 'group-create' })}>Thêm nhóm</Button></PermissionAction>) : (<PermissionAction codes={['CREDIT_TIERS.CREATE']}><Button icon="add" onClick={() => setPrompt({ kind: 'tier-create' })}>Thêm hạng</Button></PermissionAction>)}</>}>
         <FilterSelect label="Lọc trạng thái" value={activeFilter} onChange={value => { setActiveFilter(value); setPage(1) }} options={[{ value: '', label: 'Mọi trạng thái' }, { value: 'true', label: 'Đang hoạt động' }, { value: 'false', label: 'Ngừng hoạt động' }]} />
@@ -454,3 +447,4 @@ export default function CreditConfigPage() {
     </div>
   )
 }
+import SectionTabs from '@/components/ui/SectionTabs'
