@@ -1,4 +1,5 @@
 import { dueDateProblem, latestDebtDay } from '@/utils/debtLimits'
+import { describeError } from '@/api/client'
 import PermissionAction from '@/components/auth/PermissionAction'
 import { DueStateBadge, EntryFlags, OriginalDue } from './DebtSeasonBits'
 import { RolloverEntryModal } from './RolloverModals'
@@ -49,7 +50,7 @@ const codeOf = (v: Record<string, string>): DebtReasonCode => {
   return v.reasonCode as DebtReasonCode
 }
 
-const errorText = (err: unknown, fallback: string) => (err instanceof Error && err.message ? err.message : fallback)
+const errorText = (err: unknown, fallback: string) => describeError(err, fallback)
 
 // FLOW_3 §6: DISPUTE / KEEP / CHANGE_DUE_DATE (Operate), ADJUST / CANCEL (Manage). Posted rows are never edited.
 export default function DebtEntryModal({ entryId, onClose, onChanged }: DebtEntryModalProps) {

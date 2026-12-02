@@ -7,6 +7,8 @@ import { paymentsApi } from '@/api/paymentsApi'
 import { useToast } from '@/context/ToastContext'
 import { formatVnd } from '@/utils/money'
 import { formatDay } from '@/utils/creditLabels'
+import { debtAmountProblem } from '@/utils/debtLimits'
+import { describeError } from '@/api/client'
 
 interface CollectCashModalProps {
   open: boolean
@@ -62,7 +64,12 @@ export default function CollectCashModal({ open, farmerProfileId, customerName, 
   const manualInvalid = manualAllocations.some((a) => a.amount > (openEntries.find((e) => e.id === a.debtEntryId)?.outstandingAmount ?? 0))
 
   const total = mode === 'auto' ? Number(amount) || 0 : manualTotal
-  const canSubmit = total > 0 && !(mode === 'manual' && manualInvalid) && !saving
+  // A payment can never be more than what the customer owes; say so while typing instead of after the server refuses it.
+  const amountProblem = mode !== 'auto' || !amount.trim() ? null
+    : outstanding <= 0 ? 'Khách hiện không còn nợ.'
+    : Number(amount) > outstanding ? `Không thu quá dư nợ hiện tại (${formatVnd(outstanding)}).`
+    : debtAmountProblem(amount, outstanding)
+  const canSubmit = total > 0 && !amountProblem && !(mode === 'manual' && manualInvalid) && !saving
 
   const submit = async () => {
     if (!canSubmit) return
@@ -78,7 +85,7 @@ export default function CollectCashModal({ open, farmerProfileId, customerName, 
       showToast(`Đã thu ${formatVnd(payment.amount)} — phiếu ${payment.paymentNumber}`, 'success')
       onCollected()
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Thu tiền thất bại', 'error')
+      showToast(describeError(err, 'Thu tiền thất bại'), 'error')
     } finally {
       setSaving(false)
     }
@@ -107,7 +114,8 @@ export default function CollectCashModal({ open, farmerProfileId, customerName, 
           <>
             <label className="block space-y-1">
               <span className="text-sm font-medium text-slate-700">Số tiền thu (đ)<span className="text-rose-600 ml-0.5">*</span></span>
-              <input className={inputClassName} type="number" min={1} value={amount} onChange={(e) => setAmount(e.target.value)} autoFocus />
+              <input id="cash-amount" className={`${inputClassName} ${amountProblem ? 'border-rose-400' : ''}`} type="number" min={1} max={outstanding > 0 ? outstanding : undefined} value={amount} onChange={(e) => setAmount(e.target.value)} aria-invalid={amountProblem ? true : undefined} aria-describedby={amountProblem ? 'cash-amount-error' : undefined} autoFocus />
+              {amountProblem && <p id="cash-amount-error" aria-live="polite" className="text-xs text-rose-600">{amountProblem}</p>}
             </label>
             {preview && (
               <div className="rounded-lg border border-slate-200 text-sm">

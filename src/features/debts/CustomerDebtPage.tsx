@@ -1,4 +1,4 @@
-import { dueDateProblem, latestDebtDay } from '@/utils/debtLimits';
+import { debtAmountProblem, dueDateProblem, latestDebtDay, MAX_DEBT_AMOUNT } from '@/utils/debtLimits';
 import { useDetailBusy } from '@/hooks/useDetailBusy'
 import { LIST_PAGE_SIZE } from '@/utils/pagination';
 import PermissionAction from '@/components/auth/PermissionAction'
@@ -9,7 +9,7 @@ import { ArrowLeft, Banknote, Landmark, FilePlus2, MessageSquarePlus } from 'luc
 import { usePageHeader } from '@/context/PageHeaderContext';
 import { useToast } from '@/context/ToastContext';
 import { usePermission } from '@/context/PermissionContext';
-import { ApiError } from '@/api/client';
+import { ApiError, describeError } from '@/api/client';
 import { customersApi, type CustomerResponse } from '@/api/customersApi';
 import { debtApi, type DebtAccount, type DebtEntryListItem, type DebtFollowUp, type DebtTransaction } from '@/api/debtApi';
 import { paymentsApi } from '@/api/paymentsApi';
@@ -28,7 +28,7 @@ const PAGE_SIZE = LIST_PAGE_SIZE
 type Tab = 'entries' | 'ledger' | 'followUps'
 const TAB_LABEL: Record<Tab, string> = { entries: 'Khoản nợ', ledger: 'Sổ cái', followUps: 'Nhắc nợ' }
 
-const errorText = (err: unknown, fallback: string) => (err instanceof Error && err.message ? err.message : fallback)
+const errorText = (err: unknown, fallback: string) => describeError(err, fallback)
 
 function Kpi({ title, value, tone }: { title: string; value: string; tone?: 'danger' }) {
   return (
@@ -348,7 +348,7 @@ export default function CustomerDebtPage() {
           title={`Ghi nhận chuyển khoản — ${name}`}
           description="Khoản trả nợ ở trạng thái Chờ xác nhận; chủ cửa hàng đối soát sao kê rồi xác nhận mới trừ nợ (khoản đến hạn trước được trừ trước)."
           fields={[
-            { key: 'amount', label: 'Số tiền (đ)', type: 'number', required: true, min: '1' },
+            { key: 'amount', label: 'Số tiền (đ)', type: 'number', required: true, min: '1', max: String(MAX_DEBT_AMOUNT), check: (v) => debtAmountProblem(v) },
             { key: 'paymentDate', label: 'Ngày chuyển', type: 'date' },
             { key: 'reference', label: 'Mã giao dịch / nội dung CK' },
             { key: 'note', label: 'Ghi chú', type: 'textarea' },
@@ -379,7 +379,8 @@ export default function CustomerDebtPage() {
           title={`Ghi nợ thủ công — ${name}`}
           description="Cách duy nhất để tăng nợ bằng tay (ví dụ nợ cũ chuyển sang hệ thống). Được ghi vào nhật ký."
           fields={[
-            { key: 'amount', label: 'Số tiền (đ)', type: 'number', required: true, min: '1' },
+            { key: 'amount', label: 'Số tiền (đ)', type: 'number', required: true, min: '1', max: String(MAX_DEBT_AMOUNT), check: (v) => debtAmountProblem(v),
+              preview: (v) => customer && Number(v) > customer.availableCredit ? `Vượt hạn mức mua chịu còn lại (${formatVnd(customer.availableCredit)}). Vẫn ghi được, nhưng dư nợ sẽ vượt hạn mức.` : null },
             { key: 'cropSeasonId', label: 'Vụ mùa (không bắt buộc)', type: 'select', options: seasons.map((s) => ({ value: s.id, label: `${s.name} — hạn trả ${formatDay(s.paymentDueDate)}` })), hint: 'Chọn vụ thì khoản nợ thuộc vụ đó và có thể bỏ trống hạn trả (lấy hạn của vụ).' },
             { key: 'dueDate', label: 'Hạn trả', type: 'date', min: todayVn(), max: latestDebtDay(), check: dueDateProblem, hint: 'Bắt buộc nếu không chọn vụ.' },
             { key: 'reason', label: 'Lý do', type: 'textarea', required: true },
