@@ -6,8 +6,10 @@ import Modal from '@/components/ui/Modal'
 import { ordersApi, type FefoSuggestionResponse } from '@/api/ordersApi'
 import type { OrderResponse } from '@/api/types'
 import { describeApiError, rowErrors } from '@/utils/apiError'
-import { formatDay } from '@/utils/creditLabels'
-import { creditRefusal } from '@/features/sales/counter-sales/orderDraft'
+import { customerCreditApi, type CreditEligibility } from '@/api/customerCreditApi'
+import { DUE_RULE_LABEL, formatDay, label } from '@/utils/creditLabels'
+import { formatVnd } from '@/utils/money'
+import { CREDIT_REASON, creditRefusal } from '@/features/sales/counter-sales/orderDraft'
 
 interface ConfirmOrderModalProps {
   order: OrderResponse | null
@@ -24,6 +26,9 @@ export default function ConfirmOrderModal({ order, onClose, onConfirmed }: Confi
   const [error, setError] = useState('')
   const [lineErrors, setLineErrors] = useState<Record<number, string>>({})
   const [busy, setBusy] = useState(false)
+  // A credit order: what the customer still may buy on credit and when the debt would fall due, shown before the credit is held.
+  const [eligibility, setEligibility] = useState<CreditEligibility | null>(null)
+  const [eligibilityFailed, setEligibilityFailed] = useState(false)
 
   useEffect(() => {
     if (!order) return
@@ -35,6 +40,21 @@ export default function ConfirmOrderModal({ order, onClose, onConfirmed }: Confi
       .getFefoSuggestions(order.id)
       .then((f) => alive && setFefo(f))
       .catch((err) => alive && setError(describeApiError(err, 'Không lấy được lô hàng gợi ý')))
+    return () => {
+      alive = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [order?.id])
+
+  useEffect(() => {
+    setEligibility(null)
+    setEligibilityFailed(false)
+    if (!order || order.settlementType !== 'CREDIT' || !order.farmerProfileId) return
+    let alive = true
+    customerCreditApi
+      .checkEligibility(order.farmerProfileId, Number(order.totalAmount))
+      .then((e) => alive && setEligibility(e))
+      .catch(() => alive && setEligibilityFailed(true))
     return () => {
       alive = false
     }
@@ -71,7 +91,37 @@ export default function ConfirmOrderModal({ order, onClose, onConfirmed }: Confi
       </div>} bodyClassName="space-y-4"><p className="p-3 rounded-lg bg-emerald-50 text-emerald-900">
           Hàng được giữ theo lô hết hạn trước (FEFO) — chưa xuất kho; lô thực tế chọn khi giao.
           {order.settlementType === 'CREDIT' && ' Đơn mua chịu: xác nhận sẽ giữ hạn mức của khách.'}
-        </p>{error && (
+        </p>{order.settlementType === 'CREDIT' && (
+          <section aria-label="Hạn mức mua chịu của khách" className={`rounded-lg border p-3 text-sm ${eligibility && !eligibility.eligible ? 'border-rose-200 bg-rose-50 text-rose-900' : 'border-slate-200 bg-slate-50 text-slate-800'}`}>
+            <div className="font-semibold">Hạn mức mua chịu của khách</div>
+            {eligibility ? (
+              <>
+                <div className="mt-1 grid grid-cols-1 gap-x-6 gap-y-0.5 sm:grid-cols-3 tabular-nums">
+                  <span>Còn lại trước đơn: <strong>{formatVnd(eligibility.availableCredit)}</strong></span>
+                  <span>Đơn này: <strong>{formatVnd(eligibility.orderAmount)}</strong></span>
+                  <span>Còn lại sau đơn: <strong>{formatVnd(Math.max(eligibility.availableCreditAfterOrder, 0))}</strong></span>
+                </div>
+                {!eligibility.eligible && (
+                  <p className="mt-1 font-medium">{(eligibility.reasonCode && CREDIT_REASON[eligibility.reasonCode]) || 'Khách không được mua chịu đơn này.'} Hệ thống sẽ từ chối khi xác nhận.</p>
+                )}
+                {eligibility.expectedDueDate && (
+                  <p className="mt-1 text-xs">
+                    Dự kiến trả ngày <strong>{formatDay(eligibility.expectedDueDate)}</strong>
+                    {eligibility.expectedCropSeason ? ` (${eligibility.expectedCropSeason.name})` : ''}
+                    {eligibility.dueRule ? ` · ${label(DUE_RULE_LABEL, eligibility.dueRule)}` : ''}. Đây chỉ là dự kiến; hạn thật được tính khi giao hàng.
+                  </p>
+                )}
+                {eligibility.hasOverdueDebt && (
+                  <p className="mt-1 text-xs text-amber-800">Khách đang có nợ quá hạn {formatVnd(eligibility.overdueAmount)}. Nợ quá hạn không chặn mua chịu mới nhưng vẫn chiếm hạn mức.</p>
+                )}
+              </>
+            ) : eligibilityFailed ? (
+              <p className="mt-1 text-xs text-slate-600">Không kiểm tra được hạn mức lúc này. Hệ thống vẫn kiểm tra lại khi xác nhận.</p>
+            ) : (
+              <p className="mt-1 text-xs text-slate-500">Đang kiểm tra hạn mức...</p>
+            )}
+          </section>
+        )}{error && (
           <p className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-700" role="alert">
             {error}
           </p>

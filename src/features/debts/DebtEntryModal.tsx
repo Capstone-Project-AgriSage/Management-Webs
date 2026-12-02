@@ -84,14 +84,14 @@ export default function DebtEntryModal({ entryId, onClose, onChanged }: DebtEntr
     ? {
       dispute: {
         title: 'Ghi nhận khiếu nại',
-        description: 'Khoản nợ chuyển sang "Đang tranh chấp"; khách vẫn trả được. Giải quyết bằng Giữ nguyên, Điều chỉnh hoặc Hủy.',
+        description: 'Khoản nợ chuyển sang "Đang khiếu nại"; khách vẫn trả được. Giải quyết bằng Giữ nguyên, Điều chỉnh hoặc Hủy.',
         fields: [{ key: 'reason', label: 'Nội dung khiếu nại', type: 'textarea', required: true }],
         submitLabel: 'Ghi nhận',
         run: (v) => debtApi.dispute(entry.id, v.reason.trim()),
       },
       keep: {
         title: 'Giữ nguyên khoản nợ',
-        description: 'Kết thúc tranh chấp, giữ nguyên số tiền.',
+        description: 'Kết thúc khiếu nại, giữ nguyên số tiền.',
         fields: [{ key: 'reason', label: 'Lý do', type: 'textarea', required: true }],
         submitLabel: 'Giữ nguyên',
         run: (v) => debtApi.keep(entry.id, v.reason.trim()),

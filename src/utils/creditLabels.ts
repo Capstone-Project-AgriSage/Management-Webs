@@ -20,7 +20,7 @@ export const DEBT_ENTRY_STATUS_LABEL: Record<string, string> = {
   OPEN: 'Chưa trả',
   PARTIALLY_PAID: 'Trả một phần',
   PAID: 'Đã trả hết',
-  DISPUTED: 'Đang tranh chấp',
+  DISPUTED: 'Đang khiếu nại',
   ADJUSTED: 'Đã điều chỉnh',
   CANCELLED: 'Đã hủy',
 }
