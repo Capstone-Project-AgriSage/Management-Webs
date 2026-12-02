@@ -22,7 +22,32 @@ export interface ReturnListItem {
   totalReturnAmount: number
   totalRefundAmount: number
   requestedAt: string
+  /** Older API answers have neither: a drop-off without pickup attempts. */
+  collectionMethod?: CollectionMethod
+  /** The latest pickup attempt's status (FLOW_4 §6 pickup attempts). */
+  pickupStatus?: ReturnPickupStatus | null
 }
+
+export type CollectionMethod = 'STORE_DROP_OFF' | 'STAFF_PICKUP'
+export type ReturnPickupStatus = 'ASSIGNED' | 'PICKED_UP' | 'FAILED' | 'CANCELLED'
+
+/** One time a staff member is sent to collect the goods; newest first in `collection.pickups`. */
+export interface ReturnPickupAttempt {
+  id: Uuid
+  status: ReturnPickupStatus
+  assignedTo: ReturnPickupStaff
+  scheduledAt: string | null
+  note: string | null
+  pickedUpAt: string | null
+  proofImageUrl: string | null
+  failedAt: string | null
+  failureReason: string | null
+  cancelledAt: string | null
+  cancelReason: string | null
+  createdAt: string
+}
+
+export interface PickupAddressInput { recipientName: string; recipientPhone: string; addressLine: string; province: string; ward?: string | null; district?: string | null }
 
 export interface ReturnItem {
   id: Uuid
@@ -47,7 +72,7 @@ export interface ReturnItem {
 }
 
 export interface SalesReturn {
-  collection?: { method: 'STORE_DROP_OFF' | 'STAFF_PICKUP'; address: { recipientName: string; recipientPhone: string; addressLine: string; province: string; ward: string | null; district: string | null } | null; assignedTo: ReturnPickupStaff | null; assignedAt: string | null } | null
+  collection?: { method: CollectionMethod; address: { recipientName: string; recipientPhone: string; addressLine: string; province: string; ward: string | null; district: string | null } | null; assignedTo: ReturnPickupStaff | null; assignedAt: string | null; pickups?: ReturnPickupAttempt[] } | null
   id: Uuid
   storeId: Uuid
   returnNumber: string
@@ -136,8 +161,15 @@ export interface ReturnPickupStaff { storeMemberId: Uuid; fullName: string; phon
 
 export const returnsApi = {
   pickupStaff: () => api<ReturnPickupStaff[]>('/api/returns/pickup-staff'),
-  assignPickup: (id: Uuid, storeMemberId: Uuid) => api<SalesReturn>(`/api/returns/${id}/assign-pickup`, { method: 'POST', body: JSON.stringify({ storeMemberId }) }),
-  list: (params: { status?: ReturnStatus; orderId?: Uuid; fromDate?: string; toDate?: string; search?: string; page?: number; pageSize?: number }, signal?: AbortSignal) =>
+  /** Manage. The same staff member again only moves the appointment; another one replaces the ASSIGNED attempt. */
+  assignPickup: (id: Uuid, storeMemberId: Uuid, extra: { scheduledAt?: string | null; note?: string | null } = {}) =>
+    api<SalesReturn>(`/api/returns/${id}/assign-pickup`, { method: 'POST', body: JSON.stringify({ storeMemberId, ...extra }) }),
+  /** Manage. Calls off the staff member who has not collected the goods yet. */
+  cancelPickup: (id: Uuid, reason: string) => api<SalesReturn>(`/api/returns/${id}/cancel-pickup`, { method: 'POST', body: JSON.stringify({ reason }) }),
+  /** Operate (RETURNS.RECEIVE). STAFF_PICKUP needs the address; STORE_DROP_OFF calls off an open attempt. */
+  changeCollectionMethod: (id: Uuid, data: { collectionMethod: CollectionMethod; pickupAddress?: PickupAddressInput }) =>
+    api<SalesReturn>(`/api/returns/${id}/collection-method`, { method: 'POST', body: JSON.stringify(data) }),
+  list: (params: { status?: ReturnStatus; pickupStatus?: ReturnPickupStatus; orderId?: Uuid; fromDate?: string; toDate?: string; search?: string; page?: number; pageSize?: number }, signal?: AbortSignal) =>
     api<Paged<ReturnListItem>>(`/api/returns${buildQuery(params)}`, { signal }),
 
   get: (id: Uuid) => api<SalesReturn>(`/api/returns/${id}`),
