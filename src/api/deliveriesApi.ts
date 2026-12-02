@@ -114,6 +114,8 @@ export interface DeliveryResponse {
   cancelReason: string | null
   items: DeliveryItem[]
   attempts: DeliveryAttempt[]
+  /** Cash the driver hands over with the replacement of an exchange at home (EXCHANGES.md). */
+  cashRefund?: { refundId: Uuid; refundNumber: string; amount: number; status: string } | null
 }
 
 /** Row of GET /api/deliveries — summary only; open the detail for lines and address. */
@@ -158,6 +160,9 @@ export interface CompleteAttemptRequest {
   proofImageUrl?: string | null
   failureReasonCode?: FailureReason | null
   note?: string | null
+  /** Required while the delivery carries a PENDING cash refund and goods are handed over. */
+  cashHandedOver?: boolean | null
+  signatureImageUrl?: string | null
 }
 
 export interface CreateIncidentRequest {

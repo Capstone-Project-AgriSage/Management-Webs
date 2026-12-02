@@ -12,6 +12,8 @@ import type {
   IncidentType,
 } from '@/api/deliveriesApi'
 import { FAILURE_REASON_LABEL } from '@/utils/deliveryLabels'
+import { formatVnd } from '@/utils/money'
+import SignaturePad from './SignaturePad'
 
 const FAILURE_CODES = Object.keys(FAILURE_REASON_LABEL) as FailureReason[]
 
@@ -106,13 +108,17 @@ interface CompleteAttemptModalProps {
   lines: CarriedLine[]
   loading: boolean
   onClose: () => void
-  /** The page uploads the photo first, then sends the request with its URL. */
-  onSubmit: (request: Omit<CompleteAttemptRequest, 'proofImageUrl'>, photo: File | null) => void
+  /** The page uploads the photo (and the signature) first, then sends the request with their URLs. */
+  onSubmit: (request: Omit<CompleteAttemptRequest, 'proofImageUrl' | 'signatureImageUrl'>, photo: File | null, signature: File | null) => void
+  /** A PENDING cash refund (exchange at home): handed over with the goods, signed for by the recipient. */
+  cashRefund?: { amount: number; status: string } | null
 }
 
-export function CompleteAttemptModal({ outcome, lines, loading, onClose, onSubmit }: CompleteAttemptModalProps) {
+export function CompleteAttemptModal({ outcome, lines, loading, onClose, onSubmit, cashRefund }: CompleteAttemptModalProps) {
   const [receiverName, setReceiverName] = useState('')
   const [photo, setPhoto] = useState<File | null>(null)
+  const [cashGiven, setCashGiven] = useState(false)
+  const [signature, setSignature] = useState<File | null>(null)
   const [reason, setReason] = useState<FailureReason | ''>('')
   const [note, setNote] = useState('')
   const [packs, setPacks] = useState<Record<string, number>>({})
@@ -121,6 +127,8 @@ export function CompleteAttemptModal({ outcome, lines, loading, onClose, onSubmi
     if (!outcome) return
     setReceiverName('')
     setPhoto(null)
+    setCashGiven(false)
+    setSignature(null)
     setReason('')
     setNote('')
     setPacks(Object.fromEntries(lines.map((l) => [l.item.id, outcome === 'partial' ? 0 : Math.floor(l.attemptedBaseQuantity / l.conversion)])))
@@ -138,9 +146,10 @@ export function CompleteAttemptModal({ outcome, lines, loading, onClose, onSubmi
     ).filter((i) => i.deliveredBaseQuantity > 0)
 
   const deliveredAnything = items.length > 0
+  const cashDue = !isFailed && deliveredAnything && cashRefund?.status === 'PENDING'
   const canSubmit = isFailed
     ? !!reason
-    : !!receiverName.trim() && !!photo && deliveredAnything && (outcome === 'full' || !!reason)
+    : !!receiverName.trim() && !!photo && deliveredAnything && (outcome === 'full' || !!reason) && (!cashDue || (cashGiven && !!signature))
 
   const submit = () =>
     onSubmit(
@@ -149,8 +158,10 @@ export function CompleteAttemptModal({ outcome, lines, loading, onClose, onSubmi
         receiverName: isFailed ? null : receiverName.trim(),
         failureReasonCode: reason || null,
         note: note.trim() || null,
+        cashHandedOver: cashDue ? cashGiven : null,
       },
       isFailed ? null : photo,
+      cashDue ? signature : null,
     )
 
   return (
@@ -213,6 +224,18 @@ export function CompleteAttemptModal({ outcome, lines, loading, onClose, onSubmi
             </label>
             <PhotoPicker file={photo} onChange={setPhoto} label="Ảnh bằng chứng giao hàng" required />
           </>
+        )}
+
+        {cashDue && cashRefund && (
+          <div className="space-y-2 rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+            <p className="font-semibold">Đưa khách {formatVnd(cashRefund.amount)} tiền mặt (hoàn tiền đổi hàng)</p>
+            <label className="flex items-center gap-2">
+              <input type="checkbox" checked={cashGiven} onChange={(e) => setCashGiven(e.target.checked)} />
+              Đã đưa đủ tiền cho người nhận
+            </label>
+            <span className="block font-label-md text-label-md">Chữ ký người nhận <span className="text-error">*</span></span>
+            <SignaturePad onChange={setSignature} disabled={loading} />
+          </div>
         )}
 
         {outcome !== 'full' && (

@@ -2,8 +2,12 @@ import Select from '@/components/ui/Select'
 import { Plus, Search, Trash2 } from 'lucide-react'
 import { exchangeField as input, exchangeSecondary, exchangeSection } from './exchangeStyles'
 import { useEffect, useState } from 'react'
-import { exchangesApi, type Exchange, type Exchangeable, type ExchangeRequest } from '@/api/exchangesApi'
+import { exchangesApi, exchangeMethod, exchangeRefundMethod, type Exchange, type Exchangeable, type ExchangeMethod, type ExchangeRefundMethod, type ExchangeRequest, type RefundBank } from '@/api/exchangesApi'
+import type { PickupAddressInput } from '@/api/returnsApi'
 import { api } from '@/api/client'
+
+const emptyAddress: PickupAddressInput = { recipientName: '', recipientPhone: '', addressLine: '', province: '', district: '', ward: '' }
+const vnPhone = /^(0|\+84)(3|5|7|8|9)[0-9]{8}$/
 
 type Product = { id: string; name: string }
 type Packaging = { id: string; packagingName: string | null; unitName: string | null; conversionToBase: number; price: number | null }
@@ -30,12 +34,21 @@ export default function ExchangeRequestForm({ orderId, formId, onCreated, onStat
  const [revision, setRevision] = useState(0)
  const [busy, setBusy] = useState(false)
  const [searchBusy, setSearchBusy] = useState(false)
+ // Exchange at home (EXCHANGES.md): a driver collects the old goods at this address and the replacement is delivered.
+ const [method, setMethod] = useState<ExchangeMethod>('IN_STORE')
+ const [address, setAddress] = useState<PickupAddressInput>(emptyAddress)
+ const [refundMethod, setRefundMethod] = useState<ExchangeRefundMethod>('CASH_ON_DELIVERY')
+ const [bank, setBank] = useState<RefundBank>({ bankName: '', accountNumber: '', accountHolder: '' })
+ const atHome = method === 'AT_HOME'
+ const addressReady = [address.recipientName, address.addressLine, address.province].every(v => v.trim()) && vnPhone.test(address.recipientPhone.trim().replace(/\s/g, ''))
+ const bankReady = refundMethod !== 'BANK_TRANSFER' || (bank.bankName.trim() !== '' && /^[0-9]{6,30}$/.test(bank.accountNumber) && bank.accountHolder.trim() !== '')
+ const methodReady = !atHome || (addressReady && bankReady)
  useEffect(() => {
   let active = true
   exchangesApi.exchangeable(orderId).then(r => { if (active) setSource(r) }).catch(e => { if (active) setError(e.message) })
   return () => { active = false }
  }, [orderId, revision])
- const canSubmit = Boolean(source && !source.exchangeBlockedReason && source.items.some(item => item.returnableBaseQuantity > 0 && item.sources.some(s => s.returnableBaseQuantity > 0)) && reason.trim() && replacements.length && Object.values(quantities).some(value => value > 0))
+ const canSubmit = Boolean(source && !source.exchangeBlockedReason && source.items.some(item => item.returnableBaseQuantity > 0 && item.sources.some(s => s.returnableBaseQuantity > 0)) && reason.trim() && replacements.length && Object.values(quantities).some(value => value > 0) && methodReady)
  useEffect(() => { onStateChange({ busy, canSubmit }) }, [busy, canSubmit, onStateChange])
  const searchProducts = async () => {
   setSearchBusy(true); setError('')
@@ -59,7 +72,13 @@ export default function ExchangeRequestForm({ orderId, formId, onCreated, onStat
   if (!items.length || !replacements.length || !reason.trim()) { setError('Chọn hàng thu hồi, hàng thay thế và nhập lý do đổi.'); return }
   if (source.items.some(i => i.sources.reduce((sum, _, index) => sum + (quantities[`${i.orderItemId}:${index}`] ?? 0), 0) > i.returnableBaseQuantity)) { setError('Tổng số lượng đổi vượt quá số lượng còn được đổi.'); return }
   setBusy(true); setError('')
-  const data = { orderId, reason: reason.trim(), items, replacements: replacements.map(({ storeProductId, productPackagingId, quantity: q }) => ({ storeProductId, productPackagingId, quantity: q })) }
+  if (!methodReady) { setError('Nhập đủ địa chỉ lấy hàng (số điện thoại hợp lệ) và thông tin hoàn tiền.'); setBusy(false); return }
+  const data: Omit<ExchangeRequest, 'requestKey'> = { orderId, reason: reason.trim(), items, replacements: replacements.map(({ storeProductId, productPackagingId, quantity: q }) => ({ storeProductId, productPackagingId, quantity: q })),
+   ...(atHome ? {
+    method, refundMethod,
+    pickupAddress: { recipientName: address.recipientName.trim(), recipientPhone: address.recipientPhone.trim().replace(/\s/g, ''), addressLine: address.addressLine.trim(), province: address.province.trim(), district: address.district?.trim() || null, ward: address.ward?.trim() || null },
+    refundBank: refundMethod === 'BANK_TRANSFER' ? { bankName: bank.bankName.trim(), accountNumber: bank.accountNumber.trim(), accountHolder: bank.accountHolder.trim() } : null,
+   } : {}) }
   const json = JSON.stringify(data)
   const storageKey = `exchange-request:${orderId}`
   try {
@@ -106,6 +125,24 @@ export default function ExchangeRequestForm({ orderId, formId, onCreated, onStat
     <label className="block space-y-1.5 text-sm font-medium">Lý do đổi hàng<textarea className={input} required aria-invalid={reasonTouched && !reason.trim()} aria-describedby={reasonTouched && !reason.trim() ? `${formId}-reason-error` : undefined} maxLength={1000} rows={3} value={reason} disabled={busy} onChange={event => setReason(event.target.value)} onBlur={() => setReasonTouched(true)} placeholder="Mô tả lý do khách hàng muốn đổi sản phẩm" /></label>
     {reasonTouched && !reason.trim() && <p id={`${formId}-reason-error`} role="alert" className="text-sm text-rose-700">Vui lòng nhập lý do đổi hàng.</p>}
     <p className="text-sm text-on-surface-variant">Giá hàng thay thế được xác định khi gửi yêu cầu. Tiền chênh lệch được chốt sau khi kiểm tra hàng và đối trừ công nợ.</p>
+   </section>
+   <section className={exchangeSection} aria-label="Cách đổi hàng">
+    <h2 className="font-semibold">Cách đổi hàng</h2>
+    <div className="flex flex-wrap gap-4 text-sm">{(Object.keys(exchangeMethod) as ExchangeMethod[]).map(value => <label key={value} className="inline-flex items-center gap-2"><input type="radio" name={`${formId}-method`} value={value} checked={method === value} disabled={busy} onChange={() => setMethod(value)} />{exchangeMethod[value]}</label>)}</div>
+    {atHome ? <>
+     <p className="text-sm text-on-surface-variant">Tài xế đến lấy hàng cũ tại địa chỉ dưới đây; cửa hàng kiểm tra rồi giao hàng mới tới cùng địa chỉ. Chỉ áp dụng cho khách có tài khoản.</p>
+     <div className="grid gap-3 sm:grid-cols-2">
+      {([['recipientName', 'Người giao hàng đổi *', 150], ['recipientPhone', 'Số điện thoại *', 20], ['addressLine', 'Số nhà, đường, ấp *', 500], ['province', 'Tỉnh/thành phố *', 150], ['district', 'Quận/huyện', 150], ['ward', 'Phường/xã', 150]] as const).map(([key, label, max]) =>
+       <label key={key} className="block space-y-1.5 text-sm font-medium">{label}<input aria-label={label.replace(' *', '')} className={input} maxLength={max} disabled={busy} value={address[key] ?? ''} onChange={event => setAddress(prev => ({ ...prev, [key]: event.target.value }))} /></label>)}
+     </div>
+     <label className="block space-y-1.5 text-sm font-medium">Nếu cửa hàng phải hoàn tiền<Select aria-label="Cách hoàn tiền" className={input} value={refundMethod} disabled={busy} onChange={event => setRefundMethod(event.target.value as ExchangeRefundMethod)}>{(Object.keys(exchangeRefundMethod) as ExchangeRefundMethod[]).map(value => <option key={value} value={value}>{exchangeRefundMethod[value]}</option>)}</Select></label>
+     {refundMethod === 'BANK_TRANSFER' && <div className="grid gap-3 sm:grid-cols-3">
+      <label className="block space-y-1.5 text-sm font-medium">Ngân hàng<input aria-label="Ngân hàng" className={input} maxLength={100} disabled={busy} value={bank.bankName} onChange={event => setBank({ ...bank, bankName: event.target.value })} /></label>
+      <label className="block space-y-1.5 text-sm font-medium">Số tài khoản<input aria-label="Số tài khoản" className={input} inputMode="numeric" maxLength={30} disabled={busy} value={bank.accountNumber} onChange={event => setBank({ ...bank, accountNumber: event.target.value.replace(/\D/g, '') })} /></label>
+      <label className="block space-y-1.5 text-sm font-medium">Chủ tài khoản<input aria-label="Chủ tài khoản" className={input} maxLength={150} disabled={busy} value={bank.accountHolder} onChange={event => setBank({ ...bank, accountHolder: event.target.value })} /></label>
+     </div>}
+     <p className="text-sm text-on-surface-variant">Nếu hàng mới đắt hơn, khách thanh toán phần chênh lệch qua payOS trong đơn thay thế.</p>
+    </> : <p className="text-sm text-on-surface-variant">Khách mang hàng đến cửa hàng; cửa hàng kiểm tra và giao hàng mới tại quầy.</p>}
    </section>
   </>}
  </form>

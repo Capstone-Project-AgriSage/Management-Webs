@@ -301,6 +301,13 @@ export default function DeliveryDetailModal({ deliveryId, onClose, onChanged }: 
                   <MapPin size={14} className="mt-0.5 shrink-0 text-slate-400" />
                   <span>{formatAddress(delivery.deliveryAddress) || '--'}</span>
                 </div>
+                {delivery.cashRefund && (
+                  <div className={`mt-2 rounded px-2 py-1 text-xs ${delivery.cashRefund.status === 'PENDING' ? 'bg-amber-50 text-amber-900' : 'bg-emerald-50 text-emerald-800'}`}>
+                    {delivery.cashRefund.status === 'PENDING'
+                      ? `Giao kèm ${delivery.cashRefund.amount.toLocaleString('vi-VN')} đ tiền mặt hoàn khách (${delivery.cashRefund.refundNumber}): đưa tiền cho tài xế trước khi xuất phát.`
+                      : `Đã giao ${delivery.cashRefund.amount.toLocaleString('vi-VN')} đ tiền mặt hoàn khách (${delivery.cashRefund.refundNumber}), có chữ ký người nhận.`}
+                  </div>
+                )}
               </div>
               <div className="space-y-1 text-xs text-slate-600">
                 <span className="text-xs font-bold text-slate-400 uppercase tracking-wider block">Lịch trình</span>
