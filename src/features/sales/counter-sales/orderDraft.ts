@@ -126,7 +126,7 @@ export function toCreateRequest(draft: OrderDraft, items: CartItem[]): CreateOrd
   }
 }
 
-const CREDIT_REASON: Record<string, string> = {
+export const CREDIT_REASON: Record<string, string> = {
   INSUFFICIENT_CREDIT: 'Vượt hạn mức mua chịu còn lại của khách.',
   CREDIT_DISABLED: 'Khách chưa được mở mua chịu, hoặc tín dụng đang tạm dừng / bị khoá.',
   NO_CREDIT_LIMIT: 'Hạn mức mua chịu của khách đang là 0.',
