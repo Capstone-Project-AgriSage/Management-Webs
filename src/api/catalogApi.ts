@@ -29,8 +29,8 @@ export function flattenCatalogCategories(categories: CatalogCategory[]): Catalog
 }
 
 export const catalogApi = {
-  getStoreProducts: (params: { search?: string; page?: number; pageSize?: number } = {}) =>
-    api<Paged<StoreProductRef>>(`/api/store-products${toQuery({ isActive: true, ...params })}`),
+  getStoreProducts: (params: { search?: string; categoryId?: string; page?: number; pageSize?: number } = {}, signal?: AbortSignal) =>
+    api<Paged<StoreProductRef>>(`/api/store-products${toQuery({ isActive: true, ...params })}`, { signal }),
 
   getProductPackagings: (productId: string) =>
     lookupCache.get(`packagings:${productId}`, () =>

@@ -1,17 +1,18 @@
 import SearchInput from '@/components/ui/SearchInput'
 import { LIST_PAGE_SIZE } from '@/utils/pagination'
 import ModalLayout from '@/components/ui/ModalLayout'
-import { useEffect, useRef, useState } from 'react'
-import { AlertTriangle, Loader2, Plus, Search, X } from 'lucide-react'
+import { useEffect, useId, useRef, useState } from 'react'
+import { AlertTriangle, ChevronDown, Info, Loader2, Plus, X } from 'lucide-react'
 import DetailModal from '@/components/ui/DetailModal'
 import ConfirmModal from '@/components/ui/ConfirmModal'
 import RowActionsMenu from '@/components/ui/RowActionsMenu'
 import ServerPagination from '@/components/ui/ServerPagination'
 import EmptyTableRow from '@/components/ui/EmptyTableRow'
+import Select from '@/components/ui/Select'
 import { useToast } from '@/context/ToastContext'
 import { priceListsApi, type PriceList, type PriceListItem, type PriceListItemInput, type PriceListItemOption } from '@/api/priceListsApi'
-import { catalogApi, type StoreProductRef } from '@/api/catalogApi'
-import type { Paged } from '@/api/types'
+import { catalogApi, flattenCatalogCategories } from '@/api/catalogApi'
+import type { CatalogCategory, Paged } from '@/api/types'
 import { describeApiError, rowErrors } from '@/utils/apiError'
 import { formatDay } from '@/utils/creditLabels'
 
@@ -50,8 +51,9 @@ export default function PriceListItemsModal({ list, canEdit, canDelete, onClose,
   const [drafts, setDrafts] = useState<Record<string, Draft>>({})
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [saving, setSaving] = useState(false)
-  const [adding, setAdding] = useState(false)
   const [pickerOpen, setPickerOpen] = useState(false)
+  const pickerId = useId()
+  const pickerTrigger = useRef<HTMLButtonElement>(null)
   const [confirmation, setConfirmation] = useState<{ rows: SaveLine[]; count: number } | null>(null)
   const loadKey = JSON.stringify([list.id, page, debouncedSearch, revision])
   const loading = result?.key !== loadKey
@@ -83,34 +85,28 @@ export default function PriceListItemsModal({ list, canEdit, canDelete, onClose,
   }, [list.id, page, debouncedSearch, loadKey, showToast])
 
   const close = () => {
-    if (saving || adding) return
+    if (saving) return
     if (Object.keys(drafts).length && !window.confirm('Còn giá chưa lưu. Đóng và bỏ thay đổi?')) return
     onClose()
   }
 
-  const addProduct = async (product: StoreProductRef) => {
-    if (!canEdit || adding) return
-    setAdding(true)
-    try {
-      const options = await priceListsApi.getItemOptions(list.id, product.id)
-      if (!options.length) {
-        showToast('Không có quy cách bán đang hoạt động để thêm vào bảng giá.', 'info')
-        return
+  const closePicker = () => {
+    setPickerOpen(false)
+    pickerTrigger.current?.focus()
+  }
+
+  const addItems = (options: PriceListItemOption[]) => {
+    if (!canEdit || saving) return
+    setDrafts(previous => {
+      const next = { ...previous }
+      for (const line of options) {
+        const key = keyOf(line)
+        const price = line.defaultSellingPrice
+        if (!next[key]) next[key] = { line, price: price != null && price > 0 ? String(price) : '' }
       }
-      setDrafts(previous => {
-        const next = { ...previous }
-        for (const line of options) {
-          const key = keyOf(line)
-          if (!next[key]) next[key] = { line, price: '' }
-        }
-        return next
-      })
-      setPickerOpen(false)
-    } catch (err) {
-      showToast(describeApiError(err, 'Không tải được quy cách của sản phẩm'), 'error')
-    } finally {
-      setAdding(false)
-    }
+      return next
+    })
+    closePicker()
   }
 
   const updatePrice = (line: Line, price: string) => {
@@ -166,7 +162,7 @@ export default function PriceListItemsModal({ list, canEdit, canDelete, onClose,
   const isBelowCost = (line: Line, price: number) => line.averageCost != null && cents(price) < cents(line.averageCost)
 
   const save = () => {
-    if (!canEdit || saving || adding || !readyDrafts.length) return
+    if (!canEdit || saving || pickerOpen || !readyDrafts.length) return
     if (readyDrafts.length > 500) {
       showToast('Mỗi lần lưu tối đa 500 giá', 'error')
       return
@@ -223,17 +219,17 @@ export default function PriceListItemsModal({ list, canEdit, canDelete, onClose,
 
   return (
     <>
-      <DetailModal open title="Chi tiết bảng giá" onClose={close} busy={saving || adding} widthClassName="max-w-4xl">
+      <DetailModal open title="Chi tiết bảng giá" onClose={close} busy={saving} widthClassName="max-w-4xl">
         <ModalLayout header={<div>
           <h2 className="text-lg font-semibold">Chi tiết bảng giá</h2>
           <p className="mt-2 text-sm font-semibold">{list.name} · {list.code}</p>
           <p className="mt-1 text-sm text-on-surface-variant">Hiệu lực {formatDay(list.effectiveFrom)} – {list.effectiveTo ? formatDay(list.effectiveTo) : 'Không giới hạn'}</p>
         </div>} bodyClassName="space-y-4" footer={
           <div className="flex flex-wrap justify-end gap-2">
-            <button type="button" onClick={close} disabled={saving || adding} className="rounded-lg border border-outline-variant px-4 py-2 text-sm font-semibold disabled:opacity-50">
+            <button type="button" onClick={close} disabled={saving} className="rounded-lg border border-outline-variant px-4 py-2 text-sm font-semibold disabled:opacity-50">
               {canEdit ? 'Hủy bỏ' : 'Đóng'}
             </button>
-            {canEdit && <button type="button" onClick={save} disabled={saving || adding || !readyDrafts.length}
+            {canEdit && <button type="button" onClick={save} disabled={saving || pickerOpen || !readyDrafts.length}
               className="inline-flex items-center gap-2 rounded-lg bg-primary-dark px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
               {saving && <Loader2 size={16} className="animate-spin" />}
               Lưu thay đổi{readyDrafts.length > 0 ? ` (${readyDrafts.length})` : ''}
@@ -247,12 +243,19 @@ export default function PriceListItemsModal({ list, canEdit, canDelete, onClose,
               className="rounded-lg p-2 text-on-surface-variant hover:bg-surface-container">
               <X size={16} aria-hidden="true" />
             </button>}
-            {canEdit && <button type="button" disabled={saving || adding} aria-expanded={pickerOpen} onClick={() => setPickerOpen(open => !open)}
+            {canEdit && <button ref={pickerTrigger} type="button" disabled={saving} aria-expanded={pickerOpen} aria-controls={pickerOpen ? pickerId : undefined}
+              onClick={() => setPickerOpen(open => !open)} onKeyDown={event => {
+                if (event.key !== 'Escape' || !pickerOpen) return
+                event.stopPropagation()
+                closePicker()
+              }}
               className="inline-flex items-center gap-1.5 rounded-lg bg-primary-dark px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">
               <Plus size={16} aria-hidden="true" /> Thêm sản phẩm
+              <ChevronDown size={14} aria-hidden="true" className={pickerOpen ? 'rotate-180' : undefined} />
             </button>}
           </div>
-          {pickerOpen && <StoreProductPicker onPick={product => void addProduct(product)} />}
+          {canEdit && pickerOpen && <PriceListProductPicker id={pickerId} priceListId={list.id} drafts={drafts}
+            disabled={saving} onClose={closePicker} onAdd={addItems} />}
           {addedLines.length > 0 && <p className="text-xs text-on-surface-variant">Nhập giá cho các quy cách mới cần thêm. Dòng mới để trống sẽ không được lưu.</p>}
           <div className="rounded-xl border border-outline-variant">
               <table role="table" className="w-full table-fixed text-sm max-md:block">
@@ -345,79 +348,145 @@ export default function PriceListItemsModal({ list, canEdit, canDelete, onClose,
   )
 }
 
-/** Search-as-you-type over the store's active products to add their packagings to the list. */
-function StoreProductPicker({ onPick }: { onPick: (p: StoreProductRef) => void }) {
-  const [open, setOpen] = useState(false)
+function PriceListProductPicker({ id, priceListId, drafts, disabled, onClose, onAdd }: {
+  id: string
+  priceListId: string
+  drafts: Record<string, Draft>
+  disabled: boolean
+  onClose: () => void
+  onAdd: (items: PriceListItemOption[]) => void
+}) {
   const [text, setText] = useState('')
-  const [results, setResults] = useState<StoreProductRef[]>([])
-  const [loading, setLoading] = useState(false)
-  const box = useRef<HTMLDivElement>(null)
+  const [categoryId, setCategoryId] = useState('')
+  const [categories, setCategories] = useState<CatalogCategory[]>([])
+  const [page, setPage] = useState(1)
+  const [selected, setSelected] = useState<Record<string, PriceListItemOption>>({})
+  const [revision, setRevision] = useState(0)
+  const [result, setResult] = useState<{ key: string; data: Paged<PriceListItemOption> | null }>()
+  const search = text.trim()
+  const key = JSON.stringify([search, categoryId, page, revision])
+  const loading = result?.key !== key
+  const data = loading ? null : result.data
+  const items = data?.items.filter(item => !drafts[keyOf(item)]) ?? []
+  const chosen = Object.values(selected)
 
   useEffect(() => {
-    if (!open) return
-    let alive = true
-    const t = setTimeout(() => {
-      setLoading(true)
-      catalogApi
-        .getStoreProducts({ search: text.trim() || undefined, pageSize: 8 })
-        .then((res) => alive && setResults(res.items))
-        .catch(() => alive && setResults([]))
-        .finally(() => alive && setLoading(false))
-    }, 250)
-    return () => {
-      alive = false
-      clearTimeout(t)
-    }
-  }, [text, open])
-
-  useEffect(() => {
-    const onDown = (e: MouseEvent) => {
-      if (box.current && !box.current.contains(e.target as Node)) setOpen(false)
-    }
-    document.addEventListener('mousedown', onDown)
-    return () => document.removeEventListener('mousedown', onDown)
+    let active = true
+    catalogApi.getCategories().then(tree => {
+      if (active) setCategories(flattenCatalogCategories(tree))
+    }).catch(() => {})
+    return () => { active = false }
   }, [])
 
+  useEffect(() => {
+    const controller = new AbortController()
+    const { signal } = controller
+    const timer = setTimeout(async () => {
+      try {
+        const products = await catalogApi.getStoreProducts({ search: search || undefined, categoryId: categoryId || undefined,
+          page, pageSize: PAGE_SIZE }, signal)
+        if (signal.aborted) return
+        if (page > Math.max(1, products.totalPages)) {
+          setPage(Math.max(1, products.totalPages))
+          return
+        }
+        const options = await Promise.all(products.items.map(product => priceListsApi.getItemOptions(priceListId, product.id, signal)))
+        if (!signal.aborted) setResult({ key, data: { ...products, items: options.flat() } })
+      } catch {
+        if (!signal.aborted) setResult({ key, data: null })
+      }
+    }, search ? 250 : 0)
+    return () => {
+      controller.abort()
+      clearTimeout(timer)
+    }
+  }, [key, categoryId, page, priceListId, search])
+
+  const toggleItem = (item: PriceListItemOption) => setSelected(previous => {
+    const itemKey = keyOf(item)
+    const next = { ...previous }
+    if (next[itemKey]) delete next[itemKey]
+    else next[itemKey] = item
+    return next
+  })
+
   return (
-    <div ref={box} className="relative sm:w-80">
-      <div className="relative">
-        <Plus size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-emerald-700" />
-        <input
-          aria-label="Thêm sản phẩm vào bảng giá"
-          className="w-full h-10 pl-9 pr-9 rounded-lg border border-emerald-300 bg-white text-sm placeholder:text-slate-500 focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500"
-          placeholder="Thêm sản phẩm..."
-          value={text}
-          onFocus={() => setOpen(true)}
-          onChange={(e) => {
-            setText(e.target.value)
-            setOpen(true)
-          }}
-        />
-        {loading ? <Loader2 size={15} className="absolute right-3 top-1/2 -translate-y-1/2 animate-spin text-slate-400" /> : <Search size={15} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400" />}
-      </div>
-      {open && (
-        <div className="absolute z-10 mt-1 w-full rounded-lg border border-slate-200 bg-white shadow-lg max-h-72 overflow-y-auto">
-          {results.length === 0 ? (
-            <div className="px-3 py-3 text-sm text-slate-500">{loading ? 'Đang tìm...' : 'Không tìm thấy sản phẩm'}</div>
-          ) : (
-            results.map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                className="w-full text-left px-3 py-2 hover:bg-slate-50"
-                onClick={() => {
-                  onPick(p)
-                  setOpen(false)
-                  setText('')
-                }}
-              >
-                <div className="text-sm font-medium text-slate-900">{p.name}</div>
-                <div className="text-xs text-slate-500">{p.sku}{p.isSellable ? '' : ' · đang ngừng bán'}</div>
-              </button>
-            ))
-          )}
+    <section id={id} aria-labelledby={`${id}-title`} className="space-y-3 rounded-xl border border-outline-variant bg-surface-container-low p-3 sm:p-4"
+      onKeyDown={event => {
+        if (event.key !== 'Escape' || disabled) return
+        event.stopPropagation()
+        onClose()
+      }}>
+      <header className="flex items-start justify-between gap-3">
+        <div>
+          <h3 id={`${id}-title`} className="font-semibold">Thêm sản phẩm vào bảng giá</h3>
+          <p className="mt-1 text-sm text-on-surface-variant">Chọn sản phẩm và quy cách cần áp dụng bảng giá.</p>
         </div>
-      )}
-    </div>
+        <button type="button" aria-label="Thu gọn phần thêm sản phẩm" onClick={onClose} disabled={disabled}
+          className="shrink-0 rounded-lg p-2 text-on-surface-variant hover:bg-surface-container"><X size={16} aria-hidden="true" /></button>
+      </header>
+      <div className="grid gap-2 border-t border-outline-variant pt-3 sm:grid-cols-2">
+        <Select aria-label="Danh mục sản phẩm" value={categoryId} disabled={disabled}
+          onChange={event => { setCategoryId(event.target.value); setPage(1) }}
+          className="w-full rounded-lg border border-outline-variant bg-surface-container-lowest px-3 py-2 pr-9 text-sm">
+          <option value="">Tất cả danh mục</option>
+          {categories.map(category => <option key={category.id} value={category.id}>{category.name}</option>)}
+        </Select>
+        <SearchInput value={text} placeholder="Tìm theo mã hoặc tên sản phẩm..." className="relative min-w-0"
+          onChange={value => { setText(value); setPage(1) }} />
+      </div>
+      <div className="flex items-center justify-between gap-2 text-sm text-on-surface-variant">
+        <p aria-live="polite">Đã chọn {chosen.length} quy cách</p>
+        <button type="button" disabled={!chosen.length || disabled} onClick={() => setSelected({})}
+          className="rounded px-2 py-1 font-semibold hover:text-on-surface disabled:opacity-50">Bỏ chọn tất cả</button>
+      </div>
+      {loading && <p role="status" className="py-2 text-sm text-on-surface-variant">Đang tải quy cách...</p>}
+      {!loading && !data && <p role="alert" className="py-2 text-sm text-rose-700">Không tải được quy cách.{' '}
+        <button type="button" onClick={() => setRevision(value => value + 1)} className="font-semibold underline">Thử lại</button>
+      </p>}
+      {data && <>
+        <div className="max-h-64 overflow-auto overscroll-contain rounded-lg border border-outline-variant bg-surface-container-lowest">
+          <table aria-label="Quy cách có thể thêm" className="w-full table-fixed text-sm">
+            <thead className="sticky top-0 z-10 bg-surface-container-low text-left text-xs">
+              <tr>
+                <th scope="col" className="px-3 py-2">Sản phẩm / Quy cách</th>
+                <th scope="col" className="w-[20%] px-2 py-2 text-right">Giá vốn</th>
+                <th scope="col" className="w-[23%] px-2 py-2 text-right">Giá mặc định</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-outline-variant/60">
+              {items.length === 0 && <EmptyTableRow colSpan={3} message="Không có quy cách phù hợp để thêm." />}
+              {items.map(item => <tr key={keyOf(item)} className={selected[keyOf(item)] ? 'bg-emerald-50' : 'hover:bg-surface-container-low'}>
+                <td className="px-3 py-2">
+                  <label className="flex cursor-pointer items-center gap-2">
+                    <input type="checkbox" checked={Boolean(selected[keyOf(item)])} disabled={disabled}
+                      onChange={() => toggleItem(item)} className="size-4 shrink-0 accent-emerald-600" />
+                    <span className="min-w-0 [overflow-wrap:anywhere]">
+                      <span className="block font-medium">{item.productName}</span>
+                      <span className="block text-xs text-on-surface-variant">{item.packagingName ?? 'Đơn vị cơ sở'}{item.sku && ` · ${item.sku}`}</span>
+                    </span>
+                  </label>
+                </td>
+                <td className="px-2 py-2 text-right tabular-nums [overflow-wrap:anywhere]">{item.averageCost == null ? '—' : money.format(item.averageCost)}</td>
+                <td className="px-2 py-2 text-right tabular-nums [overflow-wrap:anywhere]">{item.defaultSellingPrice == null ? '—' : money.format(item.defaultSellingPrice)}</td>
+              </tr>)}
+            </tbody>
+          </table>
+        </div>
+        {data.totalPages > 1 && <ServerPagination page={page} pageSize={PAGE_SIZE} totalCount={data.totalCount}
+          totalPages={data.totalPages} unitLabel="sản phẩm" onPageChange={setPage} />}
+      </>}
+      <p className="flex items-start gap-2 rounded-lg bg-surface-container px-3 py-2 text-xs text-on-surface-variant">
+        <Info size={15} aria-hidden="true" className="shrink-0" />
+        Giá bảng giá ban đầu lấy theo giá bán mặc định. Quy cách chưa có giá mặc định cần nhập giá trước khi lưu.
+      </p>
+      <div className="flex flex-wrap items-center justify-end gap-2 border-t border-outline-variant pt-3">
+        <button type="button" onClick={onClose} disabled={disabled} className="rounded-lg border border-outline-variant px-4 py-2 text-sm font-semibold">Hủy bỏ</button>
+        <button type="button" onClick={() => onAdd(chosen)} disabled={!chosen.length || disabled}
+          className="rounded-lg bg-primary-dark px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
+          {chosen.length ? `Thêm ${chosen.length} quy cách` : 'Thêm quy cách'}
+        </button>
+      </div>
+    </section>
   )
 }

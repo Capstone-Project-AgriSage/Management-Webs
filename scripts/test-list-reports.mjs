@@ -6,14 +6,14 @@ const { chromium } = await import(process.env.REPORT_PLAYWRIGHT_MODULE ? pathToF
 const browser = await chromium.launch({ headless: true, channel: process.env.REPORT_BROWSER_CHANNEL })
 const base = process.env.REPORT_TEST_URL || 'http://127.0.0.1:5174'
 const date = '2026-10-10T03:00:00Z'
-const stocktakes = ['IN_PROGRESS', 'COMPLETED', 'DRAFT'].map((status, index) => ({ id: 'stock-' + index, stocktakeNumber: 'KK-' + index, status, lineCount: 5, countedCount: 3, differenceCount: index + 1, createdAt: date, completedAt: null }))
+const stocktakes = ['IN_PROGRESS', 'APPROVED', 'PENDING_APPROVAL', 'DRAFT'].map((status, index) => ({ id: 'stock-' + index, stocktakeNumber: 'KK-' + index, status, lineCount: 5, countedCount: 3, differenceCount: index + 1, createdAt: date, completedAt: null }))
 const suppliers = [true, false, true].map((isActive, index) => ({ id: 'supplier-' + index, code: 'NCC-' + index, name: 'Nhà cung cấp ' + index, isActive, phoneNumber: index === 2 ? null : '0900000000' }))
 const prices = ['DRAFT', 'ACTIVE', 'INACTIVE'].map((status, index) => ({ id: 'price-' + index, code: 'BG-' + index, name: 'Bảng giá ' + index, status, effectiveFrom: date, effectiveTo: null, isWalkInDefault: status === 'ACTIVE', groups: [], itemCount: 1 }))
 const customers = [300000, 900000, 0].map((currentDebt, index) => ({ id: 'customer-' + index, fullName: 'Khách ' + index, status: 'ACTIVE', currentDebt, totalOrders: 1, totalPurchaseAmount: 1000000, availableCredit: 500000, creditLimit: 1000000, allowCreditPurchase: index !== 2, debtSummary: { overdueDebt: [200000, 50000, 0][index] } }))
 const staff = ['SALES_STAFF', 'DELIVERY_STAFF', 'SALES_STAFF'].map((role, index) => ({ id: 'staff-' + index, fullName: 'Nhân viên ' + index, role, status: index === 2 ? 'INACTIVE' : 'ACTIVE', memberStatus: 'ACTIVE', email: 'test@example.test' }))
 const logs = ['SUCCESS', 'FAILURE', 'SUCCESS'].map((status, index) => ({ id: 'log-' + index, actorUserId: index === 2 ? null : 'actor-1', actorName: 'Người kiểm thử', actorRole: 'STORE_OWNER', status, action: status === 'FAILURE' ? 'AUTH_LOGIN_FAILED' : 'ORDER_CREATED', entityType: 'ORDER', entityId: null, oldValues: null, newValues: null, occurredAt: date }))
 const cases = [
-  { path: '/agent/inventory/stocktake', api: '/api/stocktakes', title: 'Tổng hợp kiểm kê kho', unit: 'phiếu kiểm kê', items: stocktakes, metrics: [['Đang kiểm kê', '1'], ['Kiểm kê hoàn tất', '1'], ['Dòng kiểm kê chênh lệch', '6']], filter: 'COMPLETED' },
+  { path: '/agent/inventory/stocktake', api: '/api/stocktakes', title: 'Tổng hợp kiểm kê kho', unit: 'phiếu kiểm kê', items: stocktakes, metrics: [['Đang kiểm kê', '1'], ['Chờ duyệt', '1'], ['Đã duyệt', '1']], filter: 'APPROVED' },
   { path: '/agent/purchases/suppliers', api: '/api/suppliers', title: 'Tổng hợp nhà cung cấp', unit: 'nhà cung cấp', items: suppliers, metrics: [['Đang hợp tác', '2'], ['Ngừng hợp tác', '1'], ['Có thông tin liên hệ', '2']], filter: 'false' },
   { path: '/agent/price-lists', api: '/api/price-lists', title: 'Tổng hợp bảng giá', unit: 'bảng giá', items: prices, metrics: [['Bảng giá nháp', '1'], ['Đang áp dụng', '1'], ['Ngưng áp dụng', '1']], filter: 'ACTIVE' },
   { path: '/agent/farmers', api: '/api/customers', title: 'Tổng hợp khách hàng', unit: 'khách hàng', items: customers, metrics: [['Dư nợ khách hàng', '1.200.000 đ'], ['Nợ quá hạn', '250.000 đ'], ['Khách được mua chịu', '2']] },
@@ -45,7 +45,8 @@ async function fixture(test, mode = 'normal', viewport = { width: 1440, height: 
     await new Promise(resolve => setTimeout(resolve, 80))
     const filtered = !!query.status || query.isactive !== undefined
     const items = state.mode === 'empty' ? [] : state.mode === 'missing-debt' ? test.items.map(item => ({ ...item, debtSummary: null })) : query.page === '2' ? [test.items.at(-1)] : filtered ? [test.items[1]] : test.items
-    return json({ items, totalCount: state.mode === 'empty' ? 0 : filtered ? 7 : 31, totalPages: state.mode === 'empty' ? 0 : filtered ? 1 : 3, page: Number(query.page || 1), pageSize: Number(query.pagesize || 15) })
+    const summary = test.api === '/api/price-lists' ? { draft: 1, active: 1, inactive: 1 } : undefined
+    return json({ items, summary, totalCount: state.mode === 'empty' ? 0 : filtered ? 7 : 31, totalPages: state.mode === 'empty' ? 0 : filtered ? 1 : 3, page: Number(query.page || 1), pageSize: Number(query.pagesize || 15) })
   })
   const page = await context.newPage(), errors = []
   page.setDefaultTimeout(10000)
@@ -59,7 +60,8 @@ try {
     const f = await fixture(test)
     await f.region.getByText(new RegExp(`31\\s*${test.unit}`)).waitFor({ timeout: 30_000 }) // the first page after a cold Vite start compiles slowly
     for (const [label, value] of test.metrics) assert.equal((await metricValue(f.region, label).innerText()).trim(), value)
-    assert.equal(await f.region.getByText('Trên trang đang hiển thị', { exact: true }).count(), 3)
+    const metricScope = test.api === '/api/price-lists' ? 'Toàn bộ kết quả theo bộ lọc' : 'Trên trang đang hiển thị'
+    assert.equal(await f.region.getByText(metricScope, { exact: true }).count(), 3)
     assert.equal(f.state.requests.filter(r => r.path.startsWith('/api/reports/')).length, 0)
     assert(f.state.requests.every(r => r.method === 'GET'))
     const nextResponse = f.page.waitForResponse(response => new URL(response.url()).pathname === test.api && [...new URL(response.url()).searchParams].some(([key, value]) => key.toLowerCase() === 'page' && value === '2'))
@@ -67,7 +69,7 @@ try {
     await nextResponse
     await f.page.waitForFunction(title => document.querySelector(`section[aria-label="${title}"] [aria-busy]`)?.getAttribute('aria-busy') === 'false', test.title)
     await f.region.getByText(new RegExp(`31\\s*${test.unit}`)).waitFor()
-    if (test.title === 'Tổng hợp kiểm kê kho') assert.equal((await metricValue(f.region, 'Dòng kiểm kê chênh lệch').innerText()).trim(), '3')
+    if (test.title === 'Tổng hợp kiểm kê kho') assert.equal((await metricValue(f.region, 'Chờ duyệt').innerText()).trim(), '0')
     if (test.filter) {
       await f.page.locator('main select').first().selectOption(test.filter)
       await f.region.getByText(new RegExp(`7\\s*${test.unit}`)).waitFor()

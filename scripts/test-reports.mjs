@@ -18,7 +18,7 @@ const pages = [
   ['/agent/debts', 'Tổng hợp công nợ', ['debt-aging', 'debt-collections', 'debt-by-customer-group']],
   ['/agent/credit-config', 'Mức sử dụng tín dụng', ['credit-exposure']],
   ['/agent/products', 'Giá trị tồn kho', ['inventory-valuation']],
-  ['/agent/inventory/movements', 'Tổng hợp xuất nhập tồn', ['inventory-movement']],
+  ['/agent/inventory/reports', 'Tổng hợp báo cáo kho', ['inventory-movement']],
   ['/agent', 'Kết quả kinh doanh', ['sales', 'revenue', 'revenue-summary']],
 ]
 const businessCodes = ['ORDERS.READ', 'PAYMENTS.READ', 'GOODS_RECEIPTS.READ', 'SUPPLIERS.READ', 'RETURNS.READ', 'REFUNDS.READ', 'DELIVERIES.READ', 'DEBT.READ', 'CUSTOMER_GROUPS.READ', 'CREDIT_TIERS.READ', 'INVENTORY.READ', 'STAFF.READ', 'STORE_PRODUCTS.READ', 'PRODUCTS.READ']
@@ -97,6 +97,10 @@ async function fixture(role = 'STORE_OWNER', withReports = true, path = '/agent/
 async function ready(page, title) {
   const section = page.getByRole('region', { name: title, exact: true })
   await section.waitFor()
+  if (title === 'Tổng hợp báo cáo kho') {
+    await section.getByText('1.300.000 đ', { exact: true }).waitFor()
+    return section
+  }
   if (title === 'Kết quả kinh doanh') {
     await page.waitForFunction(() => {
       // The owner's four figures, or the admin's six.
@@ -223,25 +227,28 @@ try {
   pass('Products displays the filtered result count beside current inventory values; searching does not refetch totals')
 
   await owner.page.goto(base + '/agent/inventory/movements')
-  const movements = await ready(owner.page, 'Tổng hợp xuất nhập tồn')
-  await movements.getByText(/121\s*phiếu kho/).waitFor()
+  const movements = owner.page.getByRole('region', { name: 'Tổng hợp biến động kho' })
+  await movements.getByText('121', { exact: true }).waitFor()
   const movementReports = owner.state.requests.filter(request => request.path === '/api/reports/inventory-movement').length
   await owner.page.locator('main select').selectOption('SALE')
-  await movements.getByText(/9\s*phiếu kho/).waitFor()
+  await movements.getByText('9', { exact: true }).waitFor()
   assert.equal(owner.state.requests.filter(request => request.path === '/api/reports/inventory-movement').length, movementReports)
-  await owner.page.getByLabel('Tổng hợp xuất nhập tồn: từ ngày').fill('2026-10-02')
-  await ready(owner.page, 'Tổng hợp xuất nhập tồn')
-  await owner.page.waitForFunction(() => document.getElementById('mv-from')?.dataset.value === '2026-10-02')
-  assert.equal(owner.state.requests.filter(request => request.path === '/api/reports/inventory-movement').at(-1).query.fromDate, '2026-10-02')
+  const movementResponse = owner.page.waitForResponse(r => new URL(r.url()).pathname === '/api/inventory/stock-movements'
+    && new URL(r.url()).searchParams.get('fromDate') === '2026-10-02')
+  await owner.page.getByLabel('Từ ngày', { exact: true }).fill('2026-10-02')
+  await movementResponse
+  assert.equal(owner.state.requests.filter(request => request.path === '/api/reports/inventory-movement').length, movementReports)
   const movementList = owner.state.requests.filter(request => request.path === '/api/inventory/stock-movements').at(-1)
   assert.equal(movementList.query.fromDate, '2026-10-02')
   assert.equal(movementList.query.page, '1')
   if (process.env.REPORT_SCREENSHOT_DIR) await owner.page.screenshot({ path: join(process.env.REPORT_SCREENSHOT_DIR, 'inline-movements-desktop.png'), fullPage: true })
-  pass('Stock movements preserves the type-filtered count and shares period changes with the list')
+  pass('Stock movements preserves the type-filtered count and date changes without requesting the separate report')
 
-  for (const [path, unit] of [['/agent/products', 'sản phẩm'], ['/agent/inventory/movements', 'phiếu kho']]) {
+  for (const [path, summary, result] of [['/agent/products', 'Giá trị tồn kho', /121\s*sản phẩm/],
+    ['/agent/inventory/movements', 'Tổng hợp biến động kho', /^121$/]]) {
     const limited = await fixture('STORE_OWNER', false, path)
-    await limited.page.getByText(new RegExp(`121\\s*${unit}`)).first().waitFor()
+    const scope = summary === 'Giá trị tồn kho' ? limited.page : limited.page.getByRole('region', { name: summary })
+    await scope.getByText(result).first().waitFor()
     assert.equal(limited.state.requests.filter(request => request.path.startsWith('/api/reports/')).length, 0)
     assert.deepEqual(limited.errors, [])
     await limited.context.close()

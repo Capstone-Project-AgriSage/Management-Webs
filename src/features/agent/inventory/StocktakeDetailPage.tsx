@@ -36,7 +36,7 @@ const baseEdit = (it: StocktakeItem): LineEdit => ({
   counted: it.countedQuantity === null ? '' : String(it.countedQuantity),
   reason: it.reasonCode ?? '',
   note: it.note ?? '',
-  unitCost: '',
+  unitCost: it.systemQuantitySnapshot === 0 && it.unitCostSnapshot !== null ? String(it.unitCostSnapshot) : '',
 })
 
 export default function StocktakeDetailPage() {
@@ -116,7 +116,7 @@ export default function StocktakeDetailPage() {
       const n = Number(v.counted)
       if (!Number.isInteger(n) || n < 0) return { counted: null, diff: null, needsCost: false, problem: 'Số đếm phải là số nguyên từ 0 trở lên' }
       const diff = n - it.systemQuantitySnapshot
-      const needsCost = diff > 0 && it.unitCostSnapshot === null
+      const needsCost = diff > 0 && it.systemQuantitySnapshot === 0
       let problem: string | null = null
       if (diff !== 0 && !v.reason) problem = 'Chọn lý do chênh lệch'
       else if (needsCost && (v.unitCost.trim() === '' || !(Number(v.unitCost) >= 0))) problem = 'Nhập giá vốn cho số lượng tăng thêm'
@@ -413,7 +413,8 @@ export default function StocktakeDetailPage() {
                   const a = analyse(it)
                   const dirty = isDirty(it)
                   const diff = a.diff ?? it.differenceQuantity
-                  const value = dirty && a.diff !== null && it.unitCostSnapshot !== null ? a.diff * it.unitCostSnapshot : it.differenceCostValue
+                  const unitCost = a.needsCost ? (v.unitCost.trim() === '' ? null : Number(v.unitCost)) : it.unitCostSnapshot
+                  const value = dirty && a.diff !== null && unitCost !== null ? a.diff * unitCost : it.differenceCostValue
                   const rowProblem = showErrors && dirty ? a.problem : null
                   const reasonLabel = STOCKTAKE_REASONS.find((r) => r.value === it.reasonCode)?.label ?? it.reasonCode
                   return (
@@ -479,7 +480,7 @@ export default function StocktakeDetailPage() {
                                 className={`${cellInput} w-full mt-1`}
                                 placeholder="Giá vốn mỗi đơn vị (đ)"
                                 value={v.unitCost}
-                                disabled={saving}
+                                disabled={it.isStale || saving}
                                 onChange={(e) => setEdit(it, { unitCost: e.target.value })}
                                 aria-label="Giá vốn cho số lượng tăng thêm"
                               />

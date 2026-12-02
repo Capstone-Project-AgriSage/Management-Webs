@@ -233,13 +233,12 @@ export default function StockOverviewPage({ reportEntry = false }: { reportEntry
   const openAdjustmentForAlert = async (alert: InventoryAlertItem) => {
     if (!alert.inventoryLotId) return
     try {
-      const [lots, products] = await Promise.all([
-        stockApi.getLots({ storeProductId: alert.storeProductId, pageSize: 100 }),
+      const [lot, products] = await Promise.all([
+        stockApi.getLot(alert.inventoryLotId),
         stockApi.getSummary({ search: alert.sku, pageSize: 20 }),
       ])
-      const lot = lots.items.find((l) => l.id === alert.inventoryLotId)
       const product = products.items.find((p) => p.storeProductId === alert.storeProductId)
-      if (!lot || !product) {
+      if (!product) {
         showToast('Không tìm thấy lô này nữa, hãy tải lại danh sách', 'warning')
         return
       }

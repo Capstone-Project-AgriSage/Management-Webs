@@ -300,7 +300,7 @@ export const router = createBrowserRouter([
           },
           {
             path: 'agent/inventory/stocktake',
-            element: <RequireRole role={["agent", "sales_staff"]}><DetailListLayout><AgentStocktakePage /></DetailListLayout></RequireRole>,
+            element: <RequireRole role={["admin", "agent", "sales_staff"]}><DetailListLayout><AgentStocktakePage /></DetailListLayout></RequireRole>,
             children: [{ path: ':id', element: <DetailRoute><StocktakeDetailPage /></DetailRoute> }],
           },
           {
@@ -325,7 +325,7 @@ export const router = createBrowserRouter([
           },
           {
             path: 'agent/purchases/receipts',
-            element: <RequireRole role={["agent", "sales_staff"]}><DetailListLayout><AgentGoodsReceiptsPage /></DetailListLayout></RequireRole>,
+            element: <RequireRole role={["admin", "agent", "sales_staff"]}><DetailListLayout><AgentGoodsReceiptsPage /></DetailListLayout></RequireRole>,
             children: [
               { path: 'import', element: <DetailRoute><ReceiptImportPage /></DetailRoute> },
               { path: ':id', element: <DetailRoute><GoodsReceiptDetailPage /></DetailRoute> },

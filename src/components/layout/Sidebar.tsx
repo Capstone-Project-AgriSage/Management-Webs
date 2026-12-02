@@ -46,6 +46,8 @@ function useNavConfig() {
       { label: 'Thương hiệu', to: '/admin/products/brands', icon: 'branding_watermark' },
       { label: 'Sản phẩm gốc', to: '/admin/products/master', icon: 'inventory_2' },
       { label: 'Quản lý tồn kho', to: '/agent/inventory', icon: 'warehouse' },
+      { label: 'Kiểm kê', to: '/agent/inventory/stocktake', icon: 'fact_check' },
+      { label: 'Phiếu nhập hàng', to: '/agent/purchases/receipts', icon: 'shopping_cart' },
       inventoryPlanningItem,
       { label: 'Hoạt chất', to: '/admin/products/ingredients', icon: 'science' },
       { label: 'AI Models', to: '/admin/ai/models', icon: 'model_training' },

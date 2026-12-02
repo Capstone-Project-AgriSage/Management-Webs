@@ -82,8 +82,8 @@ export const priceListsApi = {
   getItems: (priceListId: Uuid, params: { search?: string; page?: number; pageSize?: number } = {}, signal?: AbortSignal) =>
     api<Paged<PriceListItem>>(`/api/price-lists/${priceListId}/items${toQuery(params)}`, { signal }),
 
-  getItemOptions: (priceListId: Uuid, storeProductId: Uuid) =>
-    api<PriceListItemOption[]>(`/api/price-lists/${priceListId}/item-options${toQuery({ storeProductId })}`),
+  getItemOptions: (priceListId: Uuid, storeProductId: Uuid, signal?: AbortSignal) =>
+    api<PriceListItemOption[]>(`/api/price-lists/${priceListId}/item-options${toQuery({ storeProductId })}`, { signal }),
 
   /** Creates or updates up to 500 prices at once; one invalid row rejects the whole batch (422, errors["items[i]"]). */
   updateItems: (priceListId: Uuid, items: PriceListItemInput[]) =>
