@@ -268,7 +268,7 @@ export default function CustomerDebtPage() {
           <Kpi title="Quá hạn" value={formatVnd(account?.overdueAmount ?? 0)} tone={(account?.overdueAmount ?? 0) > 0 ? 'danger' : undefined} />
           <Kpi title="Khoản nợ đang mở" value={String(account?.openEntryCount ?? 0)} />
           <Kpi title="Hạn trả sớm nhất" value={formatDay(account?.oldestDueDate)} />
-          <Kpi title="Còn được mua chịu" value={customer ? formatVnd(customer.availableCredit) : '--'} />
+          <Kpi title="Còn được mua chịu" value={!customer ? '--' : customer.allowCreditPurchase ? formatVnd(customer.availableCredit) : 'Không được mua chịu'} />
         </div>
       )}
 

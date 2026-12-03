@@ -32,7 +32,7 @@ export function EntryFlags({ entry }: { entry: Pick<DebtEntrySeasonFields, 'isRo
 /** The two seasons of an entry: where it was born (fixed) and where it is being collected (moves on rollover). */
 export function SeasonPair({ entry }: { entry: Pick<DebtEntrySeasonFields, 'originSeason' | 'collectionSeason'> }) {
   const origin = entry.originSeason, collecting = entry.collectionSeason
-  if (!origin && !collecting) return <span className="text-slate-400">Theo hạng tín dụng</span>
+  if (!origin && !collecting) return <span className="text-slate-400">Ngoài vụ mùa</span>
   return (
     <div className="text-xs leading-5">
       <div><span className="text-slate-500">Phát sinh: </span><span className="font-medium text-slate-800">{origin?.code ?? '—'}</span></div>
@@ -58,8 +58,8 @@ export function DebtGroupCards({ groups }: { groups: DebtCollectionGroup[] }) {
           <li key={`${group.collectionSeason?.id ?? 'tier'}-${group.dueDate}`} className="rounded-xl border border-slate-100 bg-white p-4 shadow-sm">
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
-                <p className="text-xs text-slate-500">{group.collectionSeason ? 'Đang thu trong vụ' : 'Thu theo hạng tín dụng'}</p>
-                <p className="truncate text-sm font-semibold text-slate-900">{group.collectionSeason?.name ?? 'Không thuộc vụ nào'}</p>
+                <p className="text-xs text-slate-500">{group.collectionSeason ? 'Đang thu trong vụ' : 'Thu theo kỳ hạn'}</p>
+                <p className="truncate text-sm font-semibold text-slate-900">{group.collectionSeason?.name ?? 'Khoản nợ ngoài vụ mùa'}</p>
               </div>
               <DueStateBadge state={group.dueState} />
             </div>

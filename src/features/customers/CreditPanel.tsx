@@ -192,7 +192,7 @@ export default function CreditPanel({ farmerProfileId, tiers, onChanged }: Credi
             <Figure title="Hạn mức" value={formatVnd(credit.creditLimit)} />
             <Figure title="Dư nợ" value={formatVnd(credit.outstandingReceivable)} />
             <Figure title="Đang giữ cho đơn" value={formatVnd(credit.reservedCredit)} />
-            <Figure title="Còn được mua chịu" value={formatVnd(credit.availableCredit)} tone={credit.availableCredit < 0 ? 'danger' : 'success'} />
+            <Figure title="Còn được mua chịu" value={credit.allowCreditPurchase ? formatVnd(credit.availableCredit) : credit.status === 'BLOCKED' ? 'Bị khóa' : 'Đang tạm dừng'} tone={!credit.allowCreditPurchase ? undefined : credit.availableCredit < 0 ? 'danger' : 'success'} />
             <Figure title="Quá hạn" value={formatVnd(credit.overdueAmount)} tone={credit.overdueAmount > 0 ? 'danger' : undefined} />
             <Figure title="Đã trả" value={formatVnd(credit.totalPaid)} />
             <Figure title="Khoản nợ đang mở" value={String(credit.openDebtCount)} />
