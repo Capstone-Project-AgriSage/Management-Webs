@@ -59,7 +59,7 @@ const EXACT: Record<string, string> = {
   'A due date is required without a season.': 'Cần nhập hạn trả khi không chọn vụ mùa.',
   'A paid debt repayment must name its customer.': 'Khoản trả nợ phải chỉ rõ khách hàng.',
   'The customer has no debt account in this store.': 'Khách hàng chưa có sổ nợ tại cửa hàng này.',
-  'Allocations must uniquely target open debts and cover the entire payment.': 'Phân bổ phải nhắm vào các khoản nợ đang mở (mỗi khoản một lần) và bao phủ toàn bộ số tiền trả.',
+  'Allocations must uniquely target open debts and cover the entire payment.': 'Số tiền này không trừ hết được vào các khoản nợ đang mở: có thể khách đã trả xong hoặc phiếu bị ghi trùng. Hãy kiểm tra sổ nợ; nếu ghi trùng thì từ chối phiếu. Khi tự chọn khoản, tổng phân bổ phải bằng số tiền trả.',
   "Debt allocation exceeds the customer's current outstanding debt.": 'Số tiền phân bổ vượt quá dư nợ hiện tại của khách.',
   'Debt adjustment requires a received return and cannot exceed its value.': 'Chỉ điều chỉnh nợ cho phiếu trả hàng đã nhận và không vượt quá giá trị phiếu.',
   'A DEBT_REPAYMENT needs a farmerProfileId.': 'Thanh toán nợ cần chỉ rõ khách hàng.',

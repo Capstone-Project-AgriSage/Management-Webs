@@ -66,6 +66,24 @@ export default function CustomerDebtPage() {
   const [modal, setModal] = useState<'cash' | 'bank' | 'manual' | 'followUp' | null>(null)
   const [busy, setBusy] = useState(false)
   useDetailBusy(busy)
+  // Bank transfers recorded but not yet confirmed: they have not reduced the balance, so they are easy to record twice.
+  const [pending, setPending] = useState<{ count: number; total: number }>({ count: 0, total: 0 })
+  const canReadPayments = has('PAYMENTS.READ')
+
+  const loadPending = async () => {
+    if (!canReadPayments) return setPending({ count: 0, total: 0 })
+    try {
+      const page = await paymentsApi.getPayments({ paymentContext: 'DEBT_REPAYMENT', paymentMethod: 'BANK_TRANSFER', status: 'PENDING', farmerProfileId: id, pageSize: 100 })
+      setPending({ count: page.totalCount, total: page.items.reduce((sum, p) => sum + p.amount, 0) })
+    } catch {
+      setPending({ count: 0, total: 0 })
+    }
+  }
+
+  useEffect(() => {
+    loadPending()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, canReadPayments])
 
   useEffect(() => {
     const permission = modal === 'cash' ? 'PAYMENTS.RECEIVE_CASH' : modal === 'bank' ? 'BANK_PAYMENTS.RECORD' : modal === 'followUp' ? 'DEBT.FOLLOW_UP' : 'DEBT.MANUAL'
@@ -135,6 +153,7 @@ export default function CustomerDebtPage() {
 
   const refreshAll = () => {
     loadHeader()
+    loadPending()
     loadEntries()
     if (tab === 'ledger') loadLedger()
     if (tab === 'followUps') loadFollowUps()
@@ -231,6 +250,13 @@ export default function CustomerDebtPage() {
           </PermissionAction>
         </div>
       </div>
+
+      {pending.count > 0 && (
+        <p role="status" className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          Có <strong>{pending.count} phiếu chuyển khoản chờ xác nhận</strong>, tổng <strong>{formatVnd(pending.total)}</strong>. Các phiếu này chưa trừ vào dư nợ.
+          {pending.total > balance && ' Tổng đang lớn hơn dư nợ: kiểm tra phiếu ghi trùng.'}
+        </p>
+      )}
 
       {noAccount ? (
         <div className="p-6 rounded-xl border border-dashed border-slate-300 bg-white text-sm text-slate-600 text-center">
@@ -348,7 +374,10 @@ export default function CustomerDebtPage() {
           title={`Ghi nhận chuyển khoản — ${name}`}
           description="Khoản trả nợ ở trạng thái Chờ xác nhận; chủ cửa hàng đối soát sao kê rồi xác nhận mới trừ nợ (khoản đến hạn trước được trừ trước)."
           fields={[
-            { key: 'amount', label: 'Số tiền (đ)', type: 'number', required: true, min: '1', max: String(MAX_DEBT_AMOUNT), check: (v) => debtAmountProblem(v) },
+            { key: 'amount', label: 'Số tiền (đ)', type: 'number', required: true, min: '1', max: String(MAX_DEBT_AMOUNT), check: (v) => debtAmountProblem(v),
+              preview: (v) => Number(v) + pending.total > balance
+                ? `${pending.count > 0 ? `Đã có phiếu chờ xác nhận ${formatVnd(pending.total)}. Cộng khoản này sẽ` : 'Khoản này'} lớn hơn dư nợ ${formatVnd(balance)}. Kiểm tra tránh ghi trùng; chủ cửa hàng không xác nhận được phần vượt.`
+                : pending.count > 0 ? `Đang có ${pending.count} phiếu chờ xác nhận (${formatVnd(pending.total)}). Chắc chắn đây không phải cùng một lần chuyển.` : null },
             { key: 'paymentDate', label: 'Ngày chuyển', type: 'date' },
             { key: 'reference', label: 'Mã giao dịch / nội dung CK' },
             { key: 'note', label: 'Ghi chú', type: 'textarea' },
