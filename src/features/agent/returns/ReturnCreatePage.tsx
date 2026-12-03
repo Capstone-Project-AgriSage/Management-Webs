@@ -1,4 +1,5 @@
 import Select from '@/components/ui/Select'
+import { RETURN_WINDOW_DAYS, dayText, partialUnits, policyMessage } from './returnPolicy'
 import PermissionAction from '@/components/auth/PermissionAction'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
@@ -111,7 +112,12 @@ export default function ReturnCreatePage() {
     return { ...r, entered, n, problem }
   })
   const selected = analysed.filter((r) => r.entered)
-  const hasProblem = selected.some((r) => r.problem)
+  // Store policy: each product comes back in whole selling units over its lots.
+  const unitProblems = partialUnits(
+    selected.filter((r) => !r.problem).map((r) => ({ orderItemId: r.item.orderItemId, productName: r.item.productName, conversionToBase: r.source.conversionToBase, quantity: r.n })),
+    (id) => infos.get(id)?.packagingName,
+  )
+  const hasProblem = selected.some((r) => r.problem) || Object.keys(unitProblems).length > 0
   const total = selected.reduce((sum, r) => sum + (r.problem && r.n > r.source.returnableBaseQuantity ? 0 : returnValue(r.n, r.source.unitPrice, r.source.conversionToBase)), 0)
   const canSubmit = !busy && selected.length > 0 && !hasProblem
 
@@ -130,7 +136,7 @@ export default function ReturnCreatePage() {
       showToast(`Đã tạo yêu cầu ${created.returnNumber}, chờ Chủ cửa hàng duyệt`, 'success')
       navigate(`${base}/${created.id}`)
     } catch (err) {
-      showToast(describeError(err, 'Không tạo được yêu cầu trả hàng'), 'error')
+      showToast(policyMessage(err, 'trả') ?? describeError(err, 'Không tạo được yêu cầu trả hàng'), 'error')
       setBusy(false)
     }
   }
@@ -217,6 +223,9 @@ export default function ReturnCreatePage() {
           <div className="bg-surface-container-lowest rounded-xl border border-outline-variant shadow-sm overflow-hidden">
             <div className="px-4 py-3 border-b border-outline-variant">
               <h3 className="font-semibold text-on-surface">2. Hàng khách trả (nhập số lượng ở lô nào khách trả)</h3>
+              <p className="mt-1 text-xs text-on-surface-variant">Chính sách cửa hàng: trả trong {RETURN_WINDOW_DAYS} ngày kể từ ngày khách nhận hàng, nguyên quy cách bán (tổng mỗi sản phẩm là bội của quy cách).</p>
+              {returnable?.returnBlockedReason && <p role="status" data-testid="return-blocked" className="mt-2 rounded-lg bg-amber-50 p-2 text-sm text-amber-900">{returnable.returnBlockedReason}</p>}
+              {Object.values(unitProblems).map((m) => <p key={m} role="alert" data-testid="return-unit-problem" className="mt-2 text-sm font-medium text-rose-700">{m}</p>)}
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-left">
@@ -254,6 +263,7 @@ export default function ReturnCreatePage() {
                           <td className="py-2.5 px-3">
                             <div className="font-mono text-xs">{r.source.lotNumber ?? 'Không có số lô'}</div>
                             {r.source.expiryDate ? <div className="text-xs text-slate-500">HSD {formatDate(r.source.expiryDate)}</div> : null}
+                            {dayText(r.source.returnDeadline) ? <div className="text-xs text-slate-500">{r.source.returnableBaseQuantity > 0 ? 'Trả đến hết' : 'Hết hạn trả'} {dayText(r.source.returnDeadline)}</div> : null}
                           </td>
                           <td className="py-2.5 px-3 text-right tabular-nums">{formatQty(r.source.fulfilledBaseQuantity)}</td>
                           <td className="py-2.5 px-3 text-right tabular-nums text-slate-500">{formatQty(r.source.alreadyReturnedBaseQuantity)}</td>

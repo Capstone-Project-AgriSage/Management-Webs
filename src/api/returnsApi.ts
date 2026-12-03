@@ -118,6 +118,8 @@ export interface ReturnableSource {
   unitPrice: number
   conversionToBase: number
   originalCogsUnitCost: number | null
+  /** Last day (yyyy-MM-dd) it can be asked back: store policy, 30 days after receipt. */
+  returnDeadline?: string | null
 }
 
 export interface ReturnableItem {
@@ -130,6 +132,7 @@ export interface ReturnableItem {
   unitPrice: number
   conversionToBase: number
   sources: ReturnableSource[]
+  returnDeadline?: string | null
 }
 
 export interface Returnable {
@@ -137,6 +140,8 @@ export interface Returnable {
   orderNumber: string
   fulfillmentType: 'PICKUP' | 'DELIVERY'
   items: ReturnableItem[]
+  /** Set when the 30 days after receipt are over for everything left (Vietnamese, shown as is). */
+  returnBlockedReason?: string | null
 }
 
 export interface OrderSearchItem {
