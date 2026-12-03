@@ -745,7 +745,7 @@ function FollowUpPanel({ debt, to }: { debt: Report<DebtDashboard>; to?: string 
             </div>
             <p className="mt-1.5 text-xs text-slate-600">Đã nhắc trong {num(f.windowDays)} ngày: <strong className="font-semibold text-slate-900">{num(reminded)}/{num(f.overdueCustomerCount)}</strong> khách</p>
           </div>}
-          <p className="mt-auto pt-3 text-xs leading-5 text-slate-500">Không tính khoản đang tranh chấp. Cửa hàng tự nhắc khách rồi ghi lại trên trang công nợ của khách; hệ thống chỉ lưu lại, không tự gửi gì.</p>
+          <p className="mt-auto pt-3 text-xs leading-5 text-slate-500">Không tính khoản đang khiếu nại. Cửa hàng tự nhắc khách rồi ghi lại trên trang công nợ của khách; hệ thống chỉ lưu lại, không tự gửi gì.</p>
         </>
       }}
     </Body>

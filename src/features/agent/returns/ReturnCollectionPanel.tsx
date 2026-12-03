@@ -1,12 +1,15 @@
 import { useEffect, useState } from 'react'
 import Select from '@/components/ui/Select'
+import { DateTimeInput } from '@/components/ui/DateInput'
 import ConfirmModal from '@/components/ui/ConfirmModal'
 import PermissionAction from '@/components/auth/PermissionAction'
 import { usePermission } from '@/context/PermissionContext'
 import { describeError } from '@/api/client'
 import { returnsApi, type PickupAddressInput, type ReturnPickupAttempt, type ReturnPickupStaff, type SalesReturn } from '@/api/returnsApi'
 import { formatDateTime } from '@/utils/units'
-import { COLLECTION_METHOD_LABEL, PICKUP_STATUS_BADGE_CLASS, PICKUP_STATUS_LABEL } from './returnLabels'
+import { todayIsoVn } from '@/utils/date'
+import { PICKUP_STATUS_BADGE_CLASS, PICKUP_STATUS_LABEL } from './returnLabels'
+import { returnCollectionActions, type CollectionActions } from './collectionActions'
 
 const input =
   'h-9 px-2 rounded-md border border-slate-200 bg-white text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500 disabled:bg-slate-50'
@@ -25,6 +28,17 @@ function toIso(local: string): string | null {
   return Number.isNaN(at.getTime()) ? null : at.toISOString()
 }
 
+/**
+ * An appointment is for later (FLOW_4 §6: the API refuses a past one), so a kept appointment that has gone by must be
+ * moved or cleared before the assignment is saved again. '' when the local "YYYY-MM-DDTHH:mm" value is empty or later.
+ */
+function appointmentError(local: string): string {
+  if (!local) return ''
+  const at = new Date(local).getTime()
+  if (Number.isNaN(at)) return 'Ngày giờ hẹn không hợp lệ'
+  return at <= Date.now() ? 'Giờ hẹn phải sau thời điểm hiện tại' : ''
+}
+
 function toLocalInput(iso: string | null | undefined): string {
   if (!iso) return ''
   const d = new Date(iso)
@@ -34,13 +48,16 @@ function toLocalInput(iso: string | null | undefined): string {
 
 /**
  * How the goods of a return reach the store (FLOW_4 §6): the Farmer brings them, or the store sends a staff member.
- * Each staff member sent is one attempt; failed and cancelled attempts stay listed.
+ * Each staff member sent is one attempt; failed and cancelled attempts stay listed. An exchange at home passes its own
+ * `actions` (EXCHANGES.md): the same attempts, on the exchange's return.
  */
-export default function ReturnCollectionPanel({ ret, busy, run }: {
+export default function ReturnCollectionPanel<T = SalesReturn>({ ret, busy, run, actions }: {
   ret: SalesReturn
   busy: boolean
-  run: (action: () => Promise<SalesReturn>, success: string, failure: string) => Promise<boolean>
+  run: (action: () => Promise<T>, success: string, failure: string) => Promise<boolean>
+  actions?: CollectionActions<T>
 }) {
+  const act = (actions ?? returnCollectionActions(ret)) as unknown as CollectionActions<T>
   const { has } = usePermission()
   const status = ret.status
   const method = ret.collection?.method ?? 'STORE_DROP_OFF'
@@ -48,7 +65,7 @@ export default function ReturnCollectionPanel({ ret, busy, run }: {
   const open = openPickupOf(ret)
   const held = open?.status === 'PICKED_UP' && status === 'APPROVED'
   const changeable = (status === 'REQUESTED' || status === 'APPROVED') && !held
-  const canAssign = has('RETURNS.APPROVE') && status === 'APPROVED' && method === 'STAFF_PICKUP' && !held
+  const canAssign = has(act.assignCode) && status === 'APPROVED' && method === 'STAFF_PICKUP' && !held
 
   const [staff, setStaff] = useState<ReturnPickupStaff[]>([])
   const [member, setMember] = useState('')
@@ -82,16 +99,17 @@ export default function ReturnCollectionPanel({ ret, busy, run }: {
   const sameMember = open?.status === 'ASSIGNED' && member === open.assignedTo.storeMemberId
   const addressReady = [address.recipientName, address.recipientPhone, address.addressLine, address.province].every((v) => v.trim())
   const a = ret.collection?.address
+  const scheduleError = appointmentError(scheduledAt)
 
   return (
-    <section className="space-y-3 rounded-xl border border-outline-variant bg-surface-container-lowest p-4" aria-label="Lấy hàng trả">
+    <section className="space-y-3 rounded-xl border border-outline-variant bg-surface-container-lowest p-4" aria-label={act.text.region}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="font-semibold">Cách nhận hàng trả: {COLLECTION_METHOD_LABEL[method]}</h3>
+        <h3 className="font-semibold">{act.text.title}: {act.text.methodLabel[method]}</h3>
         {changeable && (
-          <PermissionAction codes={['RETURNS.RECEIVE']}>
+          <PermissionAction codes={[act.changeCode]}>
             {method === 'STAFF_PICKUP'
-              ? <button type="button" disabled={busy} onClick={() => setDialog('drop-off')} className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50">Khách tự mang hàng đến</button>
-              : <button type="button" disabled={busy} onClick={() => { setAddress({ recipientName: ret.customerName, recipientPhone: '', addressLine: '', province: '', ward: '', district: '' }); setDialog('to-pickup') }} className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50">Cử nhân viên đến lấy</button>}
+              ? <button type="button" disabled={busy} onClick={() => setDialog('drop-off')} className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50">{act.text.dropOff}</button>
+              : <button type="button" disabled={busy} onClick={() => { setAddress({ recipientName: ret.customerName, recipientPhone: '', addressLine: '', province: '', ward: '', district: '' }); setDialog('to-pickup') }} className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50">{act.text.toPickup}</button>}
           </PermissionAction>
         )}
       </div>
@@ -109,7 +127,7 @@ export default function ReturnCollectionPanel({ ret, busy, run }: {
 
       {method === 'STAFF_PICKUP' && status === 'APPROVED' && (
         open?.status === 'PICKED_UP'
-          ? <p className="text-sm text-emerald-800">Nhân viên {open.assignedTo.fullName} đã lấy hàng lúc {formatDateTime(open.pickedUpAt)}. Khi hàng về cửa hàng, bấm “Đã nhận hàng trả về”.</p>
+          ? <p className="text-sm text-emerald-800">Nhân viên {open.assignedTo.fullName} đã lấy hàng lúc {formatDateTime(open.pickedUpAt)}. Khi hàng về cửa hàng, bấm “{act.text.receiveButton}”.</p>
           : !open && <p className="text-sm text-slate-500">Chưa phân công nhân viên đến lấy. Chỉ xác nhận nhận hàng sau khi nhân viên đã lấy hàng.</p>
       )}
 
@@ -122,13 +140,14 @@ export default function ReturnCollectionPanel({ ret, busy, run }: {
             </Select>
           </label>
           <label className="space-y-1 text-sm"><span className="block">Giờ hẹn (tùy chọn)</span>
-            <input aria-label="Giờ hẹn lấy hàng" type="datetime-local" className={input} value={scheduledAt} disabled={busy} onChange={(e) => setScheduledAt(e.target.value)} />
+            <DateTimeInput aria-label="Giờ hẹn lấy hàng" className={`${input} w-[260px]`} value={scheduledAt} min={todayIsoVn()} disabled={busy} onChange={(e) => setScheduledAt(e.target.value)} />
+            {scheduleError && <span role="alert" data-testid="pickup-schedule-error" className="block text-xs font-medium text-rose-700">{scheduleError}</span>}
           </label>
           <label className="space-y-1 text-sm"><span className="block">Ghi chú cho nhân viên</span>
             <input aria-label="Ghi chú cho nhân viên" className={`${input} min-w-[220px]`} maxLength={1000} value={note} disabled={busy} onChange={(e) => setNote(e.target.value)} />
           </label>
-          <button type="button" className="h-9 rounded-lg bg-emerald-700 px-4 text-sm font-medium text-white disabled:opacity-50" disabled={busy || staffLoading || !member}
-            onClick={() => void run(() => returnsApi.assignPickup(ret.id, member, { scheduledAt: toIso(scheduledAt), note: note.trim() || null }),
+          <button type="button" className="h-9 rounded-lg bg-emerald-700 px-4 text-sm font-medium text-white disabled:opacity-50" disabled={busy || staffLoading || !member || !!scheduleError}
+            onClick={() => void run(() => act.assignPickup(member, { scheduledAt: toIso(scheduledAt), note: note.trim() || null }),
               sameMember ? 'Đã cập nhật lịch hẹn lấy hàng' : 'Đã phân công nhân viên lấy hàng', 'Không phân công được nhân viên')}>
             {sameMember ? 'Cập nhật lịch hẹn' : open ? 'Đổi nhân viên lấy hàng' : 'Phân công lấy hàng'}
           </button>
@@ -171,7 +190,7 @@ export default function ReturnCollectionPanel({ ret, busy, run }: {
         tone="danger"
         busy={busy}
         confirmDisabled={reason.trim() === ''}
-        onConfirm={() => void run(() => returnsApi.cancelPickup(ret.id, reason.trim()), 'Đã hủy lượt lấy hàng', 'Không hủy được lượt lấy hàng').then((ok) => { if (ok) close() })}
+        onConfirm={() => void run(() => act.cancelPickup(reason.trim()), 'Đã hủy lượt lấy hàng', 'Không hủy được lượt lấy hàng').then((ok) => { if (ok) close() })}
         onClose={close}
       >
         <label className="block space-y-1 text-sm" htmlFor="rt-cancel-pickup"><span className="font-medium text-slate-700">Lý do (bắt buộc)</span>
@@ -180,24 +199,22 @@ export default function ReturnCollectionPanel({ ret, busy, run }: {
       </ConfirmModal>
       <ConfirmModal
         open={dialog === 'drop-off'}
-        title="Khách tự mang hàng đến"
+        title={act.text.dropOff}
         message={open ? `Lượt lấy hàng của ${open.assignedTo.fullName} sẽ bị hủy và nhân viên được báo. Địa chỉ lấy hàng được bỏ.` : 'Địa chỉ lấy hàng được bỏ; xác nhận nhận hàng khi khách mang hàng đến.'}
-        confirmLabel="Chuyển sang khách mang đến"
+        confirmLabel={act.text.dropOffConfirm}
         busy={busy}
-        onConfirm={() => void run(() => returnsApi.changeCollectionMethod(ret.id, { collectionMethod: 'STORE_DROP_OFF' }), 'Đã chuyển sang khách tự mang hàng đến', 'Không đổi được cách nhận hàng').then((ok) => { if (ok) close() })}
+        onConfirm={() => void run(() => act.toDropOff(), act.text.dropOffDone, 'Không đổi được cách nhận hàng').then((ok) => { if (ok) close() })}
         onClose={close}
       />
       <ConfirmModal
         open={dialog === 'to-pickup'}
-        title="Cử nhân viên đến lấy hàng"
+        title={act.text.toPickupTitle}
         message="Nhập nơi lấy hàng. Sau khi yêu cầu được duyệt, phân công nhân viên đến lấy."
         confirmLabel="Lưu địa chỉ lấy hàng"
         busy={busy}
         confirmDisabled={!addressReady}
-        onConfirm={() => void run(() => returnsApi.changeCollectionMethod(ret.id, {
-          collectionMethod: 'STAFF_PICKUP',
-          pickupAddress: { ...address, recipientName: address.recipientName.trim(), recipientPhone: address.recipientPhone.trim(), addressLine: address.addressLine.trim(), province: address.province.trim(), ward: address.ward?.trim() || null, district: address.district?.trim() || null },
-        }), 'Đã chuyển sang nhân viên đến lấy', 'Không đổi được cách nhận hàng').then((ok) => { if (ok) close() })}
+        onConfirm={() => void run(() => act.toPickup({ ...address, recipientName: address.recipientName.trim(), recipientPhone: address.recipientPhone.trim(), addressLine: address.addressLine.trim(), province: address.province.trim(), ward: address.ward?.trim() || null, district: address.district?.trim() || null }),
+          act.text.toPickupDone, 'Không đổi được cách nhận hàng').then((ok) => { if (ok) close() })}
         onClose={close}
       >
         <div className="grid gap-3 sm:grid-cols-2">

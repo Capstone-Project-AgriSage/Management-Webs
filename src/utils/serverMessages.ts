@@ -4,6 +4,8 @@
  * (in English) instead of being hidden. The backend message is the source of truth - keep these in step with it.
  */
 
+import { formatVnd } from './money'
+
 const EXACT: Record<string, string> = {
   // Debt input limits
   'The due date must be within three years of today.': 'Hạn trả phải trong vòng 3 năm so với hôm nay.',
@@ -77,6 +79,9 @@ const CLOSING_REASONS: Record<string, string> = {
 
 /** Messages that carry a value (season code, number, date); the pattern captures it into the Vietnamese sentence. */
 const PATTERNS: [RegExp, (...m: string[]) => string][] = [
+  [/^The customer owes (\d+(?:\.\d+)?); the payment is (\d+(?:\.\d+)?)\.$/, (_, owed, paid) => Number(owed) <= 0
+    ? 'Khách hiện không còn nợ, không thể thu thêm.'
+    : `Số tiền thu ${formatVnd(Number(paid))} lớn hơn dư nợ hiện tại ${formatVnd(Number(owed))}.`],
   [/^Season '(.+)' is closed; debt cannot move into it\.$/, (_, c) => `Vụ '${c}' đã đóng, không thể chuyển nợ vào.`],
   [/^Season '(.+)' is closed; debt cannot be recorded in it\.$/, (_, c) => `Vụ '${c}' đã đóng, không thể ghi nợ vào.`],
   [/^Season '(.+)' is closed and can no longer change\.$/, (_, c) => `Vụ '${c}' đã đóng, không thể chỉnh sửa nữa.`],
