@@ -1,4 +1,7 @@
+import { useEffect, useState } from 'react'
 import Select from '@/components/ui/Select'
+import { customerCreditApi } from '@/api/customerCreditApi'
+import { formatDay } from '@/utils/creditLabels'
 import { formatVnd } from '@/utils/money'
 import { EMPTY_ADDRESS, MAX_NOTE, creditUsable, deliveryAllowed, type OrderDraft } from './orderDraft'
 
@@ -44,6 +47,26 @@ export default function OrderOptions({ draft, total, errors, onChange }: OrderOp
   const a = draft.address
   const setAddress = (patch: Partial<OrderDraft['address']>) => set({ address: { ...a, ...patch } })
 
+  // The server decides the due date (usually the crop season's), so it is asked rather than guessed from the tier's days.
+  const creditCustomerId = credit?.status === 'ACTIVE' ? credit.farmerProfileId : null
+  const estimateKey = `${creditCustomerId}:${total}`
+  const [estimate, setEstimate] = useState<{ key: string; dueDate: string; season?: string } | null>(null)
+  useEffect(() => {
+    if (!creditCustomerId) return
+    let alive = true
+    const timer = setTimeout(() => {
+      customerCreditApi
+        .checkEligibility(creditCustomerId, total)
+        .then((e) => alive && setEstimate(e.expectedDueDate ? { key: estimateKey, dueDate: e.expectedDueDate, season: e.expectedCropSeason?.name } : null))
+        .catch(() => alive && setEstimate(null))
+    }, 300)
+    return () => {
+      alive = false
+      clearTimeout(timer)
+    }
+  }, [creditCustomerId, total, estimateKey])
+  const due = estimate?.key === estimateKey ? estimate : null
+
   const creditHint =
     draft.customer.kind === 'WALK_IN'
       ? 'Chỉ khách quen'
@@ -51,7 +74,7 @@ export default function OrderOptions({ draft, total, errors, onChange }: OrderOp
         ? 'Khách chưa mở mua chịu'
         : credit.status !== 'ACTIVE'
           ? 'Tín dụng đang tạm dừng / khoá'
-          : `Còn ${formatVnd(credit.availableCredit)}${credit.paymentTermDays ? ` · trả trong ${credit.paymentTermDays} ngày` : ''}`
+          : `Còn ${formatVnd(credit.availableCredit)}${due ? ` · dự kiến trả ${formatDay(due.dueDate)}${due.season ? ` (${due.season})` : ''}` : ''}`
 
   return (
     <section className="space-y-3" aria-label="Thanh toán và nhận hàng">

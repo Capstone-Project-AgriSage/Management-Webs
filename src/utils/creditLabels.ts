@@ -45,6 +45,7 @@ export const DEBT_ACTION_LABEL: Record<string, string> = {
   CHANGE_DUE_DATE: 'Đổi hạn trả',
   ADJUST: 'Điều chỉnh giảm',
   CANCEL: 'Hủy khoản nợ',
+  ROLLOVER: 'Gia hạn',
 }
 
 /** Reason codes of debt actions (FE_GUIDE_FLOW_3 §5); the server sends the code, the label is ours. */
