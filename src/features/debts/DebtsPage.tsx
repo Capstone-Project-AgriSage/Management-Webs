@@ -256,7 +256,7 @@ export default function DebtsPage() {
                   <th className="py-3 px-4">Phiếu</th>
                   <th className="py-3 px-3">Khách hàng</th>
                   <th className="py-3 px-3 text-right">Số tiền</th>
-                  <th className="py-3 px-3">Ghi nhận lúc</th>
+                  <th className="py-3 px-3">Ngày chuyển</th>
                   <th className="py-3 px-4 text-right">{canManage ? 'Xử lý' : ''}</th>
                 </tr>
               </thead>
@@ -274,7 +274,7 @@ export default function DebtsPage() {
                       </td>
                       <td className="py-3 px-3">{p.payerName ?? '--'}</td>
                       <td className="py-3 px-3 text-right tabular-nums font-semibold">{formatVnd(p.amount)}</td>
-                      <td className="py-3 px-3">{formatDayTime(p.initiatedAt)}</td>
+                      <td className="py-3 px-3">{formatDay(p.initiatedAt)}</td>
                       <td className="py-3 px-4 text-right"><RowActionsMenu disabled={busyId === p.id} triggerLabel={`Thao tác thanh toán ${p.paymentNumber}`} actions={!canManage || p.paymentMethod !== 'BANK_TRANSFER' ? [] : [
                           { label: 'Xác nhận đã nhận', icon: 'check_circle', permissionCodes: ['BANK_PAYMENTS.CONFIRM'], onClick: () => { void confirmTransfer(p) } },
                           { label: 'Từ chối', icon: 'cancel', tone: 'danger', permissionCodes: ['BANK_PAYMENTS.REJECT'], onClick: () => setRejecting(p) },

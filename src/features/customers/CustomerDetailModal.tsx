@@ -170,7 +170,7 @@ export default function CustomerDetailModal({ customerId, groups, tiers, onClose
                   <Stat title="Quá hạn" value={formatVnd(debt?.overdueDebt ?? 0)} tone={(debt?.overdueDebt ?? 0) > 0 ? 'danger' : undefined} />
                   <Stat title="Hạn mức" value={formatVnd(c.creditLimit)} />
                   <Stat title="Đang giữ cho đơn" value={formatVnd(c.reservedCredit)} />
-                  <Stat title="Còn được mua chịu" value={formatVnd(c.availableCredit)} tone={c.availableCredit < 0 ? 'danger' : undefined} />
+                  <Stat title="Còn được mua chịu" value={c.allowCreditPurchase ? formatVnd(c.availableCredit) : 'Không được mua chịu'} tone={c.allowCreditPurchase && c.availableCredit < 0 ? 'danger' : undefined} />
                   <Stat title="Kỳ hạn nợ" value={c.paymentTermDays != null ? `${c.paymentTermDays} ngày` : '--'} />
                 </div>
                 <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2 text-sm">

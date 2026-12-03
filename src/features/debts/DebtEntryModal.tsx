@@ -187,8 +187,8 @@ export default function DebtEntryModal({ entryId, onClose, onChanged }: DebtEntr
             </p>
           )}
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600">
-            <span><span className="text-slate-500">Vụ phát sinh: </span><strong className="text-slate-800">{entry.originSeason?.name ?? 'Theo hạng tín dụng'}</strong></span>
-            <span><span className="text-slate-500">Vụ đang thu: </span><strong className="text-slate-800">{entry.collectionSeason?.name ?? 'Theo hạng tín dụng'}</strong></span>
+            <span><span className="text-slate-500">Vụ phát sinh: </span><strong className="text-slate-800">{entry.originSeason?.name ?? 'Ngoài vụ mùa'}</strong></span>
+            <span><span className="text-slate-500">Vụ đang thu: </span><strong className="text-slate-800">{entry.collectionSeason?.name ?? 'Ngoài vụ mùa (thu theo kỳ hạn)'}</strong></span>
             <DueStateBadge state={entry.dueState} />
           </div>
           <OriginalDue originalDueDate={entry.originalDueDate} dueDate={entry.dueDate} />
