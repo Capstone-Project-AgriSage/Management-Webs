@@ -135,6 +135,15 @@ export function SeasonRolloverModal({ season, onClose, onDone }: { season: CropS
   const [excluded, setExcluded] = useState<Set<string>>(new Set())
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  // Times each entry of this season was already extended; the preview does not say.
+  const [extended, setExtended] = useState<Map<string, number>>(new Map())
+  useEffect(() => {
+    let alive = true
+    debtApi.getEntries({ collectionSeasonId: season.id, rolledOverOnly: true, pageSize: 100 })
+      .then((page) => alive && setExtended(new Map(page.items.map((x) => [x.id, x.rolloverCount ?? 0]))))
+      .catch(() => {})
+    return () => { alive = false }
+  }, [season.id])
   const valid = values.reasonCode !== '' && values.note.trim() !== ''
   // The preview only lists what would move; anything the owner un-ticks is left out of the real run.
   const chosen = useMemo(() => (preview?.rolledOver ?? []).filter(e => !excluded.has(e.entryId)), [preview, excluded])
@@ -198,7 +207,7 @@ export function SeasonRolloverModal({ season, onClose, onDone }: { season: CropS
               {preview.rolledOver.map(e => (
                 <li key={e.entryId}><label className="flex cursor-pointer items-center gap-3 px-3 py-2">
                   <input type="checkbox" className="h-4 w-4 accent-emerald-600" checked={!excluded.has(e.entryId)} disabled={busy} onChange={() => toggle(e.entryId)} />
-                  <span className="flex-1 font-mono text-xs">{e.entryNumber}</span>
+                  <span className="flex-1 font-mono text-xs">{e.entryNumber}{extended.get(e.entryId) ? <span className="ml-2 font-sans font-semibold text-amber-800">đã gia hạn {extended.get(e.entryId)} lần</span> : null}</span>
                   <span className="text-xs text-slate-500">{formatDay(e.oldDueDate)} → {formatDay(e.newDueDate)}</span>
                   <span className="w-28 text-right tabular-nums">{formatVnd(e.outstandingAmount)}</span>
                 </label></li>

@@ -25,6 +25,12 @@ export const DEBT_ENTRY_STATUS_LABEL: Record<string, string> = {
   CANCELLED: 'Đã hủy',
 }
 
+/** The server also says PARTIALLY_PAID when only a return or a reduction lowered the balance; do not claim a payment. */
+export function debtStatusLabel(entry: { status: string; totalPaid: number }): string {
+  if (entry.status === 'PARTIALLY_PAID' && entry.totalPaid === 0) return 'Đã giảm một phần'
+  return label(DEBT_ENTRY_STATUS_LABEL, entry.status)
+}
+
 export const DEBT_SOURCE_LABEL: Record<string, string> = {
   DELIVERY: 'Giao hàng',
   PICKUP: 'Nhận tại quầy',
