@@ -1,6 +1,7 @@
 import Select from '@/components/ui/Select'
 import { Plus, Search, Trash2 } from 'lucide-react'
 import { exchangeField as input, exchangeSecondary, exchangeSection } from './exchangeStyles'
+import { RETURN_WINDOW_DAYS, dayText, partialUnits, policyMessage } from '@/features/agent/returns/returnPolicy'
 import { useEffect, useState } from 'react'
 import { exchangesApi, exchangeMethod, exchangeRefundMethod, type Exchange, type Exchangeable, type ExchangeMethod, type ExchangeRefundMethod, type ExchangeRequest, type RefundBank } from '@/api/exchangesApi'
 import type { PickupAddressInput } from '@/api/returnsApi'
@@ -48,7 +49,9 @@ export default function ExchangeRequestForm({ orderId, formId, onCreated, onStat
   exchangesApi.exchangeable(orderId).then(r => { if (active) setSource(r) }).catch(e => { if (active) setError(e.message) })
   return () => { active = false }
  }, [orderId, revision])
- const canSubmit = Boolean(source && !source.exchangeBlockedReason && source.items.some(item => item.returnableBaseQuantity > 0 && item.sources.some(s => s.returnableBaseQuantity > 0)) && reason.trim() && replacements.length && Object.values(quantities).some(value => value > 0) && methodReady)
+ // Store policy: each product comes back in whole selling units over its lots.
+ const unitProblems = partialUnits((source?.items ?? []).flatMap(item => item.sources.map((_, index) => ({ orderItemId: item.orderItemId, productName: item.productName, conversionToBase: item.conversionToBase, quantity: quantities[`${item.orderItemId}:${index}`] ?? 0 }))), () => undefined)
+ const canSubmit = Object.keys(unitProblems).length === 0 && Boolean(source && !source.exchangeBlockedReason && source.items.some(item => item.returnableBaseQuantity > 0 && item.sources.some(s => s.returnableBaseQuantity > 0)) && reason.trim() && replacements.length && Object.values(quantities).some(value => value > 0) && methodReady)
  useEffect(() => { onStateChange({ busy, canSubmit }) }, [busy, canSubmit, onStateChange])
  const searchProducts = async () => {
   setSearchBusy(true); setError('')
@@ -88,16 +91,17 @@ export default function ExchangeRequestForm({ orderId, formId, onCreated, onStat
    sessionStorage.setItem(storageKey, JSON.stringify(attempt))
    const result = await exchangesApi.create({ ...data, requestKey: attempt!.key })
    sessionStorage.removeItem(storageKey); onCreated(result)
-  } catch(e) { setError(e instanceof Error ? e.message : 'Không tạo được yêu cầu đổi hàng') }
+  } catch(e) { setError(policyMessage(e, 'đổi') ?? (e instanceof Error ? e.message : 'Không tạo được yêu cầu đổi hàng')) }
   finally { setBusy(false) }
  }
  return <form id={formId} className="space-y-5 text-on-surface" onSubmit={event => { event.preventDefault(); void submit() }}>
   {error && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
   {!source ? error ? <button type="button" className={exchangeSecondary} onClick={() => { setError(''); setRevision(revision + 1) }}>Tải lại điều kiện đổi hàng</button> : <p role="status" className="py-6 text-sm text-on-surface-variant">Đang tải điều kiện đổi hàng...</p> : source.exchangeBlockedReason || !source.items.some(item => item.returnableBaseQuantity > 0 && item.sources.some(s => s.returnableBaseQuantity > 0)) ? <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-900">{source.exchangeBlockedReason || 'Đơn hàng không còn số lượng đủ điều kiện đổi.'}</p> : <>
    <section className={exchangeSection}>
-    <div><h2 className="font-semibold">Hàng thu hồi từ {source.orderNumber}</h2><p className="mt-1 text-sm text-on-surface-variant">Nhập số lượng theo đơn vị cơ sở. Hàng đã trả hoặc đang xử lý trả/đổi đã được trừ khỏi số còn lại.</p></div>
+    <div><h2 className="font-semibold">Hàng thu hồi từ {source.orderNumber}</h2><p className="mt-1 text-xs text-on-surface-variant">Chính sách cửa hàng: đổi trong {RETURN_WINDOW_DAYS} ngày kể từ ngày khách nhận hàng, nguyên quy cách bán (tổng mỗi sản phẩm là bội của quy cách).</p>{Object.values(unitProblems).map(m => <p key={m} role="alert" data-testid="exchange-unit-problem" className="mt-1 text-sm font-medium text-rose-700">{m}</p>)}<p className="mt-1 text-sm text-on-surface-variant">Nhập số lượng theo đơn vị cơ sở. Hàng đã trả hoặc đang xử lý trả/đổi đã được trừ khỏi số còn lại.</p></div>
     {source.items.map(item => <fieldset key={item.orderItemId} disabled={busy} className="space-y-3 rounded-lg border border-outline-variant p-4">
      <legend className="px-2 text-sm font-semibold">{item.productName}</legend>
+     {dayText(item.returnDeadline) && <p className="text-xs text-on-surface-variant">{item.returnableBaseQuantity > 0 ? 'Đổi đến hết ngày' : 'Hết hạn đổi ngày'} {dayText(item.returnDeadline)} · quy cách {item.conversionToBase} đơn vị cơ sở</p>}
      <div className="flex flex-wrap gap-x-5 gap-y-1 text-sm text-on-surface-variant"><span>Đã mua: <strong className="text-on-surface">{item.fulfilledBaseQuantity}</strong></span><span>Đã trả/đang trả đổi: {item.alreadyReturnedBaseQuantity}</span><span>Còn được đổi: <strong className="text-primary">{item.returnableBaseQuantity}</strong></span></div>
      {!item.sources.some(source => source.returnableBaseQuantity > 0) && <p className="text-sm text-on-surface-variant">Không còn số lượng đủ điều kiện đổi.</p>}
      {item.sources.map((source, index) => source.returnableBaseQuantity > 0 && <label key={`${source.inventoryLotId}:${index}`} className="grid items-center gap-2 text-sm sm:grid-cols-[1fr_160px]">
