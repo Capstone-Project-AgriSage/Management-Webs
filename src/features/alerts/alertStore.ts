@@ -5,11 +5,10 @@ import type { AlertSound } from './alertAudio'
 export const NEW_ORDER_EVENT = 'agrisage-new-order'
 
 // Per-browser alert settings (localStorage) and whether the browser is blocking sound right now. Settings are a
-// convenience of this computer: losing them only brings back the defaults (every sound on, Windows notifications off).
+// convenience of this computer: losing them only brings back the defaults (every sound on).
 export interface AlertSettings {
   /** One switch per sound; `pending` is the reminder every two minutes while online orders wait. */
   sounds: Record<AlertSound, boolean>
-  desktop: boolean
 }
 
 interface AlertState {
@@ -22,13 +21,12 @@ const SOUND_KEYS: AlertSound[] = ['newOrder', 'pending', 'paid', 'cancelled', 'r
 
 function loadSettings(): AlertSettings {
   try {
-    const stored = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}') as { sounds?: Partial<Record<AlertSound, unknown>>; desktop?: unknown }
+    const stored = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}') as { sounds?: Partial<Record<AlertSound, unknown>> }
     return {
       sounds: Object.fromEntries(SOUND_KEYS.map(key => [key, typeof stored.sounds?.[key] === 'boolean' ? stored.sounds[key] : true])) as Record<AlertSound, boolean>,
-      desktop: typeof stored.desktop === 'boolean' ? stored.desktop : false,
     }
   } catch {
-    return { sounds: Object.fromEntries(SOUND_KEYS.map(key => [key, true])) as Record<AlertSound, boolean>, desktop: false }
+    return { sounds: Object.fromEntries(SOUND_KEYS.map(key => [key, true])) as Record<AlertSound, boolean> }
   }
 }
 
@@ -47,10 +45,6 @@ function save(settings: AlertSettings) {
 
 export function setAlertSound(sound: AlertSound, on: boolean) {
   save({ ...state.settings, sounds: { ...state.settings.sounds, [sound]: on } })
-}
-
-export function setDesktopAlerts(desktop: boolean) {
-  save({ ...state.settings, desktop })
 }
 
 export function setSoundBlocked(soundBlocked: boolean) {

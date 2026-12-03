@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useAuth } from '@/context/AuthContext'
 import { usePermission } from '@/context/PermissionContext'
 import { ALERT_SOUNDS, playAlertSound, unlockAlertAudio, type AlertSound } from './alertAudio'
-import { setAlertSound, setDesktopAlerts, setSoundBlocked, useAlertState } from './alertStore'
+import { setAlertSound, setSoundBlocked, useAlertState } from './alertStore'
 
 const ROWS: { sound: AlertSound; label: string }[] = [
   { sound: 'newOrder', label: 'Khi có đơn hàng mới' },
@@ -12,14 +12,13 @@ const ROWS: { sound: AlertSound; label: string }[] = [
   { sound: 'returnRequested', label: 'Khi có yêu cầu trả hàng' },
 ]
 
-// Topbar control of the store alerts (StoreAlerts): one switch and a test button per sound, Windows notifications and
+// Topbar control of the store alerts (StoreAlerts): one switch and a test button per sound, plus
 // the browser settings that keep a background tab able to ring.
 export default function StoreAlertSettings() {
   const { currentRole } = useAuth()
   const { has } = usePermission()
   const { settings, soundBlocked } = useAlertState()
   const [open, setOpen] = useState(false)
-  const [permission, setPermission] = useState(() => ('Notification' in window ? Notification.permission : 'unsupported'))
   const panel = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -41,11 +40,6 @@ export default function StoreAlertSettings() {
   const test = async (sound: AlertSound) => {
     await unlockAlertAudio()
     setSoundBlocked((await playAlertSound(sound)) === 'blocked')
-  }
-  const allowDesktop = async () => {
-    const result = await Notification.requestPermission()
-    setPermission(result)
-    if (result === 'granted') setDesktopAlerts(true)
   }
   const state = !anySound ? 'đang tắt' : soundBlocked ? 'đang bị trình duyệt chặn' : 'đang bật'
 
@@ -79,17 +73,12 @@ export default function StoreAlertSettings() {
               </li>
             ))}
           </ul>
-          {permission === 'granted' ? (
-            <label className="flex items-start gap-2 border-t border-outline-variant pt-3">
-              <input type="checkbox" className="mt-0.5" checked={settings.desktop} onChange={e => setDesktopAlerts(e.target.checked)} />
-              <span>Hiện thông báo của Windows khi đang ở cửa sổ khác</span>
-            </label>
-          ) : permission === 'default' ? (
-            <button type="button" onClick={() => { void allowDesktop() }} className="w-full rounded-lg border border-outline-variant px-3 py-2 text-left hover:bg-surface-container-low">
-              Cho phép thông báo của Windows khi đang ở cửa sổ khác
-            </button>
-          ) : permission === 'denied' ? (
-            <p className="text-xs text-on-surface-variant">Thông báo của Windows đang bị chặn trong cài đặt trình duyệt cho trang này.</p>
+          {anySound && soundBlocked ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-outline-variant pt-3 text-amber-800">
+              <p>Trình duyệt đang chặn âm thanh thông báo.</p>
+              <button type="button" onClick={() => { void unlockAlertAudio().then(ok => { if (ok) setSoundBlocked(false) }) }}
+                className="rounded-lg border border-amber-300 px-3 py-1 font-medium hover:bg-amber-50">Bật âm thanh</button>
+            </div>
           ) : null}
           <p className="text-xs leading-relaxed text-on-surface-variant">
             Để luôn nghe được khi trang mở ở tab nền: cho phép trang này tự phát âm thanh và không cho tab ngủ (Edge: Cài đặt ›

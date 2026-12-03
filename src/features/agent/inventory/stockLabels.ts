@@ -14,6 +14,7 @@ export const ALERT_LABEL: Record<AlertType, string> = {
   EXPIRING: 'Sắp hết hạn',
   EXPIRED: 'Đã hết hạn',
   LOW_STOCK: 'Sắp hết hàng',
+  OVERSTOCK: 'Tồn vượt mức',
 }
 
 export const ALERT_BADGE_CLASS: Record<AlertType, string> = {
@@ -21,6 +22,7 @@ export const ALERT_BADGE_CLASS: Record<AlertType, string> = {
   EXPIRING: 'bg-amber-100 text-amber-800',
   EXPIRED: 'bg-rose-100 text-rose-700',
   LOW_STOCK: 'bg-orange-100 text-orange-800',
+  OVERSTOCK: 'bg-amber-100 text-amber-800',
 }
 
 export const LOT_STATUS_LABEL: Record<LotStatus, string> = {
@@ -91,6 +93,10 @@ export const MOVEMENT_STATUS_LABEL: Record<string, string> = {
 export function movementReasonLabel(code: string) {
   if (code === 'STOCKTAKE_DIFFERENCE') return 'Chênh lệch kiểm kê'
   if (code === 'SALES_RETURN') return 'Khách trả hàng'
+  if (code === 'SUPPLIER_RETURN_REFUND') return 'Trả nhà cung cấp để hoàn tiền'
+  if (code === 'SUPPLIER_RETURN_REPLACEMENT') return 'Trả nhà cung cấp để giao bù'
+  if (code === 'SUPPLIER_RETURN') return 'Trả nhà cung cấp (chưa xác định phương án)'
+  if (code === 'RECEIPT_REVERSAL') return 'Đảo phiếu nhập'
   return ADJUSTMENT_REASONS.find(option => option.value === code)?.label ?? 'Lý do khác'
 }
 
@@ -104,7 +110,7 @@ export const STOCKTAKE_STATUS_LABEL: Record<StocktakeStatus, string> = {
   IN_PROGRESS: 'Đang kiểm kê',
   PENDING_APPROVAL: 'Chờ duyệt',
   RECOUNT_REQUIRED: 'Yêu cầu đếm lại',
-  APPROVED: 'Đã duyệt',
+  APPROVED: 'Hoàn thành',
   CANCELLED: 'Đã hủy',
 }
 

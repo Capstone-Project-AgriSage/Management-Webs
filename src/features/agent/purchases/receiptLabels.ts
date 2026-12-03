@@ -2,14 +2,20 @@ import type { ReceiptStatus } from '@/api/goodsReceiptsApi'
 
 export const RECEIPT_STATUS_LABEL: Record<ReceiptStatus, string> = {
   DRAFT: 'Nháp',
+  PENDING_APPROVAL: 'Đang chờ duyệt',
+  REJECTED: 'Đã từ chối',
   CONFIRMED: 'Đã nhập kho',
   CANCELLED: 'Đã hủy',
+  REVERSED: 'Đã đảo phiếu',
 }
 
 export const RECEIPT_STATUS_BADGE_CLASS: Record<ReceiptStatus, string> = {
-  DRAFT: 'bg-amber-100 text-amber-800',
+  DRAFT: 'bg-slate-100 text-slate-700',
+  PENDING_APPROVAL: 'bg-amber-100 text-amber-800',
+  REJECTED: 'bg-rose-100 text-rose-800',
   CONFIRMED: 'bg-emerald-100 text-emerald-800',
   CANCELLED: 'bg-slate-200 text-slate-600',
+  REVERSED: 'bg-slate-200 text-slate-600',
 }
 
 export const RECEIPT_SOURCE_LABEL: Record<string, string> = {

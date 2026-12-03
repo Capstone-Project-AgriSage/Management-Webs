@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Download, FileUp, LoaderCircle } from 'lucide-react'
 import { ApiError, describeError, saveBlob } from '@/api/client'
 import { goodsReceiptsApi, type ReceiptImportPreview } from '@/api/goodsReceiptsApi'
@@ -58,12 +58,15 @@ export default function ReceiptImportPage() {
   const { has } = usePermission()
   const canPreview = has('GOODS_RECEIPTS.PREVIEW_IMPORT')
   const navigate = useNavigate()
+  const [params] = useSearchParams()
+  const purchasePlanId = params.get('plan') ?? undefined
   const fileInput = useRef<HTMLInputElement>(null)
   const submitting = useRef(false)
 
-  const [supplierId, setSupplierId] = useState('')
+  const [supplierId, setSupplierId] = useState(params.get('supplier') ?? '')
   const [receivedAt, setReceivedAt] = useState(nowLocalInput)
   const [invoiceNumber, setInvoiceNumber] = useState('')
+  const [deliveryReference, setDeliveryReference] = useState('')
   const [invoiceDate, setInvoiceDate] = useState('')
   const [note, setNote] = useState('')
   const [file, setFile] = useState<File | null>(null)
@@ -77,7 +80,9 @@ export default function ReceiptImportPage() {
     supplierId,
     receivedAt: localInputToIso(receivedAt),
     supplierInvoiceNumber: invoice,
-  }), [supplierId, receivedAt, invoice])
+    supplierDeliveryReference: deliveryReference.trim() || null,
+    purchasePlanId,
+  }), [supplierId, receivedAt, invoice, deliveryReference, purchasePlanId])
 
   const check = useMemo(() => canPreview && file && header.supplierId && header.receivedAt
     ? { header, file }
@@ -154,7 +159,7 @@ export default function ReceiptImportPage() {
         supplierInvoiceDate: invoiceDate || null,
         note: note.trim() || null,
       }, check.file)
-      showToast('Đã tạo phiếu nháp ' + receipt.receiptNumber + '. Hãy kiểm tra phiếu trước khi xác nhận nhập kho.', 'success')
+      showToast('Đã tạo phiếu nháp ' + receipt.receiptNumber + '. Kiểm tra các dòng hàng rồi bấm Gửi duyệt.', 'success')
       navigate(RECEIPTS_BASE + '/' + receipt.id)
     } catch (error) {
       const problem = importProblem(error, 'Không tạo được phiếu từ file')
@@ -186,6 +191,10 @@ export default function ReceiptImportPage() {
           <div className="space-y-1">
             <label htmlFor="im-inv" className="text-sm font-medium">Số hóa đơn</label>
             <input id="im-inv" className={inputClassName} maxLength={100} value={invoiceNumber} onChange={event => setInvoiceNumber(event.target.value)} />
+          </div>
+          <div className="space-y-1">
+            <label htmlFor="im-delivery" className="text-sm font-medium">Mã chứng từ giao hàng</label>
+            <input id="im-delivery" className={inputClassName} maxLength={100} value={deliveryReference} onChange={event => setDeliveryReference(event.target.value)} />
           </div>
           <div className="space-y-1">
             <label htmlFor="im-invdate" className="text-sm font-medium">Ngày hóa đơn</label>

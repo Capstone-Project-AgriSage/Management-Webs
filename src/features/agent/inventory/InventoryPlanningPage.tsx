@@ -7,6 +7,7 @@ import { inventoryPlanningPath, inventoryPlanningSections } from './inventoryPla
 
 const pages = {
   suggestions: lazy(() => import('./ReplenishmentPage')),
+  'purchase-plans': lazy(() => import('./PurchasePlansPage')),
   'seasonal-rules': lazy(() => import('./SeasonalRulesPage')),
   analysis: lazy(() => import('./InventoryPlanningReportsPage')),
 }
@@ -20,7 +21,7 @@ export default function InventoryPlanningPage() {
   const [params] = useSearchParams()
   const availableSections = inventoryPlanningSections.filter(({ permission }) => has(permission))
   const requestedSection = inventoryPlanningSections.find(({ id }) => id === params.get('section'))
-  const section = requestedSection ?? availableSections[0]
+  const section = requestedSection ?? availableSections.find(({ id }) => params.get('section') === 'health' && id === 'analysis') ?? availableSections[0]
   const Content = section && has(section.permission) ? pages[section.id] : null
 
   return (

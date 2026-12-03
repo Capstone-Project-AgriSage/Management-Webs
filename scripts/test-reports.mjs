@@ -59,7 +59,6 @@ async function fixture(role = 'STORE_OWNER', withReports = true, path = '/agent/
     if (url.pathname === '/api/inventory/expiry-risk') return json({ ...list, items: [], summary: { lots: 0, knownRiskLots: 0, unknownRiskLots: 0, knownRiskValue: 0 }, withinDays: 30 })
     if (!url.pathname.startsWith('/api/reports/')) return json(list)
     if (url.pathname === '/api/reports/counter-sales-today') return json({ date: '2026-11-03', asOf: '2026-11-03T00:00:00Z', paidSalesRevenue: 0, completedOrderCount: 0, receivedAmount: 0, creditSalesAmount: 0 })
-    if (url.pathname === '/api/reports/inventory-turnover') return json({ ...list, items: [], summary: { products: 0, fast: 0, slow: 0, noSales: 0 }, fromDate: '2026-08-03', toDate: '2026-11-03' })
     if (url.pathname === '/api/reports/inventory-movement/export') return route.fulfill({ status: 200, contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', headers: { 'Content-Disposition': 'attachment; filename="test-report.xlsx"' }, body: 'export-request-fixture' })
     const report = url.pathname.split('/').at(-1)
     if (state.mode === 'error') return json({ title: 'Unavailable', detail: 'Không tải được số liệu kiểm thử' }, 503)
@@ -200,11 +199,8 @@ try {
   response = owner.page.waitForResponse(r => new URL(r.url()).pathname === '/api/reports/counter-sales-today')
   await owner.page.goto(base + '/agent/counter-sales')
   await response
-  response = owner.page.waitForResponse(r => new URL(r.url()).pathname === '/api/reports/inventory-turnover')
-  await owner.page.goto(base + '/agent/inventory/reports/planning')
-  await response
   response = owner.page.waitForResponse(r => new URL(r.url()).pathname === '/api/inventory/expiry-risk')
-  await owner.page.getByRole('tab', { name: 'Rủi ro hạn dùng' }).click()
+  await owner.page.goto(base + '/agent/inventory/reports/planning')
   await response
   await owner.page.goto(base + '/agent/inventory/reports')
   const download = owner.page.waitForEvent('download')
@@ -212,8 +208,8 @@ try {
   await owner.page.getByRole('button', { name: 'Xuất Excel', exact: true }).click()
   await response
   await download
-  assert.equal(new Set(owner.state.requests.filter(r => r.path.startsWith('/api/reports/')).map(r => r.path)).size, 19)
-  pass('All 19 owner report endpoints are connected, including counter sales, inventory turnover, export and advice on the dashboard; expiry risk is also requested')
+  assert.equal(new Set(owner.state.requests.filter(r => r.path.startsWith('/api/reports/')).map(r => r.path)).size, 18)
+  pass('All 18 owner report endpoints are connected, including counter sales, inventory export and advice on the dashboard; expiry risk is also requested')
 
   await owner.page.goto(base + '/agent/products')
   const products = await ready(owner.page, 'Giá trị tồn kho')

@@ -49,7 +49,7 @@ async function fixture({ role = 'SALES_STAFF', path = '/sales/orders', hidden = 
       window.__desktop = []
       window.__blockPlay = blocked
       HTMLMediaElement.prototype.play = function () {
-        if (window.__blockPlay && !this.muted) return Promise.reject(new DOMException('blocked', 'NotAllowedError'))
+        if (window.__blockPlay) return Promise.reject(new DOMException('blocked', 'NotAllowedError'))
         window.__sounds.push(this.muted ? 'unlock' : new URL(this.src).pathname)
         queueMicrotask(() => this.dispatchEvent(new Event('ended')))
         return Promise.resolve()
@@ -122,43 +122,43 @@ const cards = page => page.getByRole('region', { name: 'Thông báo cửa hàng'
 const control = page => page.getByRole('button', { name: /Âm thanh thông báo/ })
 
 try {
-  // 1. Realtime signal → one "Có đơn hàng mới" with the order's number, customer and total; the list reloads.
+  // 1. A new order rings and reloads the order list without showing a floating card.
   const staff = await fixture()
   await control(staff.page).waitFor()
   await staff.page.waitForTimeout(300)
   assert.deepEqual(await sounds(staff.page), [])
   const listLoads = () => staff.state.requests.filter(r => r === 'GET /api/orders?page=1&pageSize=10').length
   const loadsBefore = listLoads()
-  staff.state.orders['order-1'] = order('order-1', 'DH-0012', 'Nguyễn Văn A', 350000)
-  staff.state.notifications.push(placed('n-1', 'order-1'))
+  const firstOrderId = '00000000-0000-4000-8000-000000000001'
+  staff.state.orders[firstOrderId] = order(firstOrderId, 'DH-0012', 'Nguyễn Văn A', 350000)
+  staff.state.notifications.push(placed('n-1', firstOrderId))
   await realtime(staff.page)
-  await cards(staff.page).getByText('DH-0012 · Nguyễn Văn A', { exact: true }).waitFor()
-  await cards(staff.page).getByText('350.000 đ', { exact: true }).waitFor()
+  await staff.page.getByText('DH-0012', { exact: true }).first().waitFor()
+  await staff.page.waitForFunction(() => window.__sounds.includes('/sounds/new-order.mp3'))
   assert.deepEqual(await sounds(staff.page), ['/sounds/new-order.mp3'])
-  await shot(staff.page, 'store-alert-new-order.png')
-  await staff.page.waitForTimeout(200)
+  assert.equal(await cards(staff.page).count(), 0)
   assert(listLoads() > loadsBefore)
-  pass('A new online order plays "Có đơn hàng mới" once, shows its number, customer and total, and reloads the order list')
+  pass('A new online order rings once and reloads the order list without a floating card')
 
   // 2. The same notification again (signal or poll) does not ring or add a second card.
   await realtime(staff.page)
   await staff.context.clock.runFor(46_000)
   await staff.page.waitForTimeout(300)
   assert.equal((await sounds(staff.page)).length, 1)
-  assert.equal(await cards(staff.page).getByRole('alert').count(), 1)
+  assert.equal(await cards(staff.page).count(), 0)
   pass('The same notification is announced once, whatever signal or poll arrives later')
 
-  // 3. "Xem & xác nhận" opens the order and marks the notification read.
-  await cards(staff.page).getByRole('button', { name: 'Xem & xác nhận' }).click()
-  await staff.page.getByText('DH-0012').first().waitFor()
+  // 3. The notification popup still lists new orders and marks the notification read on click.
+  await staff.page.getByTitle('Thông báo của tôi').click()
+  const inbox = staff.page.getByRole('region', { name: 'Bảng thông báo' })
+  const newOrderNotification = inbox.getByRole('button', { name: /Đơn hàng mới chờ xác nhận/ })
+  await newOrderNotification.waitFor()
+  await shot(staff.page, 'store-alert-new-order.png')
+  await newOrderNotification.click()
+  await inbox.waitFor({ state: 'hidden' })
   assert(staff.state.requests.includes('POST /api/me/notifications/n-1/read'))
-  assert(staff.state.requests.includes('GET /api/orders/order-1'))
   assert.equal(await cards(staff.page).count(), 0)
-  // Cards stay under an open detail popup (they must not cover its buttons): close it before the next alerts.
-  await staff.page.getByRole('dialog').waitFor()
-  await staff.page.keyboard.press('Escape')
-  await staff.page.getByRole('dialog').waitFor({ state: 'hidden' })
-  pass('"Xem & xác nhận" opens the order detail and marks its notification read')
+  pass('The new order remains available in the notification popup and can be marked read')
 
   // 4. Online orders still waiting: "Còn đơn hàng chưa xác nhận" every two minutes; nothing when none waits.
   staff.state.pending = 1
@@ -179,55 +179,60 @@ try {
     note('n-cash', 'PAYMENT_CONFIRMED', 'Đã xác nhận thanh toán', { entityType: 'PAYMENT', entityId: 'pay-cash', orderId: 'order-1' }),
     note('n-paid', 'PAYMENT_CONFIRMED', 'Đã xác nhận thanh toán', { entityType: 'PAYMENT', entityId: 'pay-online', orderId: 'order-1' }))
   await realtime(staff.page)
-  const paid = cards(staff.page).getByRole('alert').filter({ hasText: 'Khách đã thanh toán' })
-  await paid.getByText('DH-0012 · Nguyễn Văn A').waitFor()
-  await paid.getByRole('button', { name: 'Xem đơn' }).waitFor()
+  await staff.page.waitForFunction(() => window.__sounds.includes('/sounds/payment-received.mp3'))
   assert.equal((await sounds(staff.page)).filter(s => s === '/sounds/payment-received.mp3').length, 1)
-  assert.equal(await cards(staff.page).getByRole('alert').count(), 1)
+  assert.equal(await cards(staff.page).count(), 0)
   pass('A payOS payment plays "Khách đã thanh toán"; a cash payment recorded by staff stays silent')
 
   // 6. The Farmer cancels their order → "Khách đã huỷ đơn"; a cancellation by staff → nothing.
   staff.state.orders['order-2'] = order('order-2', 'DH-0013', 'Trần Thị B', 120000, { status: 'CANCELLED', cancelledBy: FARMER_USER, cancelledAt: new Date(NOW).toISOString() })
   staff.state.orders['order-3'] = order('order-3', 'DH-0014', 'Lê Văn C', 90000, { status: 'CANCELLED', cancelledBy: 'user-SALES_STAFF', cancelledAt: new Date(NOW).toISOString() })
-  const order1Reads = () => staff.state.requests.filter(r => r === 'GET /api/orders/order-1').length
+  const order1Reads = () => staff.state.requests.filter(r => r === `GET /api/orders/${firstOrderId}`).length
   const order1Before = order1Reads()
   staff.state.notifications.push(
     note('n-staff-cancel', 'ORDER_STATUS_CHANGED', 'Đơn hàng đã được hủy', { entityType: 'ORDER', entityId: 'order-3', orderId: 'order-3' }),
-    note('n-confirmed', 'ORDER_STATUS_CHANGED', 'Đơn hàng đã được xác nhận', { entityType: 'ORDER', entityId: 'order-1', orderId: 'order-1' }),
+    note('n-confirmed', 'ORDER_STATUS_CHANGED', 'Đơn hàng đã được xác nhận', { entityType: 'ORDER', entityId: firstOrderId, orderId: firstOrderId }),
     note('n-farmer-cancel', 'ORDER_STATUS_CHANGED', 'Đơn hàng đã được hủy', { entityType: 'ORDER', entityId: 'order-2', orderId: 'order-2' }))
   await realtime(staff.page)
-  const cancelled = cards(staff.page).getByRole('alert').filter({ hasText: 'Khách đã huỷ đơn' })
-  await cancelled.getByText('DH-0013 · Trần Thị B').waitFor()
+  await staff.page.waitForFunction(() => window.__sounds.includes('/sounds/order-cancelled.mp3'))
   assert.equal((await sounds(staff.page)).filter(s => s === '/sounds/order-cancelled.mp3').length, 1)
-  assert.equal(await cards(staff.page).getByText('DH-0014', { exact: false }).count(), 0)
+  assert.equal(await cards(staff.page).count(), 0)
+  await staff.page.getByTitle('Thông báo của tôi').click()
+  await inbox.locator('[data-notification-id="n-farmer-cancel"]').getByText('Đơn hàng đã được hủy').waitFor()
+  await inbox.getByRole('button', { name: 'Đóng bảng thông báo' }).click()
   // "Đơn hàng đã được xác nhận" is not a cancellation: the order is not even read.
   assert.equal(order1Reads(), order1Before)
   pass('An order cancelled by its Farmer plays "Khách đã huỷ đơn"; staff cancellations and other status changes stay silent')
 
   // 7. A return request → "Có yêu cầu trả hàng"; its button opens the request.
   staff.state.returns['ret-1'] = { id: 'ret-1', storeId: 'store', returnNumber: 'TH-0001', orderId: 'order-1', orderNumber: 'DH-0012', farmerProfileId: 'farmer-1', customerName: 'Nguyễn Văn A', status: 'REQUESTED', requestedBy: FARMER_USER, requestedAt: new Date(NOW).toISOString(), approvedBy: null, approvedAt: null, receivedBy: null, receivedAt: null, inspectedBy: null, inspectedAt: null, completedAt: null, cancelledBy: null, cancelledAt: null, cancelReason: null, reasonSummary: 'Hàng lỗi', note: null, totalReturnAmount: 70000, totalDebtAdjustment: 0, totalRefundAmount: 70000, items: [], refunds: [] }
-  staff.state.notifications.push(note('n-ret', 'RETURN_REQUESTED', 'Có yêu cầu trả hàng mới', { entityType: 'SALES_RETURN', entityId: 'ret-1', orderId: 'order-1' }))
+  const returnId = '00000000-0000-4000-8000-000000000007'
+  staff.state.returns[returnId] = { ...staff.state.returns['ret-1'], id: returnId }
+  staff.state.notifications.push(note('n-ret', 'RETURN_REQUESTED', 'Có yêu cầu trả hàng mới', { entityType: 'SALES_RETURN', entityId: returnId, orderId: firstOrderId }))
   await realtime(staff.page)
-  const returned = cards(staff.page).getByRole('alert').filter({ hasText: 'Có yêu cầu trả hàng' })
-  await returned.getByText('TH-0001 · Nguyễn Văn A').waitFor()
+  await staff.page.waitForFunction(() => window.__sounds.includes('/sounds/return-requested.mp3'))
   assert.equal((await sounds(staff.page)).filter(s => s === '/sounds/return-requested.mp3').length, 1)
-  await returned.getByRole('button', { name: 'Xem yêu cầu' }).click()
-  await staff.page.waitForURL(url => url.pathname === '/sales/returns/ret-1')
+  assert.equal(await cards(staff.page).count(), 0)
+  await staff.page.getByTitle('Thông báo của tôi').click()
+  await inbox.getByRole('button', { name: /Có yêu cầu trả hàng mới/ }).click()
+  await staff.page.waitForURL(url => url.pathname === '/sales/returns/' + returnId)
   pass('A return request plays "Có yêu cầu trả hàng" and its button opens the request')
 
-  // 8. A second tab of the same computer shows the card but does not ring a second time.
+  // 8. A second tab refreshes its order list without ringing a second time.
   const second = await fixture({ context: staff.context })
   await control(second.page).waitFor()
   staff.state.orders['order-4'] = order('order-4', 'DH-0015', 'Phạm D', 60000)
   staff.state.notifications.push(placed('n-4', 'order-4'))
   const before = (await sounds(staff.page)).length
   await Promise.all([realtime(staff.page), realtime(second.page)])
-  await cards(staff.page).getByText('DH-0015 · Phạm D').waitFor()
-  await cards(second.page).getByText('DH-0015 · Phạm D').waitFor()
+  await second.page.getByText('DH-0015', { exact: true }).first().waitFor()
+  for (const page of [staff.page, second.page]) {
+    assert.equal(await cards(page).count(), 0)
+  }
   assert.equal((await sounds(staff.page)).length - before + (await sounds(second.page)).length, 1)
   assert.deepEqual([...staff.errors, ...second.errors], [])
   await staff.context.close()
-  pass('Two open tabs both show the alert but only one plays the sound')
+  pass('Two open tabs process a new order, but only one plays the sound')
 
   // 9. Two alerts at once play one after the other.
   const both = await fixture({ path: '/sales/payments' })
@@ -242,38 +247,40 @@ try {
   await both.context.close()
   pass('Two alerts arriving together play both recordings, one after the other')
 
-  // 10. A hidden tab rings, shows a Windows notification and blinks its title.
+  // 10. A hidden tab still rings with obsolete desktop settings stored.
   const hidden = await fixture({ hidden: true, settings: { desktop: true } })
   await control(hidden.page).waitFor()
+  const hiddenTitle = await hidden.page.title()
   hidden.state.orders['order-7'] = order('order-7', 'DH-0017', 'Lê Văn C', 90000)
   hidden.state.notifications.push(placed('n-7', 'order-7'))
   await realtime(hidden.page)
-  await hidden.page.waitForFunction(() => window.__desktop.length === 1)
-  const desktop = await hidden.page.evaluate(() => window.__desktop[0])
-  assert.equal(desktop.title, 'Có đơn hàng mới')
-  assert.equal(desktop.body, 'DH-0017 · Lê Văn C · 90.000 đ')
+  await hidden.page.waitForFunction(() => window.__sounds.includes('/sounds/new-order.mp3'))
   assert.deepEqual(await sounds(hidden.page), ['/sounds/new-order.mp3'])
   await hidden.context.clock.runFor(1_100)
-  await hidden.page.waitForFunction(() => document.title === '(1) Có đơn hàng mới')
+  assert.deepEqual(await hidden.page.evaluate(() => window.__desktop), [])
+  assert.equal(await hidden.page.title(), hiddenTitle)
+  assert.equal(await cards(hidden.page).count(), 0)
   await hidden.context.close()
-  pass('In a background tab the alert rings, shows a Windows notification and blinks the tab title')
+  pass('A background tab rings without a Windows notification or a blinking title')
 
-  // 11. Sound blocked by the browser: a prompt, which a click removes.
+  // 11. Sound blocked by the browser can be unlocked from the sound settings.
   const blocked = await fixture({ blockPlay: true })
   await control(blocked.page).waitFor()
   blocked.state.orders['order-8'] = order('order-8', 'DH-0018', 'Phạm D', 50000)
   blocked.state.notifications.push(placed('n-8', 'order-8'))
   await realtime(blocked.page)
-  const prompt = blocked.page.getByRole('alert').filter({ hasText: 'Trình duyệt đang chặn âm thanh thông báo của cửa hàng.' })
-  await prompt.waitFor()
-  await cards(blocked.page).getByText('DH-0018 · Phạm D').waitFor()
+  await blocked.page.getByRole('button', { name: /Âm thanh thông báo: đang bị trình duyệt chặn/ }).click()
+  const unlock = blocked.page.getByRole('dialog', { name: 'Cài đặt âm thanh thông báo' }).getByRole('button', { name: 'Bật âm thanh' })
+  await unlock.waitFor()
+  assert.equal(await cards(blocked.page).count(), 0)
+  assert.equal(await blocked.page.getByRole('alert').filter({ hasText: 'Trình duyệt đang chặn âm thanh thông báo' }).count(), 0)
   await blocked.page.evaluate(() => { window.__blockPlay = false })
-  await prompt.getByRole('button', { name: 'Bật âm thanh' }).click()
-  await prompt.waitFor({ state: 'detached' })
+  await unlock.click()
+  await unlock.waitFor({ state: 'detached' })
   await blocked.context.close()
-  pass('When the browser blocks sound the card still shows and a "Bật âm thanh" prompt unlocks it')
+  pass('The sound settings can unlock audio without a floating warning')
 
-  // 12. One sound switched off: its card shows, nothing plays; the others still play; the choice is kept.
+  // 12. A switched-off sound stays silent while other sounds can play.
   const quiet = await fixture()
   await control(quiet.page).click()
   const dialog = quiet.page.getByRole('dialog', { name: 'Cài đặt âm thanh thông báo' })
@@ -285,7 +292,8 @@ try {
   quiet.state.orders['order-9'] = order('order-9', 'DH-0019', 'Võ E', 75000)
   quiet.state.notifications.push(placed('n-9', 'order-9'))
   await realtime(quiet.page)
-  await cards(quiet.page).getByText('DH-0019 · Võ E').waitFor()
+  await quiet.page.getByText('DH-0019', { exact: true }).first().waitFor()
+  assert.equal(await cards(quiet.page).count(), 0)
   assert.deepEqual(await sounds(quiet.page), ['/sounds/order-cancelled.mp3'])
   const stored = JSON.parse(await quiet.page.evaluate(() => localStorage.getItem('agrisage_store_alert_settings')))
   assert.equal(stored.sounds.newOrder, false)

@@ -2,9 +2,9 @@ import { api, apiBlob } from './client'
 import { buildQuery } from './stockApi'
 import type { Paged, Uuid } from './types'
 
-/** Goods receipts and the Excel import (flow L4, F4.3). All routes need Operate (Admin, Store Owner, Sales). Only DRAFT receipts change. */
+/** Goods receipts and the Excel import (flow L4, F4.3). Draft operations are available to Admin, Store Owner and Sales. */
 
-export type ReceiptStatus = 'DRAFT' | 'CONFIRMED' | 'CANCELLED'
+export type ReceiptStatus = 'DRAFT' | 'PENDING_APPROVAL' | 'REJECTED' | 'CONFIRMED' | 'CANCELLED' | 'REVERSED'
 
 export interface GoodsReceiptListItem {
   id: Uuid
@@ -19,6 +19,7 @@ export interface GoodsReceiptListItem {
 }
 
 export interface GoodsReceiptItem {
+  returnedBaseQuantity?: number
   id: Uuid
   storeProductId: Uuid
   sku: string
@@ -41,6 +42,9 @@ export interface GoodsReceiptItem {
 }
 
 export interface GoodsReceipt {
+  corrections?: { id: string; movementNumber: string; reasonCode: string; postedAt: string }[]
+  supplierDeliveryReference?: string | null
+  purchasePlanId?: string | null
   id: Uuid
   receiptNumber: string
   supplierId: Uuid
@@ -60,6 +64,7 @@ export interface GoodsReceipt {
   cancelledAt: string | null
   cancelledBy: Uuid | null
   cancelReason: string | null
+  rejectionReason?: string | null
   stockMovementId: Uuid | null
   items: GoodsReceiptItem[]
 }
@@ -68,6 +73,8 @@ export interface ReceiptHeaderInput {
   supplierId: Uuid
   receivedAt?: string | null
   supplierInvoiceNumber?: string | null
+  supplierDeliveryReference?: string | null
+  purchasePlanId?: string
   supplierInvoiceDate?: string | null
   note?: string | null
 }
@@ -112,6 +119,8 @@ function importForm(header: ReceiptHeaderInput, file: File): FormData {
   form.append('supplierId', header.supplierId)
   if (header.receivedAt) form.append('receivedAt', header.receivedAt)
   if (header.supplierInvoiceNumber) form.append('supplierInvoiceNumber', header.supplierInvoiceNumber)
+  if (header.supplierDeliveryReference) form.append('supplierDeliveryReference', header.supplierDeliveryReference)
+  if (header.purchasePlanId) form.append('purchasePlanId', header.purchasePlanId)
   if (header.supplierInvoiceDate) form.append('supplierInvoiceDate', header.supplierInvoiceDate)
   if (header.note) form.append('note', header.note)
   return form
@@ -124,7 +133,7 @@ export const goodsReceiptsApi = {
   get: (id: Uuid) => api<GoodsReceipt>(`/api/goods-receipts/${id}`),
 
   /** An empty DRAFT with its header; lines are added afterwards. */
-  create: (header: ReceiptHeaderInput) =>
+  create: (header: ReceiptHeaderInput & { operationKey?: string }) =>
     api<GoodsReceipt>('/api/goods-receipts', { method: 'POST', body: JSON.stringify({ ...header, items: [] }) }),
 
   updateHeader: (id: Uuid, header: ReceiptHeaderInput & { receivedAt: string }) =>
@@ -138,13 +147,23 @@ export const goodsReceiptsApi = {
 
   removeItem: (id: Uuid, itemId: Uuid) => api<GoodsReceipt>(`/api/goods-receipts/${id}/items/${itemId}`, { method: 'DELETE' }),
 
-  /** Creates or finds the lots, adds the stock at cost and posts a STOCK_IN movement. */
-  confirm: (id: Uuid) => api<GoodsReceipt>(`/api/goods-receipts/${id}/confirm`, { method: 'POST' }),
+  submit: (id: Uuid) => api<GoodsReceipt>(`/api/goods-receipts/${id}/submit`, { method: 'POST' }),
 
-  /** DRAFT only; a confirmed receipt is corrected with an adjustment. */
+  reject: (id: Uuid, reason: string) =>
+    api<GoodsReceipt>(`/api/goods-receipts/${id}/reject`, { method: 'POST', body: JSON.stringify({ reason }) }),
+
+  /** Store Owner approval posts the pending receipt to inventory. */
+  confirm: (id: Uuid) => api<GoodsReceipt>(`/api/goods-receipts/${id}/confirm`, { method: 'POST' }),
+  correct: (id: Uuid, reverse: boolean, body: { reason: string; operationKey: string;
+    resolution?: 'REFUND' | 'REPLACEMENT';
+    lines?: { receiptItemId: string; baseQuantity: number }[] }) =>
+    api<{ id: Uuid; movementNumber: string }>(`/api/goods-receipts/${id}/${reverse ? 'reverse' : 'supplier-returns'}`,
+      { method: 'POST', body: JSON.stringify(body) }),
+
+  /** Cancel an editable receipt. */
   cancel: (id: Uuid, reason?: string) => api<GoodsReceipt>(`/api/goods-receipts/${id}/cancel`, { method: 'POST', body: JSON.stringify({ reason: reason || null }) }),
 
-  /** Soft delete of a DRAFT. */
+  /** Soft delete an editable receipt. */
   remove: (id: Uuid) => api<void>(`/api/goods-receipts/${id}`, { method: 'DELETE' }),
 
   downloadTemplate: () => apiBlob('/api/goods-receipts/import-template'),

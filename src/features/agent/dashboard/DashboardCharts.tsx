@@ -16,11 +16,11 @@ import { useReportData } from '@/features/agent/reports/useReportData'
 import { periodProblem } from '@/features/agent/reports/reportFilters'
 import { formatQtyUnit, rangeDays } from '@/utils/units'
 import { formatDay, todayVn } from '@/utils/creditLabels'
-import { replenishmentApi, type ExpiryRiskPage, type VelocityItem, type VelocityPage } from '@/api/replenishmentApi'
+import { replenishmentApi, type ExpiryRiskPage } from '@/api/replenishmentApi'
 import { formatVnd } from '@/utils/money'
 
 export interface DashboardLinks {
-  orders?: string; payments?: string; products?: string; debts?: string; planning?: string; expiry?: string; customers?: string
+  orders?: string; payments?: string; products?: string; debts?: string; expiry?: string; customers?: string
   inventory?: string; purchases?: string; advisory?: string; diagnosis?: string
 }
 
@@ -522,45 +522,29 @@ function DebtGroupsPanel({ report, to }: { report: Report<DebtByGroupReport>; to
 
 // ---- What sells, what is about to expire, who buys -------------------------------------------------------------------------
 
-/** Below this many days of stock (at the period's sales pace) a best seller is flagged before it runs out. */
-const LOW_STOCK_DAYS = 14
-
-function StockBadge({ item }: { item?: VelocityItem }) {
-  if (!item) return null
-  if (item.sellableBaseQuantity <= 0) return <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-rose-50 px-1.5 py-0.5 text-xs font-medium text-rose-700"><TriangleAlert size={12} aria-hidden="true" />Hết hàng</span>
-  if (item.daysOfStock !== null && item.daysOfStock < LOW_STOCK_DAYS) return <span title={`Còn đủ bán khoảng ${num(item.daysOfStock)} ngày`} className="inline-flex shrink-0 items-center gap-1 rounded-md bg-amber-50 px-1.5 py-0.5 text-xs font-medium text-amber-800"><Clock size={12} aria-hidden="true" />Sắp hết · {num(item.daysOfStock)} ngày</span>
-  return null
-}
-
-function TopProductsPanel({ report, velocity, to, limit = 10, className }: { report: Report<RevenueReport>; velocity: Report<VelocityPage>; to?: string; limit?: number; className?: string }) {
+function TopProductsPanel({ report, to, limit = 10, className }: { report: Report<RevenueReport>; to?: string; limit?: number; className?: string }) {
   const rows = (report.data?.rows ?? []).filter(row => row.netSales > 0)
   const top = rows[0]
-  const pace = new Map((velocity.data?.items ?? []).map(item => [item.storeProductId, item]))
-  const lowCount = rows.filter(row => { const item = pace.get(row.key); return item && (item.sellableBaseQuantity <= 0 || (item.daysOfStock !== null && item.daysOfStock < LOW_STOCK_DAYS)) }).length
   return <Panel label="Sản phẩm bán chạy" to={to} className={className}
     headline={limit === 5 ? undefined : top ? <span className="min-w-0 truncate" title={top.label}>{top.label}</span> : report.data ? undefined : placeholder(report, 'w-48')}
-    sub={limit !== 5 && top ? <>dẫn đầu, {shortVnd(top.netSales)}</> : undefined}
-    aside={lowCount > 0 ? <span className="inline-flex items-center gap-1 rounded-md bg-amber-50 px-2 py-1 text-xs font-medium text-amber-800"><Clock size={12} aria-hidden="true" />{num(lowCount)} sắp hết hàng</span> : undefined}>
+    sub={limit !== 5 && top ? <>dẫn đầu, {shortVnd(top.netSales)}</> : undefined}>
     <Body state={report} empty={() => !top} emptyText="Chưa có sản phẩm bán ra trong kỳ này.">
       {() => <div className="mt-4">
-        <div aria-hidden="true" className="grid grid-cols-[1.5rem_minmax(0,1fr)_5.5rem_4.5rem] gap-x-3 border-b border-zinc-100 pb-2 text-xs text-zinc-500"><span>#</span><span>Sản phẩm</span><span className="text-right">Đã bán</span><span className="text-right">Doanh thu</span></div>
+        <div aria-hidden="true" className="grid grid-cols-[1.5rem_minmax(0,1fr)_5.5rem] gap-x-3 border-b border-zinc-100 pb-2 text-xs text-zinc-500"><span>#</span><span>Sản phẩm</span><span className="text-right">Doanh thu</span></div>
         <ol className="divide-y divide-zinc-50">
-          {rows.slice(0, limit).map((row, index) => {
-            const item = pace.get(row.key)
-            return <li key={row.key} className="grid grid-cols-[1.5rem_minmax(0,1fr)_5.5rem_4.5rem] items-center gap-x-3 py-2 text-sm">
+          {rows.slice(0, limit).map((row, index) => (
+            <li key={row.key} className="grid grid-cols-[1.5rem_minmax(0,1fr)_5.5rem] items-center gap-x-3 py-2 text-sm">
               <span className="tabular-nums text-zinc-400">{index + 1}</span>
               <span className="min-w-0">
-                <span className="flex min-w-0 flex-col items-start gap-1 sm:flex-row sm:flex-wrap sm:items-center sm:gap-2"><span title={row.label} className="max-w-full font-medium text-zinc-900 [overflow-wrap:anywhere]">{row.label}</span><StockBadge item={item} /></span>
+                <span title={row.label} className="max-w-full font-medium text-zinc-900 [overflow-wrap:anywhere]">{row.label}</span>
                 <span className="block text-xs text-zinc-500">{num(row.orderCount)} đơn</span>
                 {/* Revenue against the leader, so the ranking reads at a glance; the figure stays in the last column. */}
                 <span aria-hidden="true" className="mt-1.5 block h-1.5 w-full max-w-64 rounded-full" style={{ backgroundColor: C.track }}><span className="block h-full rounded-full" style={{ width: `${Math.max(row.netSales / top.netSales * 100, 2)}%`, backgroundColor: C.accent }} /></span>
               </span>
-              <span className="text-right text-xs tabular-nums text-zinc-600">{item ? formatQtyUnit(item.soldBaseQuantity, item.baseUnit) : '—'}</span>
               <span title={formatVnd(row.netSales)} className="text-right font-semibold tabular-nums text-zinc-900">{shortVnd(row.netSales)}</span>
             </li>
-          })}
+          ))}
         </ol>
-        <p className="mt-2 text-xs text-zinc-500">Doanh thu theo kỳ đã chọn. Số lượng bán và cảnh báo "sắp hết" tính theo tốc độ bán của {velocity.data ? `${num(rangeDays(velocity.data.fromDate, velocity.data.toDate))} ngày gần nhất` : 'các ngày gần nhất'}.</p>
       </div>}
     </Body>
   </Panel>
@@ -918,10 +902,6 @@ export default function DashboardCharts({ fromDate, toDate, links = {}, manager 
   const aging = useReport(useCallback((signal: AbortSignal) => reportsApi.getDebtAging({}, signal), []), opened('overview', 'debt'))
   const expiry = useReport(useCallback((signal: AbortSignal) => replenishmentApi.expiryRisk({ withinDays: EXPIRY_WINDOW_DAYS, page: 1, pageSize: 3 }, signal), []), opened('stock'))
   const topProducts = useReport(useCallback((signal: AbortSignal) => businessReportsApi.revenue({ fromDate, toDate, groupBy: 'PRODUCT', page: 1, pageSize: 10 }, signal), [fromDate, toDate]), inPeriod('overview'))
-  // Sales pace over the period's length (the API takes 14 to 365 days, counted back from today), for the units sold and the
-  // days of stock left next to each best seller.
-  const paceDays = Math.min(365, Math.max(14, rangeDays(fromDate, toDate)))
-  const velocity = useReport(useCallback((signal: AbortSignal) => replenishmentApi.velocity({ historyDays: paceDays, page: 1, pageSize: 100 }, signal), [paceDays]), inPeriod('overview'))
   // The manager view's money and advice panels (2026-11-23). The admin dashboard does not show them, so it does not ask.
   const managerOnly = manager ? null : 'Chỉ có ở dashboard chủ cửa hàng.'
   const valuation = useReport(useCallback((signal: AbortSignal) => inventoryReportsApi.getValuation({}, signal), []), managerOnly ?? opened('stock'))
@@ -946,7 +926,7 @@ export default function DashboardCharts({ fromDate, toDate, links = {}, manager 
         <Figures label="Chỉ số chính" title={comparedWith(summary)} className="grid-cols-2 xl:grid-cols-4" figures={[figures.netSales, figures.grossProfit, figures.received, receivablesFigure(aging)]} />
         <div className="grid gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
           <TrendPanel trend={trend} requested={granularity} ordersTo={links.orders} idle={tab !== 'overview'} />
-          <TopProductsPanel report={topProducts} velocity={velocity} to={links.planning} limit={5} />
+          <TopProductsPanel report={topProducts} to={links.products} limit={5} />
         </div>
         {overview}
       </>,
@@ -1015,7 +995,7 @@ export default function DashboardCharts({ fromDate, toDate, links = {}, manager 
       <DebtGroupsPanel report={debtGroups} to={links.debts} />
     </div>
     <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-4">
-      <TopProductsPanel report={topProducts} velocity={velocity} to={links.planning} className="xl:col-span-2" />
+      <TopProductsPanel report={topProducts} to={links.products} className="xl:col-span-2" />
       <ExpiryPanel report={expiry} to={links.expiry} />
       <TopCustomersPanel report={topCustomers} to={links.customers} />
     </div>

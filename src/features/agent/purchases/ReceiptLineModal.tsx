@@ -5,8 +5,10 @@ import { useEffect, useMemo, useState } from 'react'
 import { describeError } from '@/api/client'
 import { goodsReceiptsApi, type GoodsReceipt, type GoodsReceiptItem } from '@/api/goodsReceiptsApi'
 import { productLookupApi, type ProductDetail, type StoreProductRef } from '@/api/productLookupApi'
+import { purchasePlansApi, type PurchasePlan } from '@/api/purchasePlansApi'
 import DetailModal from '@/components/ui/DetailModal'
 import { useToast } from '@/context/ToastContext'
+import { usePermission } from '@/context/PermissionContext'
 import { formatVnd } from '@/utils/money'
 import { formatQty, todayInput, unitLabel } from '@/utils/units'
 import StoreProductSearch from './StoreProductSearch'
@@ -15,6 +17,7 @@ import ReceiptLotPicker from './ReceiptLotPicker'
 
 interface ReceiptLineModalProps {
   receiptId: string
+  purchasePlanId?: string | null
   /** The line being edited; null adds a new one (product and packaging are chosen). */
   item: GoodsReceiptItem | null
   onClose: () => void
@@ -24,8 +27,9 @@ interface ReceiptLineModalProps {
 const inputClassName =
   'w-full h-10 px-3 rounded-lg border border-slate-200 text-sm text-slate-900 placeholder:text-slate-400 focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 transition-colors disabled:bg-slate-50'
 
-export default function ReceiptLineModal({ receiptId, item, onClose, onSaved }: ReceiptLineModalProps) {
+export default function ReceiptLineModal({ receiptId, purchasePlanId, item, onClose, onSaved }: ReceiptLineModalProps) {
   const { showToast } = useToast()
+  const { has } = usePermission()
   const editing = item !== null
 
   const [picked, setPicked] = useState<StoreProductRef | null>(null)
@@ -42,6 +46,47 @@ export default function ReceiptLineModal({ receiptId, item, onClose, onSaved }: 
   const [expiry, setExpiry] = useState(item?.expiryDate ?? '')
   const [note, setNote] = useState(item?.note ?? '')
   const [busy, setBusy] = useState(false)
+  const [plan, setPlan] = useState<PurchasePlan | null>(null)
+  const [planError, setPlanError] = useState(false)
+  const [choosingPlanProduct, setChoosingPlanProduct] = useState(false)
+  const showPlanProducts = !!purchasePlanId && !editing && has('REPLENISHMENT.READ')
+
+  useEffect(() => {
+    if (!showPlanProducts || !purchasePlanId) return
+    const controller = new AbortController()
+    purchasePlansApi.get(purchasePlanId, controller.signal).then(result => {
+      if (!controller.signal.aborted) setPlan(result)
+    }).catch(() => { if (!controller.signal.aborted) setPlanError(true) })
+    return () => controller.abort()
+  }, [purchasePlanId, showPlanProducts])
+
+  const planReceipt = plan?.receipts.find(receipt => receipt.id === receiptId)
+  const candidates = plan?.lines.map(line => ({
+    ...line,
+    availableForReceipt: line.remainingBaseQuantity - (planReceipt?.lines ?? [])
+      .filter(received => received.storeProductId === line.storeProductId).reduce((sum, received) => sum + received.baseQuantity, 0),
+  })).filter(line => line.availableForReceipt > 0) ?? []
+  const plannedLine = candidates.find(line => line.storeProductId === picked?.id)
+
+  function pickProduct(product: StoreProductRef, packaging = '') {
+    setPicked(product)
+    setPackagingId(packaging)
+    setProductLoading(true)
+    setProductError('')
+  }
+
+  async function pickPlannedProduct(id: string) {
+    const line = candidates.find(entry => entry.storeProductId === id)
+    if (!line) return
+    setChoosingPlanProduct(true)
+    try {
+      pickProduct(await productLookupApi.getStoreProduct(id), line.productPackagingId)
+    } catch (error) {
+      showToast(describeError(error, 'Không tải được sản phẩm trong kế hoạch'), 'error')
+    } finally {
+      setChoosingPlanProduct(false)
+    }
+  }
 
   // Do not save until the product's lot/expiry requirements have been loaded.
   useEffect(() => {
@@ -79,8 +124,9 @@ export default function ReceiptLineModal({ receiptId, item, onClose, onSaved }: 
   if (!editing && !picked) problem = 'Chọn sản phẩm.'
   else if (productError) problem = productError
   else if (productLoading || !product) problem = 'Đang tải quy định số lô và hạn dùng của sản phẩm...'
-  else if (!editing && !packagingId) problem = 'Chọn quy cách nhập.'
+  else if (!editing && (!packagingId || !purchasePackagings.some(packaging => packaging.id === packagingId))) problem = 'Chọn quy cách nhập.'
   else if (quantity !== '' && !qtyOk) problem = 'Số lượng phải là số nguyên từ 1 trở lên.'
+  else if (plannedLine && qtyOk && qty * conversion > plannedLine.availableForReceipt) problem = 'Số lượng thực nhận vượt phần còn thiếu của kế hoạch.'
   else if (cost.trim() !== '' && !costOk) problem = 'Đơn giá nhập tối đa 2 chữ số thập phân, không âm.'
   else if (needLot && lotMode === 'existing' && !selectedLotId) problem = 'Chọn lô trùng với số lô và hạn dùng trên hàng thực nhận.'
   else if (needLot && lot.trim() === '') problem = 'Nhập LOT / Batch / Số lô in trên bao bì. Nếu không đọc được, cần xác minh với nhà cung cấp.'
@@ -156,14 +202,17 @@ export default function ReceiptLineModal({ receiptId, item, onClose, onSaved }: 
         </div>
       ) : (
         <div className="space-y-1">
-          <label className="text-sm font-medium text-slate-700">Sản phẩm *</label>
-          <StoreProductSearch
-            onPick={(p) => {
-              setPicked(p)
-              setProductLoading(true)
-              setProductError('')
-            }}
-          />
+          {showPlanProducts && !planError ? <>
+            <label htmlFor="rl-plan-product" className="text-sm font-medium text-slate-700">Sản phẩm trong kế hoạch *</label>
+            <Select id="rl-plan-product" className={inputClassName} value="" disabled={!plan || choosingPlanProduct || !candidates.length}
+              onChange={event => void pickPlannedProduct(event.target.value)}>
+              <option value="">{!plan ? 'Đang tải kế hoạch…' : candidates.length ? 'Chọn sản phẩm còn thiếu' : 'Không còn mặt hàng cần nhận thêm'}</option>
+              {candidates.map(line => <option key={line.storeProductId} value={line.storeProductId}>{line.productName} · {line.sku}</option>)}
+            </Select>
+          </> : <>
+            <label className="text-sm font-medium text-slate-700">Sản phẩm *</label>
+            <StoreProductSearch onPick={pickProduct} />
+          </>}
         </div>
       )}{!editing && picked ? (
         <div className="space-y-1">
@@ -178,6 +227,7 @@ export default function ReceiptLineModal({ receiptId, item, onClose, onSaved }: 
               </option>
             ))}
           </Select>
+          {plannedLine && <p className="text-xs text-on-surface-variant">Có thể nhập thêm trong đợt này {formatQty(plannedLine.availableForReceipt)} {unitLabel(plannedLine.baseUnit)}</p>}
         </div>
       ) : null}{product && <fieldset className="space-y-3 rounded-xl border border-slate-200 p-3 sm:p-4" disabled={busy}>
           <legend className="px-1 text-sm font-semibold text-slate-800">Thông tin lô hàng</legend>

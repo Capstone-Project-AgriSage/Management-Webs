@@ -24,7 +24,7 @@ export default function StockMovementDetail({ id, onClose, onMovement }: {
   }, [id, retry])
   const detail = result?.id === id ? result.data : undefined
   const error = result?.id === id ? result.error : undefined
-  return <DetailModal open onClose={onClose} widthClassName="max-w-5xl">
+  return <DetailModal open onClose={onClose} widthClassName="max-w-4xl">
     <ModalLayout header={<div>
       <h3 className="text-lg font-semibold">{detail ? `Phiếu kho ${detail.movementNumber}` : 'Chi tiết phiếu kho'}</h3>
       {detail && <p className="text-sm text-on-surface-variant">

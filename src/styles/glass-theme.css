@@ -79,6 +79,30 @@ body { background: #ffffff; }
   .agrisage-glass-app .agrisage-list-toolbar[data-layout=grid] { grid-template-columns: minmax(0, 1fr); }
 }
 .agrisage-glass-app .agrisage-list-toolbar .agrisage-date-input { min-height: 54px; padding-inline: 14px; }
+.agrisage-glass-app .agrisage-list-toolbar[data-layout=compact] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-areas: none;
+  gap: 10px 12px;
+  align-items: end;
+  padding: 12px;
+}
+.agrisage-glass-app .agrisage-list-toolbar[data-layout=compact] > .agrisage-search,
+.agrisage-glass-app .agrisage-list-toolbar[data-layout=compact] > .agrisage-list-actions { grid-area: auto; grid-column: 1 / -1; }
+.agrisage-glass-app .agrisage-list-toolbar[data-layout=compact] > .agrisage-list-filters { display: contents; }
+.agrisage-glass-app .agrisage-list-toolbar[data-layout=compact] > .agrisage-list-filters > :only-child { grid-column: auto; }
+.agrisage-glass-app .agrisage-list-toolbar[data-layout=compact] > .agrisage-list-actions { justify-content: flex-end; }
+.agrisage-glass-app .agrisage-list-toolbar[data-layout=compact] .agrisage-date-input,
+.agrisage-glass-app .agrisage-list-toolbar[data-layout=compact] .agrisage-clear-filters { min-height: 44px; }
+@media (min-width: 768px) {
+  .agrisage-glass-app .agrisage-list-toolbar[data-layout=compact] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .agrisage-glass-app .agrisage-list-toolbar[data-layout=compact] > .agrisage-search,
+  .agrisage-glass-app .agrisage-list-toolbar[data-layout=compact] > .agrisage-list-actions { grid-column: auto; }
+}
+@media (min-width: 1280px) {
+  .agrisage-glass-app .agrisage-list-toolbar[data-layout=compact] {
+    grid-template-columns: minmax(10rem, 1.4fr) minmax(7rem, .9fr) minmax(9rem, 1.2fr) repeat(2, minmax(7rem, .8fr)) auto;
+  }
+}
 .agrisage-glass-app .agrisage-list-actions :is(button, a) { min-height: 46px; padding-inline: 16px; border-radius: 12px; }
 .agrisage-glass-app .agrisage-clear-filters { color: #29493a; border-color: #e2e8f0; background: #ffffff; box-shadow: var(--glass-shadow); }
 .agrisage-glass-app .agrisage-clear-filters:hover { background: #f8fafc; }

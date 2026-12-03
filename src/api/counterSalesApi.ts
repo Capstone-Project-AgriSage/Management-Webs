@@ -9,7 +9,7 @@ export const counterSalesApi = {
     })
   },
   
-  sell: (data: CounterSaleRequest) => {
+  sell: (data: CounterSaleRequest & { operationKey?: string }) => {
     return api<CounterSaleResponse>('/api/counter-sales', {
       method: 'POST',
       body: JSON.stringify(data),

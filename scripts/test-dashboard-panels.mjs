@@ -50,13 +50,6 @@ async function session(mode = 'normal') {
       const total = rows.reduce((sum, row) => sum + row.netSales, 0)
       return json({ fromDate: query.fromDate, toDate: query.toDate, groupBy: by, rows, page: 1, pageSize: Number(query.pageSize || 20), totalCount: rows.length, totalPages: 1, totals: metrics(total || 0, 1) })
     }
-    if (path === '/api/reports/inventory-turnover') return json({
-      items: empty ? [] : [
-        { storeProductId: 'sp-tilt', sku: 'TILT', productName: 'Tilt Super 300EC', baseUnit: 'BOTTLE', soldBaseQuantity: 30, onHandBaseQuantity: 4, sellableBaseQuantity: 4, averageDailySales: 1, daysOfStock: 4, lastSaleDate: vnToday, velocity: 'FAST', dataStatus: 'OK' },
-        { storeProductId: 'sp-ure', sku: 'URE', productName: 'Đạm Phú Mỹ', baseUnit: 'KG', soldBaseQuantity: 120, onHandBaseQuantity: 2000, sellableBaseQuantity: 2000, averageDailySales: 4, daysOfStock: 500, lastSaleDate: vnToday, velocity: 'SLOW', dataStatus: 'OK' },
-        { storeProductId: 'sp-chess', sku: 'CHESS', productName: 'Chess 50WG', baseUnit: 'PACK', soldBaseQuantity: 10, onHandBaseQuantity: 0, sellableBaseQuantity: 0, averageDailySales: .3, daysOfStock: 0, lastSaleDate: vnToday, velocity: 'FAST', dataStatus: 'OK' },
-      ], page: 1, pageSize: 100, totalCount: 3, totalPages: 1, summary: { products: 3, fast: 2, slow: 1, noSales: 0 }, fromDate: addDays(vnToday, -30), toDate: addDays(vnToday, -1),
-    })
     if (path === '/api/inventory/expiry-risk') return json({
       items: empty ? [] : [
         { inventoryLotId: 'lot-1', storeProductId: 'sp-beam', sku: 'BEAM', productName: 'Beam 75WP', baseUnit: 'PACK', lotNumber: 'BM2411-07', expiryDate: addDays(vnToday, -2), lotStatus: 'ACTIVE', onHandBaseQuantity: 6, reservedBaseQuantity: 0, atRiskBaseQuantity: 6, atRiskValue: 180000, dataStatus: 'OK' },
@@ -157,20 +150,17 @@ try {
   await revenueTrend.waitFor()
   pass('The trend switches between revenue and delivered orders in one chart')
 
-  // Best sellers: ranked by the period's net sales, with units sold and a stock warning from the sales pace.
   const items = best.getByRole('listitem')
   assert.equal(await items.count(), 3)
-  assert.match(await items.nth(0).innerText(), /Tilt Super 300EC[\s\S]*Sắp hết · 4 ngày[\s\S]*12 đơn[\s\S]*30 chai/)
-  assert.match(await items.nth(1).innerText(), /Đạm Phú Mỹ[\s\S]*9 đơn[\s\S]*120 kg/)
-  assert.doesNotMatch(await items.nth(1).innerText(), /Sắp hết|Hết hàng/, 'plenty in stock: no warning')
-  assert.match(await items.nth(2).innerText(), /Chess 50WG[\s\S]*Hết hàng/)
-  assert.match(await best.innerText(), /2 sắp hết hàng/)
-  assert.equal(await best.getByRole('link', { name: 'Xem chi tiết: Sản phẩm bán chạy' }).getAttribute('href'), '/agent/inventory/reports/planning')
+  assert.match(await items.nth(0).innerText(), /Tilt Super 300EC[\s\S]*12 đơn/)
+  assert.match(await items.nth(1).innerText(), /Đạm Phú Mỹ[\s\S]*9 đơn/)
+  assert.match(await items.nth(2).innerText(), /Chess 50WG/)
+  assert.doesNotMatch(await best.innerText(), /Sắp hết|Hết hàng/i)
+  assert.equal(await best.getByRole('link', { name: 'Xem chi tiết: Sản phẩm bán chạy' }).getAttribute('href'), '/agent/products')
   const revenueBy = by => state.requests.filter(request => request.path === '/api/reports/revenue' && request.query.groupBy === by)
   assert.equal(revenueBy('PRODUCT').at(-1).query.pageSize, '10')
-  const pace = state.requests.filter(request => request.path === '/api/reports/inventory-turnover').at(-1)
-  assert.ok(Number(pace.query.historyDays) >= 14 && Number(pace.query.historyDays) <= 365, 'the pace uses 14 to 365 days, as the API requires')
-  pass('Best sellers show sales, units sold, low-stock and out-of-stock warnings, and link to the planning report')
+  assert.ok(!state.requests.some(request => request.path === '/api/reports/inventory-turnover'))
+  pass('Best sellers show period revenue and link to products')
 
   // Stock tab: what is in stock today first, then the period's purchases, each under its own heading.
   const stockTab = await openTab(page, 'Kho hàng')
@@ -182,10 +172,10 @@ try {
   assert.match(await expiry.innerText(), /350K/)
   assert.match(await expiry.innerText(), new RegExp(`Hết hạn ${dmy(addDays(vnToday, -2)).slice(0, 5)}`))
   assert.match(await expiry.innerText(), /TS2411-09[\s\S]*còn 3 ngày/)
-  assert.equal(await expiry.getByRole('link').getAttribute('href'), '/agent/inventory/reports/planning?tab=expiry')
+  assert.equal(await expiry.getByRole('link').getAttribute('href'), '/agent/inventory/reports/planning')
   const expiryRequest = state.requests.filter(request => request.path === '/api/inventory/expiry-risk').at(-1)
   assert.equal(expiryRequest.query.withinDays, '30')
-  pass('Expiring lots show the count, the value at risk and the nearest lots, and link to the expiry tab')
+  pass('Expiring lots show the count, the value at risk and the nearest lots, and link to the expiry report')
 
   // Stock and purchases: the money in stock now (with what has expired) and the period's purchases by supplier.
   const stock = page.getByRole('region', { name: 'Giá trị tồn kho', exact: true })
@@ -321,12 +311,14 @@ try {
   assert.match(await debt.innerText(), /3\.000\.000 đ/)
   pass('Responsive layout has no page overflow on any tab; date filters update period reports and preserve current debt')
 
-  // The expiry link opens the planning report on its expiry tab.
   await openTab(page, 'Kho hàng')
   await expiry.getByRole('link').click()
-  await page.getByRole('tab', { name: 'Rủi ro hạn dùng' }).waitFor()
-  assert.equal(await page.getByRole('tab', { name: 'Rủi ro hạn dùng' }).getAttribute('aria-selected'), 'true')
-  pass('?tab=expiry opens the expiry risk tab')
+  await page.getByRole('columnheader', { name: 'Lượng rủi ro' }).waitFor()
+  await page.goto(`${base}/agent/inventory/planning?section=health`)
+  await page.getByRole('columnheader', { name: 'Lượng rủi ro' }).waitFor()
+  assert.equal(await page.getByRole('tab', { name: 'Vòng quay và tuổi tồn' }).count(), 0)
+  assert.ok(!state.requests.some(request => request.path === '/api/reports/inventory-health'))
+  pass('The expiry link and legacy inventory health address open the expiry report')
 
   // An address with ?tab= opens that tab, and only its reports (plus the overview's figures it shares) are asked for.
   state.requests.length = 0

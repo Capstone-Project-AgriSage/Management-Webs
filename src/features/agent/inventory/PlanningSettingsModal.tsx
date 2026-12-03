@@ -18,7 +18,7 @@ export default function PlanningSettingsModal({ id, onClose, onSaved }: { id: st
   const [method, setMethod] = useState<ReplenishmentMethod>('MIN_MAX')
   const [values, setValues] = useState({
     minimum: '', target: '', lead: '7', safety: '0', coverage: '14', fallbackMinimum: '',
-    supplier: '', enabled: true,
+    supplier: '', enabled: true, maximum: '',
   })
   useEffect(() => {
     const controller = new AbortController()
@@ -30,7 +30,7 @@ export default function PlanningSettingsModal({ id, onClose, onSaved }: { id: st
         lead: String(p.replenishment.leadTimeDays), safety: String(p.replenishment.safetyStockBase),
         coverage: String(p.replenishment.targetCoverageDays), enabled: p.replenishment.enabled,
         fallbackMinimum: p.replenishment.fallbackMinStockLevelBase?.toString() ?? '',
-        supplier: p.replenishment.preferredSupplierId ?? '' })
+        supplier: p.replenishment.preferredSupplierId ?? '', maximum: p.replenishment.maxStockLevelBase?.toString() ?? '' })
     }).catch(err => { if (!controller.signal.aborted) setError(describeError(err, 'Không tải được cấu hình.')) })
     return () => controller.abort()
   }, [id])
@@ -60,6 +60,7 @@ export default function PlanningSettingsModal({ id, onClose, onSaved }: { id: st
     if (!product || busy) return
     const integer = (value: string) => value.trim() !== '' && Number.isSafeInteger(Number(value)) && Number(value) >= 0
     if (!integer(values.lead)
+      || (values.maximum !== '' && !integer(values.maximum))
       || (method === 'DEMAND_BASED' && ![values.safety, values.coverage].every(integer))
       || (method === 'DEMAND_BASED' && values.fallbackMinimum !== '' && !integer(values.fallbackMinimum))
       || (method === 'MIN_MAX' && [values.minimum, values.target].some(value => value !== '' && !integer(value)))) {
@@ -77,6 +78,8 @@ export default function PlanningSettingsModal({ id, onClose, onSaved }: { id: st
           safetyStockBase: method === 'DEMAND_BASED' ? Number(values.safety) : product.replenishment.safetyStockBase,
           targetCoverageDays: method === 'DEMAND_BASED' ? Number(values.coverage) : product.replenishment.targetCoverageDays,
           preferredSupplierId: values.supplier || null,
+          ...(values.maximum !== (product.replenishment.maxStockLevelBase?.toString() ?? '')
+            ? { maxStockLevelBase: numberOrNull(values.maximum), updateMaxStockLevel: true } : {}),
           fallbackMinStockLevelBase: method === 'DEMAND_BASED' ? numberOrNull(values.fallbackMinimum)
             : product.replenishment.fallbackMinStockLevelBase ?? null,
         } })
@@ -113,6 +116,10 @@ export default function PlanningSettingsModal({ id, onClose, onSaved }: { id: st
           </span>
         </label>}
       </div>
+      <label className="block space-y-1 text-sm font-medium">Ngưỡng cảnh báo tồn tối đa
+        <input className={input} type="number" min={0} step={1} value={values.maximum} disabled={busy}
+          onChange={e => setValues(v => ({ ...v, maximum: e.target.value }))} />
+      </label>
       <label className="block space-y-1 text-sm font-medium">Thời gian chờ nhập (ngày)
         <input className={input} type="number" min={0} max={365} step={1} required value={values.lead} disabled={busy}
           onChange={e => setValues(v => ({ ...v, lead: e.target.value }))} />

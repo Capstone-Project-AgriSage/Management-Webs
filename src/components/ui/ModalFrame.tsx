@@ -10,13 +10,15 @@ interface ModalFrameProps {
   busy?: boolean
   children: ReactNode
   widthClassName?: string
+  panelClassName?: string
+  initialFocus?: 'panel' | 'field'
 }
 
 const activeDialogs: symbol[] = []
 let pageOverflow = ''
 const focusableSelector = 'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
-export default function ModalFrame({ open, onClose, title, busy = false, children, widthClassName }: ModalFrameProps) {
+export default function ModalFrame({ open, onClose, title, busy = false, children, widthClassName, panelClassName, initialFocus = 'field' }: ModalFrameProps) {
   const panelRef = useRef<HTMLDivElement>(null)
   const idRef = useRef(Symbol('dialog'))
   const closeRef = useRef(onClose)
@@ -38,8 +40,8 @@ export default function ModalFrame({ open, onClose, title, busy = false, childre
     const panel = panelRef.current
     const controls = () => panel ? Array.from(panel.querySelectorAll<HTMLElement>(focusableSelector)).filter((el) => el.getClientRects().length > 0) : []
     const items = controls()
-    const initialFocus = items.find((el) => el.matches('input, textarea, select')) ?? panel
-    initialFocus?.focus()
+    const focusTarget = initialFocus === 'field' ? items.find((el) => el.matches('input, textarea, select')) ?? panel : panel
+    focusTarget?.focus()
     const handleKey = (event: KeyboardEvent) => {
       if (activeDialogs.at(-1) !== id) return
       if (event.key === 'Escape' && !busyRef.current) {
@@ -66,7 +68,7 @@ export default function ModalFrame({ open, onClose, title, busy = false, childre
       if (activeDialogs.length === 0) document.body.style.overflow = pageOverflow
       if (wasTop && opener?.isConnected) opener.focus()
     }
-  }, [open])
+  }, [open, initialFocus])
 
   if (!open) return null
   const width = widthClassName?.includes('max-w-4xl') ? 1024 : widthClassName?.includes('max-w-3xl') ? 896 : 760
@@ -74,7 +76,7 @@ export default function ModalFrame({ open, onClose, title, busy = false, childre
     <div className="modal-overlay" onMouseDown={(event) => {
       if (event.target === event.currentTarget && !busy) onClose()
     }}>
-      <div ref={panelRef} role="dialog" aria-modal="true" aria-label={title ?? 'Thông tin và thao tác'} tabIndex={-1} className="modal-panel" style={{ '--modal-width': `${width}px` } as CSSProperties}>
+      <div ref={panelRef} role="dialog" aria-modal="true" aria-label={title ?? 'Thông tin và thao tác'} tabIndex={-1} className={`modal-panel ${panelClassName ?? ''}`} style={{ '--modal-width': `${width}px` } as CSSProperties}>
         <button type="button" onClick={onClose} disabled={busy} aria-label="Đóng" className="modal-close"><X size={22} /></button>
         {children}
       </div>

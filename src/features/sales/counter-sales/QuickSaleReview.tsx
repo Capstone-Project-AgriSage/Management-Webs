@@ -6,6 +6,7 @@ import { usePermission } from '@/context/PermissionContext'
 interface QuickSaleReviewProps {
   preview: CounterSalePreviewResponse
   selling: boolean
+  error?: string
   printInvoice: boolean
   onPrintInvoiceChange: (value: boolean) => void
   onBack: () => void
@@ -13,7 +14,7 @@ interface QuickSaleReviewProps {
 }
 
 /** FE_GUIDE_FLOW_1 §M7: before a quick sale the staff sees each line, its price and the lots that will leave stock. */
-export default function QuickSaleReview({ preview, selling, printInvoice, onPrintInvoiceChange, onBack, onSell }: QuickSaleReviewProps) {
+export default function QuickSaleReview({ preview, selling, error, printInvoice, onPrintInvoiceChange, onBack, onSell }: QuickSaleReviewProps) {
   const short = preview.items.some((i) => i.shortageBaseQuantity > 0)
   const { has } = usePermission()
   const canPrint = has('INVOICES.READ') && has('INVOICES.CREATE')
@@ -64,6 +65,7 @@ export default function QuickSaleReview({ preview, selling, printInvoice, onPrin
       </div>
 
       <div className="p-6 border-t border-outline-variant/30 z-20">
+        {error && <p role="alert" className="mb-4 rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
         <fieldset disabled={selling} className="mb-5 space-y-2 text-sm">
           <legend className="mb-2 font-semibold">Hóa đơn bán hàng</legend>
           <label className="flex items-center gap-2 cursor-pointer">

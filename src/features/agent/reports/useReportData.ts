@@ -1,13 +1,29 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { describeError } from '@/api/client'
 
 /** The caller memoizes load. Cancel superseded requests and hide results from the previous filters. */
-export function useReportData<T>(load: (signal: AbortSignal) => Promise<T>, problem: string | null = null) {
+export function useReportData<T>(load: (signal: AbortSignal) => Promise<T>, problem: string | null = null, backgroundRefresh = false) {
   const [revision, setRevision] = useState(0)
-  const refresh = useCallback(() => setRevision(value => value + 1), [])
+  const refreshTimer = useRef<number | undefined>(undefined)
+  const refresh = useCallback(() => {
+    if (!backgroundRefresh) {
+      setRevision(value => value + 1)
+      return
+    }
+    // A local write, a realtime event and a tab resync can arrive together.
+    if (refreshTimer.current !== undefined) return
+    refreshTimer.current = window.setTimeout(() => {
+      refreshTimer.current = undefined
+      setRevision(value => value + 1)
+    }, 250)
+  }, [backgroundRefresh])
   useEffect(() => {
     window.addEventListener('agrisage-business-data-changed', refresh)
-    return () => window.removeEventListener('agrisage-business-data-changed', refresh)
+    return () => {
+      window.removeEventListener('agrisage-business-data-changed', refresh)
+      window.clearTimeout(refreshTimer.current)
+      refreshTimer.current = undefined
+    }
   }, [refresh])
   const [result, setResult] = useState<{ load: typeof load; revision: number; data: T | null; error: string | null } | null>(null)
   useEffect(() => {
@@ -24,6 +40,12 @@ export function useReportData<T>(load: (signal: AbortSignal) => Promise<T>, prob
     })
     return () => controller.abort()
   }, [load, problem, revision])
-  const current = !problem && result?.load === load && result.revision === revision ? result : null
-  return { data: current?.data ?? null, loading: !problem && !current, error: current?.error ?? null, refresh }
+  const matching = !problem && result?.load === load ? result : null
+  const current = matching?.revision === revision ? matching : null
+  return {
+    data: (backgroundRefresh ? matching : current)?.data ?? null,
+    loading: !problem && !current,
+    error: current?.error ?? null,
+    refresh,
+  }
 }

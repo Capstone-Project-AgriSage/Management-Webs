@@ -11,6 +11,8 @@ import { usePageHeader } from '@/context/PageHeaderContext';
 import { useToast } from '@/context/ToastContext';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { describeError } from '@/api/client';
+import { useWriteOperation } from '@/api/useWriteOperation';
+import type { PurchasePlanListItem } from '@/api/purchasePlansApi';
 import { goodsReceiptsApi, type GoodsReceiptListItem, type ReceiptStatus } from '@/api/goodsReceiptsApi';
 import type { Paged } from '@/api/types';
 
@@ -30,7 +32,7 @@ const inputClassName =
   'w-full h-10 px-3 rounded-lg border border-slate-200 text-sm text-slate-900 placeholder:text-slate-400 focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 transition-colors'
 
 export default function GoodsReceiptsPage() {
-  usePageHeader({ title: 'Phiếu nhập hàng', subtitle: 'Nhập hàng từ nhà cung cấp: tạo nháp, kiểm tra rồi xác nhận để cộng vào kho' })
+  usePageHeader({ title: 'Phiếu nhập hàng', subtitle: 'Tồn kho được cập nhật sau khi chủ cửa hàng duyệt phiếu' })
   const { showToast } = useToast()
   const navigate = useNavigate()
 
@@ -182,28 +184,35 @@ export default function GoodsReceiptsPage() {
   )
 }
 
-function CreateReceiptModal({ onClose, onCreated }: { onClose: () => void; onCreated: (id: string) => void }) {
+export function CreateReceiptModal({ onClose, onCreated, plan }: {
+  onClose: () => void; onCreated: (id: string) => void; plan?: Pick<PurchasePlanListItem, 'id' | 'supplierId' | 'supplierName' | 'planNumber'>
+}) {
   const { showToast } = useToast()
-  const [supplierId, setSupplierId] = useState('')
+  const [supplierId, setSupplierId] = useState(plan?.supplierId ?? '')
   const [receivedAt, setReceivedAt] = useState(nowLocalInput())
   const [invoiceNumber, setInvoiceNumber] = useState('')
+  const [deliveryReference, setDeliveryReference] = useState('')
   const [invoiceDate, setInvoiceDate] = useState('')
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
 
-  const canSubmit = !busy && supplierId !== ''
+  const operation = useWriteOperation()
+  const canSubmit = !busy && supplierId !== '' && (!deliveryReference.trim() || !!invoiceNumber.trim())
 
   const submit = async () => {
     if (!canSubmit) return
     setBusy(true)
     try {
-      const created = await goodsReceiptsApi.create({
+      const created = await goodsReceiptsApi.create(operation.keyed({
         supplierId,
         receivedAt: localInputToIso(receivedAt),
         supplierInvoiceNumber: invoiceNumber.trim() || null,
+        supplierDeliveryReference: deliveryReference.trim() || null,
+        purchasePlanId: plan?.id,
         supplierInvoiceDate: invoiceDate || null,
         note: note.trim() || null,
-      })
+      }))
+      operation.clear()
       showToast(`Đã tạo phiếu nháp ${created.receiptNumber}, hãy thêm các dòng hàng`, 'success')
       onCreated(created.id)
     } catch (err) {
@@ -216,7 +225,7 @@ function CreateReceiptModal({ onClose, onCreated }: { onClose: () => void; onCre
     <DetailModal open onClose={busy ? () => undefined : onClose} widthClassName="max-w-xl">
       <ModalLayout header={<div>
         <h3 className="text-lg text-slate-900 font-bold">Tạo phiếu nhập hàng</h3>
-        <p className="text-sm text-slate-600 mt-1">Phiếu tạo ở dạng nháp; bạn thêm các dòng hàng ở bước sau rồi mới xác nhận để cộng kho.</p>
+        <p className="text-sm text-slate-600 mt-1">{plan ? (plan.planNumber ? 'Kế hoạch ' + plan.planNumber + ' · ' : '') + 'Nhập số lượng thực nhận của đợt này.' : 'Sau khi lưu phiếu nháp, thêm các dòng hàng rồi bấm Gửi duyệt.'}</p>
       </div>} footer={<div className="flex flex-wrap items-center justify-end gap-3">
         <button type="button" className="px-4 py-2 rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50 font-medium text-sm shadow-sm disabled:opacity-50" onClick={onClose} disabled={busy}>
           Hủy
@@ -228,7 +237,7 @@ function CreateReceiptModal({ onClose, onCreated }: { onClose: () => void; onCre
           <label className="text-sm font-medium text-slate-700" htmlFor="gr-supplier">
             Nhà cung cấp *
           </label>
-          <SupplierSelect id="gr-supplier" value={supplierId} onChange={setSupplierId} />
+          {plan ? <p id="gr-supplier">{plan.supplierName}</p> : <SupplierSelect id="gr-supplier" value={supplierId} onChange={setSupplierId} />}
         </div><div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div className="space-y-1">
             <label className="text-sm font-medium text-slate-700" htmlFor="gr-received">
@@ -241,6 +250,10 @@ function CreateReceiptModal({ onClose, onCreated }: { onClose: () => void; onCre
               Số hóa đơn của nhà cung cấp
             </label>
             <input id="gr-inv" className={inputClassName} maxLength={100} value={invoiceNumber} onChange={(e) => setInvoiceNumber(e.target.value)} />
+          </div>
+          <div className="space-y-1">
+            <label className="text-sm font-medium text-slate-700" htmlFor="gr-delivery">Mã chứng từ giao hàng</label>
+            <input id="gr-delivery" className={inputClassName} maxLength={100} value={deliveryReference} onChange={(e) => setDeliveryReference(e.target.value)} />
           </div>
           <div className="space-y-1">
             <label className="text-sm font-medium text-slate-700" htmlFor="gr-invdate">

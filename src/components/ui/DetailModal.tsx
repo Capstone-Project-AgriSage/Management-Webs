@@ -6,6 +6,8 @@ interface DetailModalProps {
   onClose: () => void
   children: ReactNode
   widthClassName?: string
+  panelClassName?: string
+  initialFocus?: 'panel' | 'field'
   busy?: boolean
   title?: string
 }

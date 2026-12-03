@@ -7,6 +7,8 @@ export interface ReplenishmentSettings {
   safetyStockBase: number; targetCoverageDays: number
   method?: ReplenishmentMethod; preferredSupplierId?: string | null
   fallbackMinStockLevelBase?: number | null
+  maxStockLevelBase?: number | null
+  updateMaxStockLevel?: boolean
 }
 export interface StorePlanningProduct {
   id: string; name: string; sku: string; storeSku: string | null
@@ -41,6 +43,11 @@ export interface ReplenishmentItem {
   priority: ReplenishmentPriority; dataStatus: string; reasonCodes: string[]; explanation: string
   warnings: string[]; seasons: SeasonalInfluence[]; forecast: { date: string; expectedBaseQuantity: number }[]
   method?: ReplenishmentMethod; preferredSupplierName?: string | null
+  preferredSupplierId?: string | null
+  pendingBaseQuantity?: number
+  incomingInTimeBaseQuantity?: number
+  nextExpectedReceiptOn?: string | null
+  estimatedPurchaseUnitCost?: number | null
 }
 export type PlanningView = 'suggestions' | 'stockout' | 'forecast' | 'seasonal'
 export interface PlanningQuery {
@@ -55,14 +62,6 @@ export interface PlanningPage extends Paged<ReplenishmentItem> {
 }
 export interface SeasonalPage extends Paged<SeasonalRule> {
   summary: { total: number; active: number; upcoming: number; ended: number }
-}
-export interface VelocityItem {
-  storeProductId: string; sku: string; productName: string; baseUnit: string; soldBaseQuantity: number
-  onHandBaseQuantity: number; sellableBaseQuantity: number; averageDailySales: number | null
-  daysOfStock: number | null; lastSaleDate: string | null; velocity: string; dataStatus: string
-}
-export interface VelocityPage extends Paged<VelocityItem> {
-  summary: { products: number; fast: number; slow: number; noSales: number }; fromDate: string; toDate: string
 }
 export interface ExpiryRiskItem {
   inventoryLotId: string; storeProductId: string; sku: string; productName: string; baseUnit: string
@@ -84,8 +83,6 @@ export const replenishmentApi = {
   saveRule: (id: string | null, data: SeasonalRuleInput) => api<SeasonalRule>(`/api/inventory/seasonal-rules${id ? `/${id}` : ''}`,
     { method: id ? 'PUT' : 'POST', body: JSON.stringify(data) }),
   deactivate: (id: string) => api<SeasonalRule>(`/api/inventory/seasonal-rules/${id}/deactivate`, { method: 'POST' }),
-  velocity: (query: { search?: string; categoryId?: string; historyDays?: number; velocity?: string; page?: number; pageSize?: number }, signal?: AbortSignal) =>
-    api<VelocityPage>(`/api/reports/inventory-turnover${toQuery(query)}`, { signal }),
   expiryRisk: (query: { search?: string; categoryId?: string; historyDays?: number; withinDays?: number; page?: number; pageSize?: number }, signal?: AbortSignal) =>
     api<ExpiryRiskPage>(`/api/inventory/expiry-risk${toQuery(query)}`, { signal }),
   exportMovement: async (query: { fromDate: string; toDate: string; categoryId?: string; search?: string }) => {

@@ -24,6 +24,7 @@ export interface StocktakeItem {
   id: Uuid
   inventoryLotId: Uuid
   sku: string
+  baseUnit?: string | null
   productName: string
   lotNumber: string | null
   expiryDate: string | null
@@ -44,6 +45,11 @@ export interface StocktakeItem {
 
 export interface Stocktake {
   recountReason?: string | null
+  reason?: string | null
+  assignedTo?: Uuid | null
+  assignedName?: string | null
+  countsHidden?: boolean
+  blindCounting?: boolean
   id: Uuid
   stocktakeNumber: string
   status: StocktakeStatus
@@ -69,16 +75,20 @@ export interface StocktakeCount {
 }
 
 export const stocktakeApi = {
+  history: (id: Uuid, page: number, signal?: AbortSignal) =>
+    api<Paged<StocktakeHistoryEntry>>(`/api/stocktakes/${id}/history${buildQuery({ page, pageSize: 10 })}`, { signal }),
   list: (params: { status?: StocktakeStatus; fromDate?: string; toDate?: string; search?: string; page?: number; pageSize?: number }) =>
     api<Paged<StocktakeListItem>>(`/api/stocktakes${buildQuery(params)}`),
 
   get: (id: Uuid) => api<Stocktake>(`/api/stocktakes/${id}`),
 
   /** No `storeProductIds` = every store product. One line per lot in scope. */
-  create: (data: { storeProductIds?: Uuid[]; includeEmptyLots: boolean; note?: string | null }) =>
+  create: (data: { storeProductIds?: Uuid[]; categoryId?: Uuid; includeEmptyLots: boolean; note?: string | null; reason?: string; assignedTo?: Uuid; blindCounting?: boolean }) =>
     api<Stocktake>('/api/stocktakes', { method: 'POST', body: JSON.stringify(data) }),
 
   start: (id: Uuid) => api<Stocktake>(`/api/stocktakes/${id}/start`, { method: 'POST' }),
+  addLot: (id: Uuid, body: StocktakeLotInput) =>
+    api<Stocktake>(`/api/stocktakes/${id}/items`, { method: 'POST', body: JSON.stringify(body) }),
   submit: (id: Uuid) => api<Stocktake>(`/api/stocktakes/${id}/submit`, { method: 'POST' }),
   requestRecount: (id: Uuid, reason: string) => api<Stocktake>(`/api/stocktakes/${id}/request-recount`, { method: 'POST', body: JSON.stringify({ reason }) }),
 
@@ -95,4 +105,10 @@ export const stocktakeApi = {
 
   /** DRAFT only. */
   remove: (id: Uuid) => api<void>(`/api/stocktakes/${id}`, { method: 'DELETE' }),
+}
+export type StocktakeLotInput = { inventoryLotId: string } | { includeMissing: true } | {
+  discoveredLot: { storeProductId: string; lotNumber: string; manufacturingDate: string | null; expiryDate: string | null }
+}
+export interface StocktakeHistoryEntry {
+  id: string; action: string; occurredAt: string; actor: string | null; reason: string | null; before: string | null; after: string | null
 }

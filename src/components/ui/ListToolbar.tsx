@@ -8,7 +8,7 @@ interface ListToolbarProps {
   actions?: ReactNode
   onClear: () => void
   disabled?: boolean
-  layout?: 'split' | 'grid'
+  layout?: 'split' | 'grid' | 'compact'
 }
 
 /** Search and actions on the left; filters in a two-column grid on the right. */

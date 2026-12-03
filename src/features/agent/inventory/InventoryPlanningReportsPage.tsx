@@ -1,14 +1,13 @@
 import RowActionsMenu from '@/components/ui/RowActionsMenu'
 import { useCallback, useEffect, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
-import { replenishmentApi, type ExpiryRiskItem, type VelocityItem } from '@/api/replenishmentApi'
+import { Link } from 'react-router-dom'
+import { replenishmentApi, type ExpiryRiskItem } from '@/api/replenishmentApi'
 import { catalogApi } from '@/api/catalogApi'
 import ListToolbar from '@/components/ui/ListToolbar'
 import FilterSelect from '@/components/ui/FilterSelect'
 import ServerPagination from '@/components/ui/ServerPagination'
 import EmptyTableRow from '@/components/ui/EmptyTableRow'
 import KpiCard from '@/components/ui/KpiCard'
-import SectionTabs from '@/components/ui/SectionTabs'
 import InventoryAnalysisDetail from './InventoryAnalysisDetail'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { useRealtimeRefresh } from '@/hooks/useRealtimeRefresh'
@@ -16,20 +15,15 @@ import { useReportData } from '@/features/agent/reports/useReportData'
 import { formatDate, formatQtyUnit } from '@/utils/units'
 import { formatVnd } from '@/utils/money'
 
-const velocityLabels: Record<string, string> = { FAST: 'Tồn đủ bán ít ngày', STABLE: 'Đang bán', SLOW: 'Chậm / tồn dài ngày', NO_SALES: 'Không có bán ròng' }
 const riskLabels: Record<string, string> = { EXPIRED: 'Đã hết hạn', HELD_STOCK: 'Lô đang giữ / khóa', INSUFFICIENT_HISTORY: 'Chưa đủ lịch sử', ESTIMATED: 'Ước tính theo FEFO' }
 export default function InventoryPlanningReportsPage() {
-  // ?tab=expiry opens the expiry risk (the dashboard's expiring-lots panel links here).
-  const [searchParams] = useSearchParams()
-  const [tab, setTab] = useState<'velocity' | 'expiry'>(() => (searchParams.get('tab') === 'expiry' ? 'expiry' : 'velocity'))
   const [search, setSearch] = useState('')
   const term = useDebouncedValue(search)
   const [category, setCategory] = useState('')
   const [history, setHistory] = useState('90')
   const [within, setWithin] = useState('30')
-  const [velocity, setVelocity] = useState('')
   const [page, setPage] = useState(1)
-  const [selected, setSelected] = useState<VelocityItem | ExpiryRiskItem | null>(null)
+  const [selected, setSelected] = useState<ExpiryRiskItem | null>(null)
   const [categories, setCategories] = useState<{ value: string; label: string }[]>([])
   useEffect(() => { let active = true; catalogApi.getCategories().then(rows => {
     const flatten = (items: typeof rows): { value: string; label: string }[] => items.flatMap(c => [{ value: c.id, label: c.name }, ...flatten(c.children ?? [])])
@@ -37,22 +31,20 @@ export default function InventoryPlanningReportsPage() {
   }).catch(() => {}); return () => { active = false } }, [])
   const load = useCallback(async (signal: AbortSignal) => {
     const query = { search: term || undefined, categoryId: category || undefined, historyDays: Number(history), page, pageSize: 10 }
-    return tab === 'velocity' ? { type: 'velocity' as const, result: await replenishmentApi.velocity({ ...query, velocity: velocity || undefined }, signal) }
-      : { type: 'expiry' as const, result: await replenishmentApi.expiryRisk({ ...query, withinDays: Number(within) }, signal) }
-  }, [tab, term, category, history, within, velocity, page])
+    return replenishmentApi.expiryRisk({ ...query, withinDays: Number(within) }, signal)
+  }, [term, category, history, within, page])
   const { data, loading, error, refresh } = useReportData(load)
   useRealtimeRefresh(['inventory'], refresh)
   const filter = (setter: (value: string) => void) => (value: string) => { setter(value); setPage(1) }
-  const metrics = data?.type === 'velocity' ? [
-    ['Sản phẩm', data.result.summary.products], ['Tồn đủ bán ít ngày', data.result.summary.fast], ['Bán chậm / tồn dài', data.result.summary.slow], ['Không bán ròng', data.result.summary.noSales],
-  ] : data?.type === 'expiry' ? [['Lô theo bộ lọc', data.result.summary.lots], ['Lô có rủi ro xác định', data.result.summary.knownRiskLots], ['Chưa xác định rủi ro', data.result.summary.unknownRiskLots], ['Giá trị rủi ro đã tính', formatVnd(data.result.summary.knownRiskValue)]] : [['Kết quả', '—'], ['Theo dõi', '—'], ['Cần xem xét', '—'], ['Chưa xác định', '—']]
+  const metrics = [
+    ['Lô theo bộ lọc', data?.summary.lots],
+    ['Lô có rủi ro xác định', data?.summary.knownRiskLots],
+    ['Chưa xác định rủi ro', data?.summary.unknownRiskLots],
+    ['Giá trị rủi ro đã tính', data && formatVnd(data.summary.knownRiskValue)],
+  ] as const
   return <div className="flex min-w-0 flex-col gap-space-md">
-    <section className="agrisage-summary-grid grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3" aria-label="Tổng hợp phân tích kho">{metrics.map(([title, value]) => <KpiCard key={title} title={String(title)} value={value} subtitle="Toàn bộ kết quả theo bộ lọc" />)}</section>
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <SectionTabs label="Loại phân tích tồn kho" active={tab}
-        items={[{ id: 'velocity', label: 'Tốc độ bán' }, { id: 'expiry', label: 'Rủi ro hạn dùng' }]}
-        onChange={value => { setTab(value); setPage(1); setSelected(null) }}
-      />
+    <section className="agrisage-summary-grid grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3" aria-label="Tổng hợp phân tích kho">{metrics.map(([title, value]) => <KpiCard key={title} title={title} value={value ?? '—'} subtitle="Toàn bộ kết quả theo bộ lọc" />)}</section>
+    <div className="flex justify-end">
       <Link
         className="inline-flex min-h-9 items-center rounded-lg border border-primary/40 px-3 py-2 text-sm font-medium text-primary-dark transition-colors hover:border-primary hover:bg-primary/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
         to="/agent/inventory/reports"
@@ -60,22 +52,19 @@ export default function InventoryPlanningReportsPage() {
         Báo cáo nhập–xuất–tồn / Excel
       </Link>
     </div>
-    <ListToolbar search={{ value: search, onChange: filter(setSearch), placeholder: 'Tìm SKU hoặc tên sản phẩm...' }} onClear={() => { setSearch(''); setCategory(''); setHistory('90'); setWithin('30'); setVelocity(''); setPage(1) }}>
+    <ListToolbar search={{ value: search, onChange: filter(setSearch), placeholder: 'Tìm SKU hoặc tên sản phẩm...' }} onClear={() => { setSearch(''); setCategory(''); setHistory('90'); setWithin('30'); setPage(1) }}>
       <FilterSelect label="Nhóm hàng" value={category} onChange={filter(setCategory)} options={[{ value: '', label: 'Tất cả nhóm hàng' }, ...categories]} />
       <FilterSelect label="Lịch sử bán" value={history} onChange={filter(setHistory)} options={['30', '90', '180', '365'].map(value => ({ value, label: `${value} ngày` }))} />
-      {tab === 'velocity' ? <FilterSelect label="Tốc độ bán" value={velocity} onChange={filter(setVelocity)} options={[{ value: '', label: 'Tất cả' }, ...Object.entries(velocityLabels).map(([value, label]) => ({ value, label }))]} />
-        : <FilterSelect label="Khoảng hạn dùng" value={within} onChange={filter(setWithin)} options={['7', '30', '60', '90', '180', '365'].map(value => ({ value, label: `Hết hạn / đến ${value} ngày tới` }))} />}
+      <FilterSelect label="Khoảng hạn dùng" value={within} onChange={filter(setWithin)} options={['7', '30', '60', '90', '180', '365'].map(value => ({ value, label: `Hết hạn / đến ${value} ngày tới` }))} />
     </ListToolbar>
-    <p className="text-xs text-slate-500">{tab === 'velocity' ? 'Phân nhóm vận hành: tồn đủ bán tối đa 7 ngày; chậm khi trên 90 ngày tồn hoặc 30 ngày không bán. Đây không phải hệ số vòng quay tài chính.' : 'Ước tính theo lịch sử bán và FEFO, chưa xét hệ số mùa vụ. Hàng chưa hết hạn chỉ dự báo phần chưa giữ cho đơn; thiếu lịch sử hiển thị chưa xác định.'}</p>
+    <p className="text-xs text-slate-500">Ước tính theo lịch sử bán và FEFO, chưa xét hệ số mùa vụ. Lô hết hạn hoặc bị giữ tính toàn bộ tồn. Với lô có thể bán, dự báo phần chưa giữ cho đơn. Thiếu lịch sử hiển thị chưa xác định.</p>
     {error && <p role="alert" className="text-rose-700">{error} <button className="underline" onClick={refresh}>Thử lại</button></p>}
     <div className="bg-surface-container-lowest rounded-xl border border-outline-variant shadow-sm overflow-hidden"><div className="overflow-x-auto"><table className="w-full text-left text-sm">
-      <thead className="bg-surface-container-low text-xs uppercase text-on-surface-variant"><tr>{(tab === 'velocity' ? ['Sản phẩm', 'Lượng bán ròng', 'Có thể bán', 'Bình quân / ngày', 'Ngày đủ bán', 'Phân nhóm', 'Thao tác'] : ['Sản phẩm / Lô', 'Hạn dùng', 'Thực tế / Đã giữ', 'Lượng rủi ro', 'Giá trị rủi ro', 'Cơ sở', 'Thao tác']).map(h => <th key={h} className="px-4 py-3">{h}</th>)}</tr></thead>
-      <tbody className="divide-y divide-outline-variant/50">{loading ? <EmptyTableRow colSpan={7} message="Đang phân tích tồn kho..." /> : !data?.result.items.length ? <EmptyTableRow colSpan={7} message={error ? 'Chưa tải được dữ liệu.' : 'Không có kết quả phù hợp.'} /> : data.type === 'velocity' ? data.result.items.map(r => <tr key={r.storeProductId} className="hover:bg-surface-container-low">
-        <td className="px-4 py-3"><strong>{r.productName}</strong><p className="text-xs text-slate-500">{r.sku}</p></td><td className="px-4 py-3">{formatQtyUnit(r.soldBaseQuantity, r.baseUnit)}</td><td className="px-4 py-3">{formatQtyUnit(r.sellableBaseQuantity, r.baseUnit)}</td><td className="px-4 py-3">{r.averageDailySales === null ? 'Chưa xác định' : formatQtyUnit(r.averageDailySales, r.baseUnit)}</td><td className="px-4 py-3">{r.daysOfStock ?? 'Chưa xác định'}</td><td className="px-4 py-3">{velocityLabels[r.velocity]}</td><td className="px-4 py-3 text-right"><RowActionsMenu triggerLabel={`Thao tác phân tích ${r.productName}`} actions={[{ label: 'Xem chi tiết', icon: 'visibility', onClick: () => setSelected(r) }]} /></td>
-      </tr>) : data.result.items.map(r => <tr key={r.inventoryLotId} className="hover:bg-surface-container-low">
+      <thead className="bg-surface-container-low text-xs uppercase text-on-surface-variant"><tr>{['Sản phẩm / Lô', 'Hạn dùng', 'Thực tế / Đã giữ', 'Lượng rủi ro', 'Giá trị rủi ro', 'Cơ sở', 'Thao tác'].map(h => <th key={h} className="px-4 py-3">{h}</th>)}</tr></thead>
+      <tbody className="divide-y divide-outline-variant/50">{loading ? <EmptyTableRow colSpan={7} message="Đang phân tích tồn kho..." /> : !data?.items.length ? <EmptyTableRow colSpan={7} message={error ? 'Chưa tải được dữ liệu.' : 'Không có kết quả phù hợp.'} /> : data.items.map(r => <tr key={r.inventoryLotId} className="hover:bg-surface-container-low">
         <td className="px-4 py-3"><strong>{r.productName}</strong><p className="text-xs text-slate-500">{r.sku} · {r.lotNumber ?? 'Không số lô'}</p></td><td className="px-4 py-3">{formatDate(r.expiryDate)}</td><td className="px-4 py-3">{r.onHandBaseQuantity} / {r.reservedBaseQuantity}</td><td className="px-4 py-3">{r.atRiskBaseQuantity === null ? 'Chưa xác định' : formatQtyUnit(r.atRiskBaseQuantity, r.baseUnit)}</td><td className="px-4 py-3">{r.atRiskValue === null ? 'Chưa xác định' : formatVnd(r.atRiskValue)}</td><td className="px-4 py-3">{riskLabels[r.dataStatus] ?? r.dataStatus}</td><td className="px-4 py-3 text-right"><RowActionsMenu triggerLabel={`Thao tác lô ${r.lotNumber ?? r.productName}`} actions={[{ label: 'Xem chi tiết', icon: 'visibility', onClick: () => setSelected(r) }]} /></td>
       </tr>)}</tbody>
-    </table></div><ServerPagination page={page} pageSize={10} totalCount={data?.result.totalCount ?? 0} totalPages={data?.result.totalPages ?? 0} unitLabel={tab === 'velocity' ? 'sản phẩm' : 'lô'} onPageChange={setPage} /></div>
-    {selected && <InventoryAnalysisDetail item={selected} historyDays={Number(history)} period={data?.type === 'velocity' ? `${formatDate(data.result.fromDate)} – ${formatDate(data.result.toDate)}` : undefined} onClose={() => setSelected(null)} />}
+    </table></div><ServerPagination page={page} pageSize={10} totalCount={data?.totalCount ?? 0} totalPages={data?.totalPages ?? 0} unitLabel="lô" onPageChange={setPage} /></div>
+    {selected && <InventoryAnalysisDetail item={selected} historyDays={Number(history)} onClose={() => setSelected(null)} />}
   </div>
 }

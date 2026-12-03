@@ -5,6 +5,7 @@ import { Loader2, ShoppingCart, Trash2 } from 'lucide-react';
 import { usePageHeader } from '@/context/PageHeaderContext';
 import { useToast } from '@/context/ToastContext';
 import { counterSalesApi } from '@/api/counterSalesApi';
+import { useWriteOperation } from '@/api/useWriteOperation';
 import { ordersApi } from '@/api/ordersApi';
 import type { CounterSalePreviewResponse } from '@/api/types';
 import { formatVnd } from '@/utils/money';
@@ -42,6 +43,7 @@ export default function CounterSalesPage() {
   const [review, setReview] = useState<CounterSalePreviewResponse | null>(null)
   const [result, setResult] = useState<CounterResult | null>(null)
   const [printInvoice, setPrintInvoice] = useState(false)
+  const saleOperation = useWriteOperation()
 
   const customerReady = draft.customer.kind === 'WALK_IN' || draft.customer.customer !== null
 
@@ -95,6 +97,7 @@ export default function CounterSalesPage() {
   )
 
   const reset = () => {
+    saleOperation.clear()
     setItems([])
     setDraft(newDraft())
     setPrintInvoice(false)
@@ -149,23 +152,23 @@ export default function CounterSalesPage() {
   }
 
   const sell = async () => {
-    if (!review) return
+    if (!review || busy) return
     setBusy('sell')
+    setSubmitError('')
     try {
-      // Lots chosen by the preview (FEFO); all or nothing — on any error nothing is saved and the staff retries.
-      const res = await counterSalesApi.sell({
+      const res = await counterSalesApi.sell(saleOperation.keyed({
         ...customerFields(draft.customer),
         note: draft.note.trim() || null,
         items: toItemRequests(items).map((req) => {
           const line = review.items.find((l) => l.storeProductId === req.storeProductId && l.productPackagingId === req.productPackagingId)
           return { ...req, lots: (line?.lots ?? []).map((l) => ({ inventoryLotId: l.inventoryLotId, baseQuantity: l.suggestedBaseQuantity })) }
         }),
-      })
+      }))
+      saleOperation.clear()
       setReview(null)
       setResult({ kind: 'SALE', order: res.order, payment: res.payment })
       showToast(`Đã bán đơn ${res.order.orderNumber}`, 'success')
     } catch (err) {
-      setReview(null)
       failed(err)
     } finally {
       setBusy(null)
@@ -175,7 +178,7 @@ export default function CounterSalesPage() {
   const right = result ? (
     <SaleResult key={result.order.id} result={result} printOnComplete={printInvoice} onNew={reset} onOpenOrder={(id) => navigate(`${base}/orders?open=${id}`)} />
   ) : review ? (
-    <QuickSaleReview preview={review} selling={busy === 'sell'} printInvoice={printInvoice} onPrintInvoiceChange={setPrintInvoice} onBack={() => setReview(null)} onSell={sell} />
+    <QuickSaleReview preview={review} selling={busy === 'sell'} error={submitError} printInvoice={printInvoice} onPrintInvoiceChange={setPrintInvoice} onBack={() => setReview(null)} onSell={sell} />
   ) : (
     <div className="flex flex-col min-h-0 xl:h-full z-10">
       <div className="px-5 py-4 border-b border-outline-variant/40 flex items-center justify-between">

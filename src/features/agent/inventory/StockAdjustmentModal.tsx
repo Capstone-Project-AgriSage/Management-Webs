@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react'
 import DetailModal from '@/components/ui/DetailModal'
 import { describeError } from '@/api/client'
 import { stockApi, type AdjustmentReason } from '@/api/stockApi'
+import { useWriteOperation } from '@/api/useWriteOperation'
 import { useToast } from '@/context/ToastContext'
 import { formatQty, unitLabel } from '@/utils/units'
 import { ADJUSTMENT_REASONS } from './stockLabels'
@@ -44,6 +45,7 @@ export default function StockAdjustmentModal({ target, defaultReason, onClose, o
   const [note, setNote] = useState('')
   const [unitCost, setUnitCost] = useState('')
   const [busy, setBusy] = useState(false)
+  const operation = useWriteOperation()
 
   useEffect(() => {
     if (!target) return
@@ -83,7 +85,7 @@ export default function StockAdjustmentModal({ target, defaultReason, onClose, o
     if (!canSubmit) return
     setBusy(true)
     try {
-      const movement = await stockApi.createAdjustment({
+      const movement = await stockApi.createAdjustment(operation.keyed({
         reasonCode: reason,
         note: note.trim(),
         lines: [
@@ -93,7 +95,8 @@ export default function StockAdjustmentModal({ target, defaultReason, onClose, o
             unitCost: direction === 'INCREASE' ? costValue : null,
           },
         ],
-      })
+      }))
+      operation.clear()
       showToast(`Đã ghi phiếu điều chỉnh ${movement.movementNumber}`, 'success')
       onDone()
     } catch (err) {

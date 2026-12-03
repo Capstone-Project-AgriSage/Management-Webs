@@ -1,6 +1,6 @@
-import { usePagination } from '@/hooks/usePagination'
 import { useBusinessDataRefresh } from '@/hooks/useBusinessDataRefresh'
-import Pagination from '@/components/ui/Pagination'
+import { useDebouncedValue } from '@/hooks/useDebouncedValue'
+import ServerPagination from '@/components/ui/ServerPagination'
 import ListToolbar from '@/components/ui/ListToolbar'
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -31,9 +31,12 @@ export default function StockCardPage({ navigation }: { navigation: ReactNode })
   const [product, setProduct] = useState<PickedProduct | null>(null)
   const lotId = params.get('inventoryLotId') ?? ''
   const [lots, setLots] = useState<StockLot[]>([])
+  const [lotSearch, setLotSearch] = useState('')
+  const lotTerm = useDebouncedValue(lotSearch)
   const [from, setFrom] = useState(monthStartInput())
   const [to, setTo] = useState(todayInput())
   const [card, setCard] = useState<StockCard | null>(null)
+  const [page, setPage] = useState(1)
   const [loading, setLoading] = useState(false)
   const [detailId, setDetailId] = useState<string | null>(null)
   const [exporting, setExporting] = useState(false)
@@ -44,8 +47,10 @@ export default function StockCardPage({ navigation }: { navigation: ReactNode })
   const rangeProblem = !from || !to ? 'Chọn đủ ngày bắt đầu và ngày kết thúc.' : days <= 0 ? 'Ngày kết thúc phải sau hoặc bằng ngày bắt đầu.' : days > MAX_DAYS ? `Khoảng thời gian tối đa ${MAX_DAYS} ngày.` : null
 
   const pick = (p: PickedProduct | null) => {
+    setPage(1)
     setProduct(p)
     setLots([])
+    setLotSearch('')
     setCard(null)
     const next = new URLSearchParams(params)
     next.delete('inventoryLotId')
@@ -54,6 +59,7 @@ export default function StockCardPage({ navigation }: { navigation: ReactNode })
     setParams(next, { replace: true })
   }
   const selectLot = (id: string) => {
+    setPage(1)
     const next = new URLSearchParams(params)
     if (id) next.set('inventoryLotId', id)
     else next.delete('inventoryLotId')
@@ -64,19 +70,15 @@ export default function StockCardPage({ navigation }: { navigation: ReactNode })
     if (!productId) return
     let cancelled = false
     async function loadLots() {
-      const items: StockLot[] = []
-      for (let page = 1; !cancelled; page++) {
-        const result = await stockApi.getLots({ storeProductId: productId!, page, pageSize: 100 })
-        items.push(...result.items)
-        if (page >= result.totalPages) break
-      }
-      if (!cancelled) setLots(items)
+      const result = await stockApi.getLots({ storeProductId: productId!, search: lotTerm || undefined, page: 1, pageSize: 25 })
+      const selected = lotId && !result.items.some(lot => lot.id === lotId) ? await stockApi.getLot(lotId) : null
+      if (!cancelled) setLots(selected?.storeProductId === productId ? [selected, ...result.items] : result.items)
     }
     void loadLots().catch(error => { if (!cancelled) showToast(describeError(error, 'Không tải được danh sách lô.'), 'error') })
     return () => {
       cancelled = true
     }
-  }, [productId, revision, showToast])
+  }, [productId, lotId, lotTerm, revision, showToast])
 
   useEffect(() => {
     if (!productId || rangeProblem) { setCard(null); setLoading(false); return }
@@ -84,7 +86,8 @@ export default function StockCardPage({ navigation }: { navigation: ReactNode })
     setLoading(true)
     setCard(null)
     stockApi
-      .getStockCard({ storeProductId: productId, inventoryLotId: lotId || undefined, fromDate: from, toDate: to }, controller.signal)
+      .getStockCard({ storeProductId: productId, inventoryLotId: lotId || undefined, fromDate: from, toDate: to,
+        page, pageSize: 10 }, controller.signal)
       .then((res) => {
         if (controller.signal.aborted) return
         setCard(res)
@@ -99,7 +102,7 @@ export default function StockCardPage({ navigation }: { navigation: ReactNode })
         if (!controller.signal.aborted) setLoading(false)
       })
     return () => controller.abort()
-  }, [productId, lotId, from, to, rangeProblem, showToast, revision])
+  }, [productId, lotId, from, to, rangeProblem, showToast, revision, page])
 
   const inQty = card?.totalInBaseQuantity ?? 0
   const outQty = card?.totalOutBaseQuantity ?? 0
@@ -117,7 +120,6 @@ export default function StockCardPage({ navigation }: { navigation: ReactNode })
 
   const unit = card?.baseUnit ?? product?.baseUnit
 
-  const linePages = usePagination(card?.lines ?? [], 10, [productId, lotId, from, to].join('|'))
 
   return (
     <div className="flex min-w-0 flex-col gap-space-md">
@@ -132,15 +134,17 @@ export default function StockCardPage({ navigation }: { navigation: ReactNode })
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-sm font-semibold text-slate-900">Tổng hợp thẻ kho</h2>
           <div className="flex flex-wrap items-center gap-2">
-            <DateInput id="sc-from" aria-label="Tổng hợp thẻ kho: từ ngày" className={reportInputClass} value={from} max={to || undefined} onChange={(event) => setFrom(event.target.value)} />
+            <DateInput id="sc-from" aria-label="Tổng hợp thẻ kho: từ ngày" className={reportInputClass} value={from} max={to || undefined}
+              onChange={(event) => { setPage(1); setFrom(event.target.value) }} />
             <span className="text-slate-400">→</span>
-            <DateInput id="sc-to" aria-label="Tổng hợp thẻ kho: đến ngày" className={reportInputClass} value={to} min={from || undefined} onChange={(event) => setTo(event.target.value)} />
+            <DateInput id="sc-to" aria-label="Tổng hợp thẻ kho: đến ngày" className={reportInputClass} value={to} min={from || undefined}
+              onChange={(event) => { setPage(1); setTo(event.target.value) }} />
             <button type="button" aria-label="Làm mới tổng hợp thẻ kho" onClick={() => setRevision(value => value + 1)} disabled={loading || !productId || !!rangeProblem} className="inline-flex h-10 items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-600 disabled:opacity-50">
               <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />Làm mới
             </button>
           </div>
         </div>
-        {card && <p className="text-xs text-slate-500">Kết quả theo bộ lọc: <strong className="font-medium">{card.lines.length} dòng phát sinh</strong></p>}
+        {card && <p className="text-xs text-slate-500">Kết quả theo bộ lọc: <strong className="font-medium">{card.totalCount ?? card.lines.length} dòng phát sinh</strong></p>}
         <p className="text-xs text-slate-500">{productId ? 'Số liệu của sản phẩm và lô đã chọn trong kỳ, gồm tất cả các trang. Tồn đầu kỳ + tổng nhập − tổng xuất = tồn cuối kỳ.' : 'Chọn sản phẩm bên dưới để xem tổng hợp và chi tiết thẻ kho.'}</p>
         {rangeProblem && <p className="text-sm text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2" role="alert">{rangeProblem}</p>}
       </section>
@@ -151,6 +155,8 @@ export default function StockCardPage({ navigation }: { navigation: ReactNode })
           <Download size={16} />{exporting ? 'Đang xuất…' : 'Xuất Excel'}
         </button>}>
         <ProductPicker label="Sản phẩm" value={product?.storeProductId === productId ? product : null} onChange={pick} pendingLabel={productId && !product ? 'Đang tải sản phẩm...' : null} />
+        {productId && <input type="search" aria-label="Tìm số lô" placeholder="Tìm số lô…" className={reportInputClass}
+          value={lotSearch} onChange={event => setLotSearch(event.target.value)} />}
         <div>
           <FilterSelect
             label="Lô hàng"
@@ -210,7 +216,7 @@ export default function StockCardPage({ navigation }: { navigation: ReactNode })
                   ) : card && card.lines.length === 0 ? (
                     <EmptyTableRow colSpan={9} message="Không có phát sinh trong khoảng ngày này." />
                   ) : (
-                    linePages.paginated.map((l, i) => (
+                    (card?.lines ?? []).map((l, i) => (
                       <tr key={`${l.movementId}-${i}`} className="hover:bg-surface-container-low transition-colors">
                         <td className="py-2.5 px-4 whitespace-nowrap">{formatDateTime(l.postedAt)}</td>
                         <td className="py-2.5 px-3 font-mono text-xs"><button type="button" className="font-medium text-primary hover:underline" onClick={() => setDetailId(l.movementId)}>{l.movementNumber}</button></td>
@@ -243,7 +249,8 @@ export default function StockCardPage({ navigation }: { navigation: ReactNode })
                 </tbody>
               </table>
             </div>
-          <Pagination {...linePages} unitLabel="dòng phát sinh" />
+          <ServerPagination page={page} pageSize={10} totalCount={card?.totalCount ?? card?.lines.length ?? 0}
+            totalPages={card?.totalPages ?? 1} onPageChange={setPage} unitLabel="dòng phát sinh" />
           </div>
         </>
       )}

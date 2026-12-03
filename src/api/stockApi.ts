@@ -11,6 +11,10 @@ export interface StockSummaryItem {
   productName: string
   /** Unit code of the base unit: KG, BAG, BOTTLE, PACK ... (see utils/units). */
   baseUnit: string
+  displayPackaging?: { unitCode: string; conversionToBase: number } | null
+  imageUrl?: string | null
+  description?: string | null
+  replenishmentMethod?: 'MIN_MAX' | 'DEMAND_BASED' | null
   onHandBaseQuantity: number
   reservedBaseQuantity: number
   availableBaseQuantity: number
@@ -18,14 +22,16 @@ export interface StockSummaryItem {
   sellableAvailableBaseQuantity: number
   stockValue: number
   minStockLevelBase: number | null
+  maxStockLevelBase?: number | null
   isLowStock: boolean
   nearestExpiryDate: string | null
   lotCount: number
 }
 
-export type AlertType = 'EXPIRING' | 'EXPIRED' | 'LOW_STOCK' | 'OUT_OF_STOCK'
+export type AlertType = 'EXPIRING' | 'EXPIRED' | 'LOW_STOCK' | 'OUT_OF_STOCK' | 'OVERSTOCK'
 
 export interface InventoryAlertItem {
+  maxStockLevelBase?: number | null
   type: AlertType
   storeProductId: Uuid
   sku: string
@@ -54,6 +60,7 @@ export interface StockLot {
   quantityOnHand: number
   quantityReserved: number
   quantityAvailable: number
+  sellableQuantity?: number
   averageUnitCost: number | null
   totalCostValue: number
 }
@@ -107,6 +114,7 @@ export interface StockMovement {
 export type MovementType = 'STOCK_IN' | 'SALE' | 'RETURN_IN' | 'ADJUSTMENT_IN' | 'ADJUSTMENT_OUT' | 'REVERSAL'
 
 export interface StockMovementListItem {
+  postedAt?: string | null
   id: Uuid
   movementNumber: string
   movementType: MovementType
@@ -126,7 +134,7 @@ export interface StockMovementPage extends Paged<StockMovementListItem> {
 /** The document a stock card line comes from; null for a manual adjustment. */
 export type StockCardReferenceType = 'ORDER' | 'GOODS_RECEIPT' | 'SALES_RETURN' | 'STOCKTAKE' | 'DELIVERY' | 'STOCK_MOVEMENT'
 export interface StockMovementReference { type: StockCardReferenceType; id: Uuid; number: string | null }
-type StockCardQuery = { storeProductId: Uuid; inventoryLotId?: Uuid; fromDate: string; toDate: string }
+type StockCardQuery = { storeProductId: Uuid; inventoryLotId?: Uuid; fromDate: string; toDate: string; page?: number; pageSize?: number }
 
 export interface StockCardLine {
   postedAt: string
@@ -140,9 +148,12 @@ export interface StockCardLine {
   balanceBaseQuantity: number
   unitCost: number
   reasonCode?: string | null
+  operatorName?: string | null
 }
 
 export interface StockCard {
+  totalCount?: number
+  totalPages?: number
   storeProductId: Uuid
   sku: string
   productName: string
@@ -171,6 +182,8 @@ function query(params: Record<string, string | number | boolean | undefined | nu
 }
 
 export const stockApi = {
+  exportSummary: (params: { search?: string; categoryId?: string; hasStock?: boolean; hasSellableStock?: boolean }) =>
+    apiBlob(`/api/inventory/stock-summary/export${query(params)}`),
   getSummary: (params: { search?: string; categoryId?: string; lowStockOnly?: boolean; hasStock?: boolean; hasSellableStock?: boolean; page?: number; pageSize?: number }) =>
     api<Paged<StockSummaryItem>>(`/api/inventory/stock-summary${query(params)}`),
 
@@ -201,7 +214,7 @@ export const stockApi = {
     api<StockLot>(`/api/inventory/lots/${lotId}/status`, { method: 'POST', body: JSON.stringify({ status }) }),
 
   /** Manage. All deltas positive = ADJUSTMENT_IN, all negative = ADJUSTMENT_OUT. */
-  createAdjustment: (data: StockAdjustmentRequest) =>
+  createAdjustment: (data: StockAdjustmentRequest & { operationKey?: string }) =>
     api<StockMovement>('/api/inventory/adjustments', { method: 'POST', body: JSON.stringify(data) }),
 }
 

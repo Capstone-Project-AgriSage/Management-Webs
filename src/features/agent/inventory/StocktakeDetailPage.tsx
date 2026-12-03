@@ -9,11 +9,18 @@ import { useToast } from '@/context/ToastContext';
 import { useAuth } from '@/context/AuthContext';
 import { usePermission } from '@/context/PermissionContext';
 import { describeError } from '@/api/client';
-import { stocktakeApi, type Stocktake, type StocktakeCount, type StocktakeItem, type StocktakeReason } from '@/api/stocktakeApi';
-import KpiCard from '@/components/ui/KpiCard'
+import { stocktakeApi, type Stocktake, type StocktakeCount, type StocktakeItem, type StocktakeLotInput, type StocktakeReason } from '@/api/stocktakeApi';
+import RowActionsMenu, { type RowAction } from '@/components/ui/RowActionsMenu'
+import { inventoryApi } from '@/api/inventoryApi'
+import type { InventoryLot } from '@/api/types'
+import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import FilterSelect from '@/components/ui/FilterSelect'
 import EmptyTableRow from '@/components/ui/EmptyTableRow'
 import ConfirmModal from '@/components/ui/ConfirmModal'
+import DateInput from '@/components/ui/DateInput'
+import StoreProductSearch from '@/features/agent/purchases/StoreProductSearch'
+import type { StoreProductRef } from '@/api/productLookupApi'
+import StocktakeHistoryModal from './StocktakeHistoryModal'
 import { formatVnd } from '@/utils/money';
 import { formatDate, formatDateTime, formatQty } from '@/utils/units';
 import { STOCKTAKE_REASONS, STOCKTAKE_STATUS_BADGE_CLASS, STOCKTAKE_STATUS_LABEL } from './stockLabels';
@@ -27,7 +34,8 @@ interface LineEdit {
 }
 
 type LineFilter = 'all' | 'uncounted' | 'differences' | 'stale'
-type Dialog = null | 'start' | 'submit' | 'recount' | 'complete' | 'cancel' | 'delete' | 'refresh'
+type Dialog = null | 'start' | 'submit' | 'recount' | 'complete' | 'cancel' | 'delete' | 'refresh' | 'add-lot' | 'history'
+const noItems: StocktakeItem[] = []
 
 const cellInput =
   'h-9 px-2 rounded-md border border-slate-200 bg-white text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500 disabled:bg-slate-50 disabled:text-slate-400'
@@ -112,9 +120,10 @@ export default function StocktakeDetailPage() {
   const analyse = useCallback(
     (it: StocktakeItem) => {
       const v = valueOf(it)
-      if (v.counted.trim() === '') return { counted: null as number | null, diff: null as number | null, needsCost: false, problem: null as string | null }
+      if (v.counted.trim() === '') return { counted: null, diff: null, needsCost: false, problem: it.countedQuantity === null ? null : 'Nhập số đếm hoặc giữ số đã lưu' }
       const n = Number(v.counted)
       if (!Number.isInteger(n) || n < 0) return { counted: null, diff: null, needsCost: false, problem: 'Số đếm phải là số nguyên từ 0 trở lên' }
+      if (st?.countsHidden) return { counted: n, diff: null, needsCost: false, problem: null }
       const diff = n - it.systemQuantitySnapshot
       const needsCost = diff > 0 && it.systemQuantitySnapshot === 0
       let problem: string | null = null
@@ -122,10 +131,10 @@ export default function StocktakeDetailPage() {
       else if (needsCost && (v.unitCost.trim() === '' || !(Number(v.unitCost) >= 0))) problem = 'Nhập giá vốn cho số lượng tăng thêm'
       return { counted: n, diff, needsCost, problem }
     },
-    [valueOf],
+    [valueOf, st?.countsHidden],
   )
 
-  const items = st?.items ?? []
+  const items = st?.items ?? noItems
   const dirtyItems = useMemo(() => items.filter(isDirty), [items, isDirty])
   const staleItems = useMemo(() => items.filter((i) => i.isStale), [items])
   const uncounted = useMemo(() => items.filter((i) => i.countedQuantity === null).length, [items])
@@ -146,13 +155,13 @@ export default function StocktakeDetailPage() {
       if (q && !(`${it.productName} ${it.sku} ${it.lotNumber ?? ''}`.toLowerCase().includes(q))) return false
       if (filter === 'uncounted') return it.countedQuantity === null && !isDirty(it)
       if (filter === 'stale') return it.isStale
-      if (filter === 'differences') {
+      if (filter === 'differences' && !st?.countsHidden) {
         const a = analyse(it)
         return a.diff !== null ? a.diff !== 0 : (it.differenceQuantity ?? 0) !== 0
       }
       return true
     })
-  }, [items, text, filter, analyse, isDirty])
+  }, [items, text, filter, analyse, isDirty, st?.countsHidden])
 
   const setEdit = (it: StocktakeItem, patch: Partial<LineEdit>) => setEdits((prev) => ({ ...prev, [it.id]: { ...(prev[it.id] ?? baseEdit(it)), ...patch } }))
 
@@ -220,7 +229,9 @@ export default function StocktakeDetailPage() {
     )
   }
 
-  const editable = inProgress
+  const isAssignee = !st.assignedTo || st.assignedTo === user?.id
+  const canManageSheet = isAssignee || canSelfComplete
+  const editable = inProgress && isAssignee && has('STOCKTAKES.UPDATE')
   const pendingApproval = st.status === 'PENDING_APPROVAL'
   const active = !['APPROVED', 'CANCELLED'].includes(st.status)
   const blockers: string[] = []
@@ -228,8 +239,19 @@ export default function StocktakeDetailPage() {
     if (dirtyItems.length > 0) blockers.push(`${dirtyItems.length} dòng đã sửa chưa lưu`)
     if (staleItems.length > 0) blockers.push(`${staleItems.length} dòng bị cũ cần làm mới và đếm lại`)
     if (uncounted > 0) blockers.push(`${uncounted} lô chưa đếm`)
+    const incomplete = items.filter(it => it.countedQuantity !== null && analyse(it).problem && !isDirty(it)).length
+    if (incomplete > 0) blockers.push(`${incomplete} lô thiếu lý do hoặc giá vốn`)
   }
   const canPressComplete = pendingApproval && canComplete && blockers.length === 0
+  const progress = st.totals.lines ? Math.round(st.totals.counted / st.totals.lines * 100) : 0
+  const surplus = items.filter(it => (it.differenceQuantity ?? 0) > 0).length
+  const shortage = items.filter(it => (it.differenceQuantity ?? 0) < 0).length
+  const actions: RowAction[] = []
+  if (canSelfComplete && has('STOCKTAKES.READ')) actions.push({ label: 'Lịch sử kiểm đếm', onClick: () => setDialog('history') })
+  if (editable) actions.push({ label: 'Thêm lô ngoài danh sách', onClick: () => setDialog('add-lot') })
+  if (pendingApproval && canComplete) actions.push({ label: 'Yêu cầu đếm lại', onClick: () => setDialog('recount') })
+  if (active && canManageSheet) actions.push({ label: 'Hủy phiếu', permissionCodes: ['STOCKTAKES.CANCEL'], tone: 'danger', onClick: () => setDialog('cancel') })
+  if (st.status === 'DRAFT' && canManageSheet) actions.push({ label: 'Xóa phiếu nháp', permissionCodes: ['STOCKTAKES.DELETE'], tone: 'danger', onClick: () => setDialog('delete') })
 
   return (
     <div className="max-w-[1600px] mx-auto flex flex-col gap-space-lg p-space-md">
@@ -246,20 +268,13 @@ export default function StocktakeDetailPage() {
           <button type="button" onClick={() => load(true)} className="inline-flex items-center gap-2 h-10 px-3 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-sm font-medium shadow-sm" title="Tải lại để thấy phiếu kho mới phát sinh">
             <RefreshCw size={16} /> Tải lại
           </button>
-          {active && <PermissionAction codes={["STOCKTAKES.CANCEL"]}><button type="button" onClick={() => setDialog('cancel')} className="h-10 px-3 rounded-lg border border-slate-200 bg-white text-slate-700 text-sm font-medium">Hủy phiếu</button></PermissionAction>}
-          {pendingApproval && canComplete && <>
-            <button type="button" onClick={() => setDialog('recount')} className="h-10 px-3 rounded-lg border border-amber-300 text-amber-800 text-sm font-medium">Yêu cầu đếm lại</button>
+          {pendingApproval && canComplete &&
             <button type="button" onClick={() => setDialog('complete')} disabled={!canPressComplete} className="h-10 px-4 rounded-lg bg-emerald-600 text-white text-sm font-medium disabled:opacity-50">Phê duyệt kiểm kê</button>
-          </>}
-          {st.status === 'DRAFT' || st.status === 'RECOUNT_REQUIRED' ? (
-            <>
-              {st.status === 'DRAFT' && <PermissionAction codes={["STOCKTAKES.DELETE"]}><button type="button" onClick={() => setDialog('delete')} className="h-10 px-3 rounded-lg border border-rose-200 bg-white text-rose-700 hover:bg-rose-50 text-sm font-medium shadow-sm">
-                Xóa phiếu nháp
-              </button></PermissionAction>}
+          }
+          {(st.status === 'DRAFT' || st.status === 'RECOUNT_REQUIRED') && canManageSheet ? (
               <PermissionAction codes={["STOCKTAKES.START"]}><button type="button" onClick={() => setDialog('start')} className="h-10 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium shadow-sm">
                 {st.status === 'RECOUNT_REQUIRED' ? 'Bắt đầu đếm lại' : 'Bắt đầu kiểm kê'}
               </button></PermissionAction>
-            </>
           ) : null}
           {editable ? (
             <>
@@ -281,31 +296,34 @@ export default function StocktakeDetailPage() {
                 </button></PermissionAction>
             </>
           ) : null}
+          <RowActionsMenu actions={actions} triggerLabel={`Thao tác phiếu ${st.stocktakeNumber}`} disabled={busy || saving} />
         </div>
       </div>
 
       {st.note ? <p className="text-sm text-slate-600 -mt-2">Ghi chú: {st.note}</p> : null}
+      {(st.reason || st.assignedName) && <dl className="flex flex-wrap gap-x-6 gap-y-1 text-sm text-on-surface-variant">
+        {st.reason && <div><dt className="inline">Lý do · </dt><dd className="inline font-semibold text-on-surface">{st.reason}</dd></div>}
+        {st.assignedName && <div><dt className="inline">Người thực hiện · </dt><dd className="inline font-semibold text-on-surface">{st.assignedName}</dd></div>}
+      </dl>}
       {st.recountReason && <p className="text-sm text-amber-800">Lý do yêu cầu đếm lại: {st.recountReason}</p>}
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <KpiCard title="Số lô cần đếm" value={st.totals.lines} />
-        <KpiCard
-          title="Đã đếm"
-          value={`${st.totals.counted}/${st.totals.lines}`}
-          subtitle={uncounted > 0 ? `Còn ${uncounted} lô chưa đếm` : st.totals.lines > 0 ? 'Đã đếm hết' : undefined}
-        />
-        <KpiCard title="Lô có chênh lệch" value={st.totals.withDifference} valueClassName={st.totals.withDifference > 0 ? 'text-amber-700' : 'text-slate-900'} />
-        <KpiCard
-          title="Giá trị chênh lệch"
-          value={`${st.totals.differenceCostValue > 0 ? '+' : ''}${formatVnd(st.totals.differenceCostValue)}`}
-          valueClassName={st.totals.differenceCostValue < 0 ? 'text-rose-600' : st.totals.differenceCostValue > 0 ? 'text-emerald-700' : 'text-slate-900'}
-          subtitle="Theo giá vốn, so với sổ sách"
-        />
-      </div>
+      <section className="rounded-xl border border-outline-variant bg-surface-container-lowest p-4" aria-label="Tổng quan kiểm kê">
+        <dl className="grid grid-cols-2 gap-3 text-xs text-on-surface-variant sm:grid-cols-4 [&_dd]:mt-1 [&_dd]:text-lg [&_dd]:font-semibold [&_dd]:tabular-nums">
+          <div><dt>Tổng số lô</dt><dd className="text-on-surface">{st.totals.lines}</dd></div>
+          <div><dt>Đã kiểm đếm</dt><dd className="text-on-surface">{st.totals.counted}/{st.totals.lines}</dd></div>
+          <div><dt>Lô thừa / thiếu</dt><dd>{st.countsHidden ? '—' : <><span className="text-emerald-600">{surplus}</span> / <span className="text-rose-600">{shortage}</span></>}</dd></div>
+          <div><dt>Giá trị chênh lệch ròng</dt><dd className={st.totals.differenceCostValue < 0 ? 'text-rose-600' : st.totals.differenceCostValue > 0 ? 'text-emerald-600' : 'text-on-surface'}>{st.countsHidden ? '—' : formatVnd(st.totals.differenceCostValue)}</dd></div>
+        </dl>
+        <div className="mt-3 border-t border-outline-variant pt-3">
+          <div className="flex justify-between text-xs"><span>Tiến độ kiểm kê</span><strong>{progress}%</strong></div>
+          <progress className="my-2 block h-2 w-full overflow-hidden rounded-full [&::-webkit-progress-bar]:bg-surface-container-high [&::-webkit-progress-value]:bg-emerald-600 [&::-moz-progress-bar]:bg-emerald-600" value={progress} max={100} aria-label="Tiến độ kiểm kê" />
+          <p className="text-xs text-on-surface-variant">{uncounted ? `Còn ${uncounted} lô chưa kiểm đếm` : st.totals.lines ? 'Đã đếm đủ các lô' : 'Chưa có lô trong phạm vi'}</p>
+        </div>
+      </section>
 
       {st.status === 'DRAFT' ? (
         <p className="text-sm text-sky-800 bg-sky-50 border border-sky-200 rounded-lg px-3 py-2">
-          Phiếu đang ở dạng nháp. Bấm <strong>Bắt đầu kiểm kê</strong> để cho phép nhập số đếm. Số sổ sách được chụp lúc tạo phiếu.
+          Phiếu đang ở dạng nháp. Hệ thống chụp số sổ sách khi bấm <strong>Bắt đầu kiểm kê</strong>.
         </p>
       ) : null}
 
@@ -330,7 +348,9 @@ export default function StocktakeDetailPage() {
       {pendingApproval && <p role="status" className="rounded-lg bg-sky-50 p-3 text-sm text-sky-900">Phiếu đang chờ Chủ cửa hàng phê duyệt. Tồn kho chưa được điều chỉnh; số đếm đã gửi được khóa.</p>}
       {editable ? (
         <p className="text-sm text-slate-700 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
-          Đếm và bấm <strong>Lưu số đếm</strong>, sau đó <strong>Gửi duyệt</strong>. Chủ cửa hàng có thể duyệt cả phiếu do mình tạo và kiểm đếm.
+          {st.countsHidden ? 'Lưu số đếm của tất cả lô để mở phần đối chiếu và nhập lý do chênh lệch.' :
+            st.blindCounting ? 'Đã khóa số đếm. Bổ sung lý do và giá vốn cho các lô chênh lệch trước khi gửi duyệt.' :
+              'Lưu số đếm và bổ sung lý do cho từng lô chênh lệch trước khi gửi duyệt.'}
         </p>
       ) : null}
 
@@ -380,7 +400,7 @@ export default function StocktakeDetailPage() {
           options={[
             { value: 'all', label: 'Tất cả các dòng' },
             { value: 'uncounted', label: 'Chỉ lô chưa đếm' },
-            { value: 'differences', label: 'Chỉ lô có chênh lệch' },
+            ...(!st.countsHidden ? [{ value: 'differences', label: 'Chỉ lô có chênh lệch' }] : []),
             { value: 'stale', label: 'Chỉ lô bị cũ' },
           ]}
         />
@@ -390,23 +410,27 @@ export default function StocktakeDetailPage() {
       </div>
 
       <div className="bg-surface-container-lowest rounded-xl border border-outline-variant shadow-sm overflow-hidden">
+        <div className="flex items-center justify-between gap-3 px-4 py-3">
+          <h2 className="text-sm font-semibold">Danh sách kiểm đếm</h2>
+          <span className="text-xs text-on-surface-variant">{st.totals.lines} lô hàng</span>
+        </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left">
             <thead className="bg-surface-container-low text-xs text-on-surface-variant uppercase tracking-wider border-b border-outline-variant">
               <tr>
-                <th className="py-3 px-4 font-medium">Sản phẩm</th>
-                <th className="py-3 px-3 font-medium">Lô</th>
-                <th className="py-3 px-3 font-medium text-right">Sổ sách</th>
-                <th className="py-3 px-3 font-medium text-right">Số đếm</th>
-                <th className="py-3 px-3 font-medium text-right">Chênh lệch</th>
-                <th className="py-3 px-3 font-medium text-right">Giá trị</th>
-                <th className="py-3 px-3 font-medium">Lý do</th>
+                <th className="py-3 px-4 font-medium">Sản phẩm / Lô</th>
+                {!st.countsHidden && <th className="py-3 px-3 font-medium text-right">Sổ sách</th>}
+                <th className="py-3 px-3 font-medium text-right">Thực đếm</th>
+                {!st.countsHidden && <th className="py-3 px-3 font-medium text-right">Lệch</th>}
+                <th className="py-3 px-3 font-medium">Trạng thái</th>
+                {!st.countsHidden && <th className="py-3 px-3 font-medium text-right">Giá trị</th>}
+                {!st.countsHidden && <th className="py-3 px-3 font-medium">Lý do</th>}
                 <th className="py-3 px-4 font-medium">Ghi chú</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-outline-variant/50 text-sm">
               {visible.length === 0 ? (
-                <EmptyTableRow colSpan={8} message={items.length === 0 ? 'Phiếu không có lô nào.' : 'Không có dòng nào phù hợp bộ lọc.'} />
+                <EmptyTableRow colSpan={st.countsHidden ? 4 : 8} message={items.length === 0 ? 'Phiếu không có lô nào.' : 'Không có dòng nào phù hợp bộ lọc.'} />
               ) : (
                 visible.map((it) => {
                   const v = valueOf(it)
@@ -421,13 +445,10 @@ export default function StocktakeDetailPage() {
                     <tr key={it.id} className={it.isStale ? 'bg-amber-50' : dirty ? 'bg-sky-50/50' : ''}>
                       <td className="py-2.5 px-4">
                         <div className="font-medium">{it.productName}</div>
-                        <div className="font-mono text-xs text-slate-500">{it.sku}</div>
-                      </td>
-                      <td className="py-2.5 px-3">
-                        <div className="font-mono text-xs">{it.lotNumber ?? 'Không có số lô'}</div>
+                        <div className="text-xs text-on-surface-variant">{[it.lotNumber || it.sku, it.baseUnit].filter(Boolean).join(' · ')}</div>
                         {it.expiryDate ? <div className="text-xs text-slate-500">HSD {formatDate(it.expiryDate)}</div> : null}
                       </td>
-                      <td className="py-2.5 px-3 text-right tabular-nums">{formatQty(it.systemQuantitySnapshot)}</td>
+                      {!st.countsHidden && <td className="py-2.5 px-3 text-right tabular-nums">{formatQty(it.systemQuantitySnapshot)}</td>}
                       <td className="py-2.5 px-3 text-right">
                         {editable ? (
                           <>
@@ -439,7 +460,8 @@ export default function StocktakeDetailPage() {
                               aria-label={`Số đếm lô ${it.lotNumber ?? ''} ${it.productName}`}
                               className={`${cellInput} w-24 text-right tabular-nums`}
                               value={v.counted}
-                              disabled={it.isStale || saving}
+                              placeholder="—"
+                              disabled={it.isStale || saving || (!!st.blindCounting && it.countedQuantity !== null)}
                               onChange={(e) => setEdit(it, { counted: e.target.value })}
                               onKeyDown={(e) => {
                                 if (e.key === 'Enter') {
@@ -456,13 +478,20 @@ export default function StocktakeDetailPage() {
                           <span className="tabular-nums font-medium">{formatQty(it.countedQuantity)}</span>
                         )}
                       </td>
-                      <td className={`py-2.5 px-3 text-right tabular-nums font-semibold ${diff === null || diff === 0 ? 'text-slate-400' : diff < 0 ? 'text-rose-600' : 'text-emerald-700'}`}>
+                      {!st.countsHidden && <td className={`py-2.5 px-3 text-right tabular-nums font-semibold ${diff === null || diff === 0 ? 'text-slate-400' : diff < 0 ? 'text-rose-600' : 'text-emerald-700'}`}>
                         {diff === null ? '-' : diff === 0 ? '0' : `${diff > 0 ? '+' : ''}${formatQty(diff)}`}
+                      </td>}
+                      <td className="py-2.5 px-3 whitespace-nowrap text-xs font-medium">
+                        {it.isStale ? <span className="text-amber-700">Cần đếm lại</span> :
+                          a.counted === null ? <span className="text-on-surface-variant">Chưa đếm</span> :
+                          st.countsHidden ? 'Đã đếm' : diff === 0 ? <span className="text-emerald-800">Khớp</span> :
+                          diff !== null && diff < 0 ? <span className="text-rose-600">Thiếu hàng</span> :
+                          <span className="text-emerald-600">Thừa hàng</span>}
                       </td>
-                      <td className="py-2.5 px-3 text-right tabular-nums whitespace-nowrap">
+                      {!st.countsHidden && <td className="py-2.5 px-3 text-right tabular-nums whitespace-nowrap">
                         {value === null || value === undefined || value === 0 ? <span className="text-slate-400">-</span> : formatVnd(value)}
-                      </td>
-                      <td className="py-2.5 px-3 min-w-[180px]">
+                      </td>}
+                      {!st.countsHidden && <td className="py-2.5 px-3 min-w-[180px]">
                         {editable ? (
                           <>
                             <Select className={`${cellInput} w-full`} value={v.reason} disabled={it.isStale || saving} onChange={(e) => setEdit(it, { reason: e.target.value })} aria-label="Lý do chênh lệch">
@@ -490,7 +519,7 @@ export default function StocktakeDetailPage() {
                         ) : (
                           <span>{reasonLabel ?? '-'}</span>
                         )}
-                      </td>
+                      </td>}
                       <td className="py-2.5 px-4 min-w-[160px]">
                         {editable ? (
                           <input className={`${cellInput} w-full`} maxLength={500} placeholder="Ghi chú" value={v.note} disabled={it.isStale || saving} onChange={(e) => setEdit(it, { note: e.target.value })} aria-label="Ghi chú" />
@@ -507,10 +536,14 @@ export default function StocktakeDetailPage() {
         </div>
       </div>
 
+      {dialog === 'history' && <StocktakeHistoryModal id={id} items={items} onClose={() => setDialog(null)} />}
+      {dialog === 'add-lot' && <AddLotDialog existing={items} busy={busy} onClose={() => setDialog(null)}
+        onAdd={body => run(() => stocktakeApi.addLot(id, body), r => { if (r) { setSt(r); setFilter('all'); setText('') } }, 'Không thêm được lô')} />}
+
       <PermissionAction codes={["STOCKTAKES.START"]}><ConfirmModal
         open={dialog === 'start'}
         title="Bắt đầu kiểm kê"
-        message="Phiếu chuyển sang trạng thái Đang kiểm kê và cho phép nhập số đếm. Việc bán hàng vẫn diễn ra bình thường; lô nào có phiếu kho phát sinh trong lúc đếm sẽ bị đánh dấu cần đếm lại."
+        message="Hệ thống chụp số sổ sách và mở nhập số đếm. Lô có biến động trước khi lưu số đếm sẽ cần cập nhật sổ sách và đếm lại."
         confirmLabel="Bắt đầu"
         busy={busy}
         onConfirm={() => run(() => stocktakeApi.start(id), (r) => r && setSt(r), 'Không bắt đầu được phiếu')}
@@ -583,6 +616,7 @@ export default function StocktakeDetailPage() {
         onConfirm={() => run(() => stocktakeApi.submit(id), r => { if (r) { setSt(r); setEdits({}) } }, 'Không gửi duyệt được phiếu')}
         onClose={() => setDialog(null)} />
       <ConfirmModal open={dialog === 'recount'} title="Yêu cầu kiểm đếm lại" message="Kết quả hiện tại được lưu trong nhật ký. Hệ thống lấy lại số sổ sách mới và xóa số đếm để nhân viên kiểm đếm lại toàn bộ phiếu." confirmLabel="Yêu cầu đếm lại" busy={busy}
+        confirmDisabled={!recountReason.trim()}
         onConfirm={() => run(() => stocktakeApi.requestRecount(id, recountReason.trim()), r => { if (r) { setSt(r); setEdits({}); setRecountReason('') } }, 'Không yêu cầu đếm lại được')}
         onClose={() => setDialog(null)}>
         <label className="block text-sm">Lý do yêu cầu đếm lại<textarea aria-label="Lý do yêu cầu đếm lại" className="mt-2 w-full rounded border border-slate-200 p-2" maxLength={1000} value={recountReason} onChange={e => setRecountReason(e.target.value)} /></label>
@@ -631,4 +665,57 @@ export default function StocktakeDetailPage() {
       /></PermissionAction>
     </div>
   )
+}
+
+function AddLotDialog({ existing, busy, onAdd, onClose }: { existing: StocktakeItem[]; busy: boolean; onAdd: (body: StocktakeLotInput) => void; onClose: () => void }) {
+  const [search, setSearch] = useState('')
+  const [selected, setSelected] = useState('')
+  const [lots, setLots] = useState<InventoryLot[]>([])
+  const [error, setError] = useState('')
+  const [completedTerm, setCompletedTerm] = useState('')
+  const [mode, setMode] = useState<'existing' | 'new' | 'missing'>('existing')
+  const [product, setProduct] = useState<StoreProductRef | null>(null)
+  const [number, setNumber] = useState('')
+  const [manufactured, setManufactured] = useState('')
+  const [expiry, setExpiry] = useState('')
+  const term = useDebouncedValue(search.trim())
+  useEffect(() => {
+    if (!term) return
+    let cancelled = false
+    inventoryApi.getLots({ search: term, pageSize: 50 }).then(result => {
+      if (!cancelled) { setLots(result.items); setError('') }
+    }).catch(err => { if (!cancelled) setError(describeError(err, 'Không tìm được lô')) })
+      .finally(() => { if (!cancelled) setCompletedTerm(term) })
+    return () => { cancelled = true }
+  }, [term])
+  const available = lots.filter(lot => !existing.some(item => item.inventoryLotId === lot.id))
+  const searching = !!search.trim() && completedTerm !== search.trim()
+  const payload: StocktakeLotInput | null = mode === 'missing' ? { includeMissing: true }
+    : mode === 'new' ? product && number.trim() ? { discoveredLot: { storeProductId: product.id,
+      lotNumber: number.trim(), manufacturingDate: manufactured || null, expiryDate: expiry || null } } : null
+    : !searching && selected && !error ? { inventoryLotId: selected } : null
+  return <ConfirmModal open title="Thêm lô ngoài danh sách" message="Chọn cách bổ sung lô vào phiếu kiểm kê." confirmLabel="Thêm lô" busy={busy}
+    confirmDisabled={!payload} onClose={onClose} onConfirm={() => { if (payload) onAdd(payload) }}>
+    <Select aria-label="Cách bổ sung lô" value={mode} onChange={e => setMode(e.target.value as typeof mode)}>
+      <option value="existing">Tìm lô đã có</option><option value="missing">Nạp các lô phát sinh trong phạm vi</option>
+      <option value="new">Khai báo lô phát hiện chưa có trong sổ</option>
+    </Select>
+    {mode === 'new' && <div className="space-y-2">
+      <StoreProductSearch onPick={setProduct} />
+      {product && <p className="text-sm">{product.name}</p>}
+      <label className="block">Số lô <input className={cellInput} maxLength={100} value={number} onChange={e => setNumber(e.target.value)} /></label>
+      <label className="block">Ngày sản xuất <DateInput value={manufactured} onChange={e => setManufactured(e.target.value)} /></label>
+      <label className="block">Hạn sử dụng <DateInput value={expiry} onChange={e => setExpiry(e.target.value)} /></label>
+      <p className="text-sm">Lô ở trạng thái cách ly. Số lượng chỉ được cập nhật khi phiếu kiểm kê được duyệt.</p>
+    </div>}
+    {mode === 'existing' && <>
+    <input aria-label="Tìm lô" className={`${cellInput} w-full`} placeholder="Nhập mã hoặc tên sản phẩm, số lô…" value={search}
+      onChange={e => { setSearch(e.target.value); setSelected('') }} />
+    {search.trim() && (searching ? <p role="status" className="text-sm">Đang tìm lô…</p> : error ? <p role="alert" className="text-sm text-rose-600">{error}</p> :
+      available.length ? <Select aria-label="Chọn lô phát hiện" value={selected} className="w-full" onChange={e => setSelected(e.target.value)}>
+        <option value="">Chọn lô phát hiện…</option>
+        {available.map(lot => <option key={lot.id} value={lot.id}>{lot.productName} · {lot.lotNumber || lot.sku}</option>)}
+      </Select> : <p className="text-sm text-on-surface-variant">Không có lô phù hợp ngoài danh sách.</p>)}
+    </>}
+  </ConfirmModal>
 }

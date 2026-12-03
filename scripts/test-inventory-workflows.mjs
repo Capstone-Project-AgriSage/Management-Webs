@@ -15,9 +15,10 @@ async function fixture(role, permissions) {
     expiryDate: null, systemQuantitySnapshot: 0, snapshotAt: stamp, countedQuantity: 4, differenceQuantity: 4,
     unitCostSnapshot: 10000, differenceCostValue: 40000, reasonCode: 'OTHER', note: null,
     countedBy: 'test-user', countedAt: stamp, isStale: false }
-  const sheet = () => ({ id: 'test-sheet', stocktakeNumber: 'ST-TEST', status: 'IN_PROGRESS', createdBy: 'test-user',
+  let blind = false
+  const sheet = () => ({ id: 'test-sheet', stocktakeNumber: 'ST-TEST', status: 'IN_PROGRESS', createdBy: 'test-user', countsHidden: blind,
     createdAt: stamp, startedBy: 'test-user', startedAt: stamp, completedBy: null, completedAt: null,
-    totals: { lines: 1, counted: 1, withDifference: 1, differenceCostValue: line.differenceCostValue }, movements: [], items: [line] })
+    totals: { lines: 1, counted: line.countedQuantity === null ? 0 : 1, withDifference: blind ? 0 : 1, differenceCostValue: blind ? 0 : line.differenceCostValue }, movements: [], items: [line] })
   const lot = { id: 'lot-101', storeProductId: 'sp-1', productId: 'p-1', sku: 'SKU-1', productName: 'Sản phẩm kiểm thử',
     lotNumber: 'LO-101', expiryDate: '2026-11-30', status: 'EXPIRED', isExpired: true,
     quantityOnHand: 3, quantityReserved: 0, quantityAvailable: 3, averageUnitCost: 10000, totalCostValue: 30000 }
@@ -33,11 +34,17 @@ async function fixture(role, permissions) {
     if (path === '/api/auth/me') return json({ id: 'test-user', fullName: 'Người kiểm thử', role, status: 'ACTIVE' })
     if (path === '/api/me/permissions') return json({ role, storeId: 'test-store', permissions })
     if (path.endsWith('/unread-count')) return json({ count: 0 })
-    if (path === '/api/catalog/categories') return json([])
+    if (path === '/api/catalog/categories') return json([{ id: 'cat-1', name: 'Phân bón', children: [] }])
+    if (path === '/api/stocktakes' && request.method() === 'POST') {
+      blind = request.postDataJSON().blindCounting
+      line = { ...line, countedQuantity: null, differenceQuantity: null, unitCostSnapshot: null, differenceCostValue: null, reasonCode: null }
+      return json(sheet())
+    }
     if (path === '/api/stocktakes/test-sheet') return json(sheet())
     if (path === '/api/stocktakes/test-sheet/counts') {
       const [count] = request.postDataJSON().counts
-      line = { ...line, note: count.note, unitCostSnapshot: count.unitCost, differenceCostValue: count.unitCost * count.countedQuantity }
+      blind = false
+      line = { ...line, countedQuantity: count.countedQuantity, note: count.note, unitCostSnapshot: count.unitCost, differenceCostValue: count.unitCost * count.countedQuantity }
       return json(sheet())
     }
     if (path === '/api/inventory/lots/lot-101') return json(lot)
@@ -80,6 +87,29 @@ try {
   await page.getByText('Chưa có phiếu nhập nào.').waitFor()
   assert(requests.includes('/api/goods-receipts'))
   await page.locator('aside a[href="/agent/inventory/stocktake"]').waitFor()
+
+  const setup = await fixture('STORE_OWNER', ['INVENTORY.READ', 'STOCKTAKES.READ', 'STOCKTAKES.CREATE', 'STOCKTAKES.UPDATE'])
+  await setup.page.setViewportSize({ width: 390, height: 844 })
+  await setup.page.goto(`${base}/agent/inventory/stocktake`)
+  await setup.page.getByRole('button', { name: /Tạo phiếu/ }).click()
+  const modal = setup.page.getByRole('dialog')
+  await modal.getByRole('radio', { name: /Theo danh mục/ }).check()
+  await modal.getByRole('combobox', { name: 'Danh mục kiểm kê' }).selectOption('cat-1')
+  const create = setup.page.waitForRequest(r => r.method() === 'POST' && new URL(r.url()).pathname === '/api/stocktakes')
+  await modal.getByRole('button', { name: 'Tạo phiếu', exact: true }).click()
+  assert.deepEqual((await create).postDataJSON(), {
+    categoryId: 'cat-1', assignedTo: 'test-user', reason: 'Kiểm kê định kỳ',
+    blindCounting: true, includeEmptyLots: false, note: null,
+  })
+  await setup.page.getByRole('progressbar', { name: 'Tiến độ kiểm kê' }).waitFor()
+  assert.equal(await setup.page.getByRole('columnheader', { name: 'Sổ sách' }).count(), 0)
+  const saveZero = setup.page.waitForRequest(r => r.method() === 'PUT' && r.url().endsWith('/counts'))
+  await setup.page.getByRole('spinbutton', { name: /Số đếm lô/ }).fill('0')
+  await setup.page.getByRole('button', { name: /Lưu số đếm/ }).click()
+  assert.equal((await saveZero).postDataJSON().counts[0].countedQuantity, 0)
+  await setup.page.getByRole('columnheader', { name: 'Sổ sách' }).waitFor()
+  await setup.context.close()
+  console.log('PASS Mobile setup submits category and blind settings, and saves zero before revealing book quantities')
   await page.locator('aside a[href="/agent/purchases/receipts"]').waitFor()
   await context.close()
 

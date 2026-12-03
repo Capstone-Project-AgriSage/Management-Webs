@@ -1,6 +1,6 @@
 // Sounds of the store alerts: the store's own recordings in public/sounds. Browsers play sound only after the person has
 // interacted with the page once, or when the site may autoplay; until then play() is refused with NotAllowedError and
-// the caller shows a "turn sound on" prompt. Any click or key press unlocks it (unlockAlertAudio).
+// the sound settings offer an unlock button. A click or key press can unlock it (unlockAlertAudio).
 
 export type PlayResult = 'played' | 'blocked' | 'failed'
 

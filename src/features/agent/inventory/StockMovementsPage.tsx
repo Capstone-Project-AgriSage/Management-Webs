@@ -173,7 +173,7 @@ export default function StockMovementsPage({ navigation }: { navigation: ReactNo
                       </span>
                       {m.reasonCode && <p className="mt-1 text-xs text-on-surface-variant">{movementReasonLabel(m.reasonCode)}</p>}
                     </td>
-                    <td className="py-3 px-3 whitespace-nowrap">{formatDateTime(m.occurredAt)}</td>
+                    <td className="py-3 px-3 whitespace-nowrap">{formatDateTime(m.postedAt ?? m.occurredAt)}</td>
                     <td className="py-3 px-3"><StockMovementReferenceLink reference={m.reference} /></td>
                     <td className="py-3 px-3">{m.operatorName ?? '—'}</td>
                     <td className="py-3 px-3 text-center tabular-nums">{m.itemCount}</td>

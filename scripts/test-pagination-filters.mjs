@@ -141,8 +141,12 @@ try {
     await f.page.getByRole('button', { name: 'Trang 2', exact: true }).waitFor()
     const products = f.page.locator('main .cursor-pointer').filter({ hasText: 'Bản ghi' })
     assert.equal(await products.count(), 8)
+    const secondPage = f.page.waitForResponse(response => {
+      const url = new URL(response.url())
+      return url.pathname === '/api/catalog/products' && url.searchParams.get('page') === '2'
+    })
     await f.page.getByRole('button', { name: 'Trang 2', exact: true }).click()
-    await f.page.waitForTimeout(600)
+    await secondPage
     assert(f.state.requests.some(r => r.path === '/api/catalog/products' && r.query.page === '2' && r.query.pagesize === '8'))
     await f.page.locator('.agrisage-list-toolbar input').fill('Bản ghi 120')
     await f.page.waitForTimeout(750)
