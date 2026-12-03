@@ -103,12 +103,14 @@ export default function DeliveryDetailPage() {
 
   const uploadIfAny = async (photo: File | null) => (photo ? deliveriesApi.uploadProofPhoto(await prepareProofPhoto(photo)) : null)
 
-  const handleComplete = async (request: Omit<CompleteAttemptRequest, 'proofImageUrl'>, photo: File | null) => {
+  const handleComplete = async (request: Omit<CompleteAttemptRequest, 'proofImageUrl' | 'signatureImageUrl'>, photo: File | null, signature: File | null) => {
     if (!delivery || !activeAttempt) return
     setActionLoading(true)
     try {
       const proofImageUrl = await uploadIfAny(photo)
-      const updated = await deliveriesApi.completeAttempt(delivery.id, activeAttempt.id, { ...request, proofImageUrl })
+      // The recipient's signature for a cash refund is already a small PNG: uploaded as it is.
+      const signatureImageUrl = signature ? await deliveriesApi.uploadProofPhoto(signature) : null
+      const updated = await deliveriesApi.completeAttempt(delivery.id, activeAttempt.id, { ...request, proofImageUrl, signatureImageUrl })
       setDelivery(updated)
       setOutcome(null)
       showToast(
@@ -316,7 +318,7 @@ export default function DeliveryDetailPage() {
         </StickyActionBar>
       )}
 
-      <PermissionAction codes={["DELIVERY_ATTEMPTS.COMPLETE"]}><CompleteAttemptModal outcome={outcome} lines={lines} loading={actionLoading} onClose={() => setOutcome(null)} onSubmit={handleComplete} /></PermissionAction>
+      <PermissionAction codes={["DELIVERY_ATTEMPTS.COMPLETE"]}><CompleteAttemptModal outcome={outcome} lines={lines} loading={actionLoading} onClose={() => setOutcome(null)} onSubmit={handleComplete} cashRefund={delivery?.cashRefund} /></PermissionAction>
       <PermissionAction codes={["DELIVERY_INCIDENTS.REPORT"]}><ReportIncidentModal open={incidentOpen} lines={lines} loading={actionLoading} onClose={() => setIncidentOpen(false)} onSubmit={handleReportIncident} /></PermissionAction>
     </div>
   )
