@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react'
 import Select from '@/components/ui/Select'
+import { DateTimeInput } from '@/components/ui/DateInput'
 import ConfirmModal from '@/components/ui/ConfirmModal'
 import PermissionAction from '@/components/auth/PermissionAction'
 import { usePermission } from '@/context/PermissionContext'
 import { describeError } from '@/api/client'
 import { returnsApi, type PickupAddressInput, type ReturnPickupAttempt, type ReturnPickupStaff, type SalesReturn } from '@/api/returnsApi'
 import { formatDateTime } from '@/utils/units'
+import { todayIsoVn } from '@/utils/date'
 import { PICKUP_STATUS_BADGE_CLASS, PICKUP_STATUS_LABEL } from './returnLabels'
 import { returnCollectionActions, type CollectionActions } from './collectionActions'
 
@@ -24,6 +26,17 @@ function toIso(local: string): string | null {
   if (!local) return null
   const at = new Date(local)
   return Number.isNaN(at.getTime()) ? null : at.toISOString()
+}
+
+/**
+ * An appointment is for later (FLOW_4 §6: the API refuses a past one), so a kept appointment that has gone by must be
+ * moved or cleared before the assignment is saved again. '' when the local "YYYY-MM-DDTHH:mm" value is empty or later.
+ */
+function appointmentError(local: string): string {
+  if (!local) return ''
+  const at = new Date(local).getTime()
+  if (Number.isNaN(at)) return 'Ngày giờ hẹn không hợp lệ'
+  return at <= Date.now() ? 'Giờ hẹn phải sau thời điểm hiện tại' : ''
 }
 
 function toLocalInput(iso: string | null | undefined): string {
@@ -86,6 +99,7 @@ export default function ReturnCollectionPanel<T = SalesReturn>({ ret, busy, run,
   const sameMember = open?.status === 'ASSIGNED' && member === open.assignedTo.storeMemberId
   const addressReady = [address.recipientName, address.recipientPhone, address.addressLine, address.province].every((v) => v.trim())
   const a = ret.collection?.address
+  const scheduleError = appointmentError(scheduledAt)
 
   return (
     <section className="space-y-3 rounded-xl border border-outline-variant bg-surface-container-lowest p-4" aria-label={act.text.region}>
@@ -126,12 +140,13 @@ export default function ReturnCollectionPanel<T = SalesReturn>({ ret, busy, run,
             </Select>
           </label>
           <label className="space-y-1 text-sm"><span className="block">Giờ hẹn (tùy chọn)</span>
-            <input aria-label="Giờ hẹn lấy hàng" type="datetime-local" className={input} value={scheduledAt} disabled={busy} onChange={(e) => setScheduledAt(e.target.value)} />
+            <DateTimeInput aria-label="Giờ hẹn lấy hàng" className={`${input} w-[260px]`} value={scheduledAt} min={todayIsoVn()} disabled={busy} onChange={(e) => setScheduledAt(e.target.value)} />
+            {scheduleError && <span role="alert" data-testid="pickup-schedule-error" className="block text-xs font-medium text-rose-700">{scheduleError}</span>}
           </label>
           <label className="space-y-1 text-sm"><span className="block">Ghi chú cho nhân viên</span>
             <input aria-label="Ghi chú cho nhân viên" className={`${input} min-w-[220px]`} maxLength={1000} value={note} disabled={busy} onChange={(e) => setNote(e.target.value)} />
           </label>
-          <button type="button" className="h-9 rounded-lg bg-emerald-700 px-4 text-sm font-medium text-white disabled:opacity-50" disabled={busy || staffLoading || !member}
+          <button type="button" className="h-9 rounded-lg bg-emerald-700 px-4 text-sm font-medium text-white disabled:opacity-50" disabled={busy || staffLoading || !member || !!scheduleError}
             onClick={() => void run(() => act.assignPickup(member, { scheduledAt: toIso(scheduledAt), note: note.trim() || null }),
               sameMember ? 'Đã cập nhật lịch hẹn lấy hàng' : 'Đã phân công nhân viên lấy hàng', 'Không phân công được nhân viên')}>
             {sameMember ? 'Cập nhật lịch hẹn' : open ? 'Đổi nhân viên lấy hàng' : 'Phân công lấy hàng'}
