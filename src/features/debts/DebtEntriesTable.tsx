@@ -2,7 +2,7 @@ import EmptyTableRow from '@/components/ui/EmptyTableRow'
 import StatusBadge from '@/components/ui/StatusBadge'
 import type { DebtEntryListItem } from '@/api/debtApi'
 import { formatVnd } from '@/utils/money'
-import { DEBT_ENTRY_STATUS_LABEL, DEBT_SOURCE_LABEL, formatDay, label } from '@/utils/creditLabels'
+import { debtStatusLabel, DEBT_SOURCE_LABEL, formatDay, label } from '@/utils/creditLabels'
 import { DueStateBadge, EntryFlags, OriginalDue, SeasonPair } from './DebtSeasonBits'
 import { LastFollowUp } from './DebtFollowUps'
 
@@ -67,7 +67,7 @@ export default function DebtEntriesTable({ entries, loading, showCustomer = true
                   <EntryFlags entry={e} />
                 </td>
                 <td className="py-3 px-3 text-center">
-                  <StatusBadge label={label(DEBT_ENTRY_STATUS_LABEL, e.status)} />
+                  <StatusBadge label={debtStatusLabel(e)} />
                 </td>
               </tr>
             ))

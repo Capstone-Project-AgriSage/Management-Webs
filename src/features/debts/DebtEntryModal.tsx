@@ -1,4 +1,4 @@
-import { dueDateProblem, latestDebtDay } from '@/utils/debtLimits'
+import { debtAmountProblem, dueDateProblem, latestDebtDay } from '@/utils/debtLimits'
 import { describeError } from '@/api/client'
 import PermissionAction from '@/components/auth/PermissionAction'
 import { DueStateBadge, EntryFlags, OriginalDue } from './DebtSeasonBits'
@@ -16,7 +16,7 @@ import {
   DEBT_REASON_CODE_LABEL,
   DEBT_REASON_CODES,
   roleLabel,
-  DEBT_ENTRY_STATUS_LABEL,
+  debtStatusLabel,
   DEBT_SOURCE_LABEL,
   DEBT_TRANSACTION_LABEL,
   PAYMENT_METHOD_LABEL,
@@ -112,7 +112,7 @@ export default function DebtEntryModal({ entryId, onClose, onChanged }: DebtEntr
         description: `Nhập số tiền cần GIẢM (tối đa ${formatVnd(entry.outstandingAmount)}). Muốn tăng nợ thì tạo khoản nợ thủ công.`,
         fields: [
           REASON_CODE_FIELD,
-          { key: 'amount', label: 'Số tiền giảm (đ)', type: 'number', required: true, min: '1' },
+          { key: 'amount', label: 'Số tiền giảm (đ)', type: 'number', required: true, min: '1', max: String(entry.outstandingAmount), check: (v) => debtAmountProblem(v, entry.outstandingAmount) },
           { key: 'reason', label: 'Lý do', type: 'textarea', required: true },
         ],
         submitLabel: 'Điều chỉnh',
@@ -159,7 +159,7 @@ export default function DebtEntryModal({ entryId, onClose, onChanged }: DebtEntr
         <ModalLayout header={<div className="space-y-2">
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-mono font-bold text-slate-900">{entry.entryNumber}</span>
-            <StatusBadge label={label(DEBT_ENTRY_STATUS_LABEL, entry.status)} />
+            <StatusBadge label={debtStatusLabel(entry)} />
             {entry.isOverdue && <span className="text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-200 rounded px-2 py-0.5">Quá hạn {entry.overdueDays} ngày</span>}
           </div>
           <div className="text-sm text-slate-600">

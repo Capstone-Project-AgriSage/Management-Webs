@@ -15,6 +15,10 @@ import { formatDate, formatDateTime, formatQty, unitLabel } from '@/utils/units'
 import { RETURN_REASONS } from './returnLabels';
 import { loadOrderInfo, type OrderItemInfo } from './returnContext';
 import { useReturnsBase } from './returnPaths';
+import { ORDER_STATUS_OPTIONS } from '@/features/orders/orderFilterOptions'
+
+// Only these orders can have goods in the customer's hands.
+const DELIVERED_STATUSES: string[] = ['COMPLETED', 'PARTIALLY_FULFILLED', 'PARTIALLY_CANCELLED']
 
 const cellInput =
   'h-9 px-2 rounded-md border border-slate-200 bg-white text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500 disabled:bg-slate-50'
@@ -55,9 +59,9 @@ export default function ReturnCreatePage() {
     const id = ++searchRequest.current
     setOrdersLoading(true)
     returnsApi
-      .searchOrders({ search: debouncedOrderText.trim() || undefined, pageSize: 8 })
+      .searchOrders({ search: debouncedOrderText.trim() || undefined, pageSize: 100 })
       .then((res) => {
-        if (id === searchRequest.current) setOrders(res.items)
+        if (id === searchRequest.current) setOrders(res.items.filter((o) => DELIVERED_STATUSES.includes(o.status)).slice(0, 8))
       })
       .catch(() => {
         if (id === searchRequest.current) setOrders([])
@@ -176,13 +180,13 @@ export default function ReturnCreatePage() {
                 {ordersLoading && orders.length === 0 ? (
                   <EmptyTableRow colSpan={6} message="Đang tìm..." className="text-slate-500 animate-pulse" />
                 ) : orders.length === 0 ? (
-                  <EmptyTableRow colSpan={6} message="Không tìm thấy đơn hàng." />
+                  <EmptyTableRow colSpan={6} message="Không tìm thấy đơn đã giao hàng." />
                 ) : (
                   orders.map((o) => (
                     <tr key={o.id} className="hover:bg-surface-container-low">
                       <td className="py-2.5 px-4 font-mono text-xs font-semibold">{o.orderNumber}</td>
                       <td className="py-2.5 px-3">{o.customerName}</td>
-                      <td className="py-2.5 px-3 text-xs">{o.status}</td>
+                      <td className="py-2.5 px-3 text-xs">{ORDER_STATUS_OPTIONS.find((s) => s.value === o.status)?.label ?? o.status}</td>
                       <td className="py-2.5 px-3 text-right tabular-nums whitespace-nowrap">{formatVnd(o.totalAmount)}</td>
                       <td className="py-2.5 px-3 whitespace-nowrap">{formatDateTime(o.createdAt)}</td>
                       <td className="py-2.5 px-4 text-right">
