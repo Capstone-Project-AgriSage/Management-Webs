@@ -106,3 +106,14 @@ export function translateImportMessage(message: string): string {
   if (duplicateInvoice) return `Số hóa đơn đã được nhà cung cấp sử dụng trên phiếu ${duplicateInvoice[1]}.`
   return IMPORT_MESSAGES.find(([re]) => re.test(message))?.[1] ?? message
 }
+
+const approvalReasons: Record<string, string> = {
+  UNPLANNED_RECEIPT: 'Phiếu nhập đột xuất',
+  UNPLANNED_PRODUCT: 'Có sản phẩm ngoài kế hoạch',
+  QUANTITY_OVER_PLAN: 'Vượt số lượng còn lại',
+  COST_OVER_PLAN: 'Vượt đơn giá đã duyệt',
+  DIRECT_CONFIRM_NOT_PERMITTED: 'Người thao tác cần chủ cửa hàng xác nhận',
+  MISSING_APPROVED_COST: 'Kế hoạch chưa có đơn giá cho sản phẩm nhận',
+}
+
+export const receiptApprovalReasonLabel = (code: string) => approvalReasons[code] ?? code

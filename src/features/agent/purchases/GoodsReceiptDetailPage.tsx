@@ -1,3 +1,5 @@
+import { useRealtimeRefresh } from '@/hooks/useRealtimeRefresh'
+import { usePermission } from '@/context/PermissionContext'
 import { useDetailBusy } from '@/hooks/useDetailBusy'
 import PermissionAction from '@/components/auth/PermissionAction'
 import ModalLayout from '@/components/ui/ModalLayout'
@@ -7,7 +9,7 @@ import { ArrowLeft, CheckCircle2, Pencil, Plus, Trash2 } from 'lucide-react';
 import { usePageHeader } from '@/context/PageHeaderContext';
 import { useToast } from '@/context/ToastContext';
 import { describeError } from '@/api/client';
-import { goodsReceiptsApi, type GoodsReceipt, type GoodsReceiptItem } from '@/api/goodsReceiptsApi';
+import { goodsReceiptsApi, type GoodsReceipt, type GoodsReceiptItem, type PlannedReceiptItem } from '@/api/goodsReceiptsApi';
 import ConfirmModal from '@/components/ui/ConfirmModal'
 import DetailModal from '@/components/ui/DetailModal'
 import EmptyTableRow from '@/components/ui/EmptyTableRow'
@@ -20,6 +22,8 @@ import SupplierSelect from './SupplierSelect'
 import { RECEIPTS_BASE, RECEIPT_SOURCE_LABEL, RECEIPT_STATUS_BADGE_CLASS, RECEIPT_STATUS_LABEL, isoToLocalInput, localInputToIso, nowLocalInput } from './receiptLabels';
 import DateInput, { DateTimeInput } from '@/components/ui/DateInput'
 
+import ApprovalHistory from './ApprovalHistory'
+
 type Dialog = null | 'confirm' | 'reject' | 'cancel' | 'delete'
 
 const inputClassName =
@@ -29,7 +33,8 @@ export default function GoodsReceiptDetailPage() {
   const { id = '' } = useParams()
   const navigate = useNavigate()
   const { showToast } = useToast()
-  const { currentRole } = useAuth()
+  const { currentRole, user } = useAuth()
+  const { has } = usePermission()
   const canApproveReceipt = currentRole === 'agent'
   const [correction, setCorrection] = useState<'return' | 'reverse' | null>(null)
 
@@ -41,7 +46,7 @@ export default function GoodsReceiptDetailPage() {
   const [rejectionReason, setRejectionReason] = useState('')
   const [busy, setBusy] = useState(false)
   useDetailBusy(busy)
-  const [lineEditor, setLineEditor] = useState<GoodsReceiptItem | 'new' | null>(null)
+  const [lineEditor, setLineEditor] = useState<GoodsReceiptItem | PlannedReceiptItem | 'new' | null>(null)
   const [itemToRemove, setItemToRemove] = useState<GoodsReceiptItem | null>(null)
   const [headerOpen, setHeaderOpen] = useState(false)
 
@@ -62,6 +67,8 @@ export default function GoodsReceiptDetailPage() {
   useEffect(() => {
     load()
   }, [load])
+
+  useRealtimeRefresh(['inventory', 'notifications'], load)
 
   const run = async (action: () => Promise<GoodsReceipt | void>, onOk: (r: GoodsReceipt | void) => void, failure: string) => {
     setBusy(true)
@@ -103,8 +110,12 @@ export default function GoodsReceiptDetailPage() {
 
   const rejected = receipt.status === 'REJECTED'
   const editable = receipt.status === 'DRAFT' || rejected
+  const plannedItems = editable ? receipt.plannedItems ?? [] : []
   const pendingApproval = receipt.status === 'PENDING_APPROVAL'
-  const cannotSubmit = receipt.items.length === 0 ? 'Thêm ít nhất một dòng hàng để gửi duyệt.' : null
+  const mayPostDirectly = has('GOODS_RECEIPTS.CONFIRM') && (receipt.purchasePlanId
+    ? currentRole === 'agent' || currentRole === 'sales_staff'
+    : currentRole === 'agent' && !!user?.id && receipt.createdBy === user.id)
+  const cannotSubmit = receipt.items.length === 0 ? 'Thêm ít nhất một dòng hàng trước khi xác nhận.' : null
 
   return (
     <div className="max-w-[1600px] mx-auto flex flex-col gap-space-lg p-space-md">
@@ -145,13 +156,13 @@ export default function GoodsReceiptDetailPage() {
               onClick={() => run(() => goodsReceiptsApi.submit(id), (r) => {
                 if (!r) return
                 setReceipt(r)
-                showToast('Đã gửi phiếu cho chủ cửa hàng duyệt', 'success')
-              }, 'Không gửi duyệt được phiếu nhập')}
+                showToast(r.status === 'CONFIRMED' ? 'Đã xác nhận và ghi kho' : 'Đã gửi phiếu cho chủ cửa hàng duyệt', 'success')
+              }, 'Không xử lý được phiếu nhập')}
               disabled={busy || cannotSubmit !== null}
               title={cannotSubmit ?? undefined}
               className="inline-flex items-center gap-2 h-10 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium shadow-sm disabled:opacity-50"
             >
-              {rejected ? 'Gửi duyệt lại' : 'Gửi duyệt'}
+              {mayPostDirectly ? 'Xác nhận nhập hàng' : (rejected ? 'Gửi duyệt lại' : 'Gửi duyệt')}
             </button></PermissionAction>
           </div>
         )}
@@ -169,11 +180,15 @@ export default function GoodsReceiptDetailPage() {
         </PermissionAction>}
       </div>
 
+      {editable && mayPostDirectly && (
+        <p className="text-sm text-on-surface-variant">Phiếu đủ điều kiện được ghi kho ngay. Phiếu có ngoại lệ sẽ chuyển sang chờ duyệt.</p>
+      )}
       {pendingApproval && (
         <p className="rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-900">
           Phiếu đang chờ chủ cửa hàng duyệt. Tồn kho sẽ tăng khi phiếu được phê duyệt.
         </p>
       )}
+      <ApprovalHistory events={receipt.approvalHistory} />
       {rejected && (
         <div className="rounded-lg bg-rose-50 px-4 py-3 text-sm text-rose-900">
           <p className="font-semibold">Lý do từ chối</p>
@@ -252,7 +267,7 @@ export default function GoodsReceiptDetailPage() {
 
       <div className="bg-surface-container-lowest rounded-xl border border-outline-variant shadow-sm overflow-hidden">
         <div className="flex items-center justify-between px-4 py-3 border-b border-outline-variant">
-          <h3 className="font-semibold text-on-surface">Các dòng hàng ({receipt.items.length})</h3>
+          <h3 className="font-semibold text-on-surface">Các dòng hàng ({receipt.items.length + plannedItems.length})</h3>
           {editable ? (
             <PermissionAction codes={["GOODS_RECEIPTS.ADD_ITEM"]}><button type="button" onClick={() => setLineEditor('new')} className="inline-flex items-center gap-2 h-9 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium shadow-sm">
               <Plus size={16} /> Thêm dòng hàng
@@ -273,7 +288,7 @@ export default function GoodsReceiptDetailPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-outline-variant/50 text-sm">
-              {receipt.items.length === 0 ? (
+              {receipt.items.length === 0 && plannedItems.length === 0 ? (
                 <EmptyTableRow colSpan={editable ? 7 : 6} message={editable ? 'Chưa có dòng hàng. Bấm "Thêm dòng hàng" để nhập sản phẩm.' : 'Phiếu không có dòng hàng.'} />
               ) : (
                 <>
@@ -305,6 +320,27 @@ export default function GoodsReceiptDetailPage() {
                       ) : null}
                     </tr>
                   ))}
+                  {plannedItems.map(line => (
+                    <tr key={line.storeProductId} className="bg-surface-container-low/50">
+                      <td className="px-4 py-2.5">
+                        <div className="font-medium">{line.productName}</div>
+                        <div className="font-mono text-xs text-on-surface-variant">{line.sku}</div>
+                      </td>
+                      <td className="px-3 py-2.5 text-on-surface-variant">Chưa nhập thực nhận</td>
+                      <td className="px-3 py-2.5 text-right whitespace-nowrap">
+                        {line.suggestedPurchaseQuantity > 0 ? `Gợi ý ${formatQty(line.suggestedPurchaseQuantity)} ${line.purchaseUnit}` : '—'}
+                      </td>
+                      <td className="px-3 py-2.5 text-right whitespace-nowrap">{formatQty(line.remainingBaseQuantity)} {line.baseUnit} còn lại</td>
+                      <td className="px-3 py-2.5 text-right whitespace-nowrap">{line.estimatedUnitCost == null ? '—' : formatVnd(line.estimatedUnitCost)}</td>
+                      <td className="px-3 py-2.5 text-right">—</td>
+                      <td className="px-4 py-2.5 text-right whitespace-nowrap">
+                        <PermissionAction codes={['GOODS_RECEIPTS.ADD_ITEM']}>
+                          <button type="button" className="font-medium text-primary underline" onClick={() => setLineEditor(line)}
+                            aria-label={`Nhập thực nhận ${line.productName}`}>Nhập thực nhận</button>
+                        </PermissionAction>
+                      </td>
+                    </tr>
+                  ))}
                   <tr className="bg-slate-50 font-semibold">
                     <td className="py-2.5 px-4" colSpan={5}>
                       Tổng cộng
@@ -323,7 +359,8 @@ export default function GoodsReceiptDetailPage() {
         <ReceiptLineModal
           receiptId={id}
           purchasePlanId={receipt.purchasePlanId}
-          item={lineEditor === 'new' ? null : lineEditor}
+          item={lineEditor !== 'new' && 'id' in lineEditor ? lineEditor : null}
+          plannedItem={lineEditor !== 'new' && 'suggestedPurchaseQuantity' in lineEditor ? lineEditor : undefined}
           onClose={() => setLineEditor(null)}
           onSaved={(r) => {
             setReceipt(r)

@@ -10,6 +10,7 @@ export const notificationFilters = [
 
 export function notificationIcon(type: string) {
   switch (type) {
+    case 'PURCHASE_REVIEW': return 'inventory_2'
     case 'ORDER_PLACED': return 'receipt_long'
     case 'ORDER_STATUS_CHANGED': return 'task_alt'
     case 'PAYMENT_CONFIRMED': case 'DEBT_PAYMENT_CONFIRMED': return 'payments'
@@ -35,6 +36,8 @@ export function notificationTarget(item: NotificationItem, role: string | null):
   const prefix = role === 'agent' ? '/agent' : role === 'sales_staff' ? '/sales' : null
   if (!prefix) return null
   switch (data.entityType) {
+    case 'PURCHASE_PLAN': return '/agent/inventory/planning?section=purchase-plans&plan=' + data.entityId
+    case 'GOODS_RECEIPT': return '/agent/purchases/receipts/' + data.entityId
     case 'ORDER': return prefix + '/orders'
     case 'PAYMENT': return prefix + '/payments'
     case 'DELIVERY': return prefix + '/deliveries'

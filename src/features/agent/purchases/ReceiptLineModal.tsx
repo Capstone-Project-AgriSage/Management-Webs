@@ -3,7 +3,7 @@ import PermissionAction from '@/components/auth/PermissionAction'
 import ModalLayout from '@/components/ui/ModalLayout'
 import { useEffect, useMemo, useState } from 'react'
 import { describeError } from '@/api/client'
-import { goodsReceiptsApi, type GoodsReceipt, type GoodsReceiptItem } from '@/api/goodsReceiptsApi'
+import { goodsReceiptsApi, type GoodsReceipt, type GoodsReceiptItem, type PlannedReceiptItem } from '@/api/goodsReceiptsApi'
 import { productLookupApi, type ProductDetail, type StoreProductRef } from '@/api/productLookupApi'
 import { purchasePlansApi, type PurchasePlan } from '@/api/purchasePlansApi'
 import DetailModal from '@/components/ui/DetailModal'
@@ -20,6 +20,7 @@ interface ReceiptLineModalProps {
   purchasePlanId?: string | null
   /** The line being edited; null adds a new one (product and packaging are chosen). */
   item: GoodsReceiptItem | null
+  plannedItem?: PlannedReceiptItem
   onClose: () => void
   onSaved: (receipt: GoodsReceipt) => void
 }
@@ -27,18 +28,20 @@ interface ReceiptLineModalProps {
 const inputClassName =
   'w-full h-10 px-3 rounded-lg border border-slate-200 text-sm text-slate-900 placeholder:text-slate-400 focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 transition-colors disabled:bg-slate-50'
 
-export default function ReceiptLineModal({ receiptId, purchasePlanId, item, onClose, onSaved }: ReceiptLineModalProps) {
+export default function ReceiptLineModal({ receiptId, purchasePlanId, item, plannedItem, onClose, onSaved }: ReceiptLineModalProps) {
   const { showToast } = useToast()
   const { has } = usePermission()
   const editing = item !== null
 
-  const [picked, setPicked] = useState<StoreProductRef | null>(null)
+  const [picked, setPicked] = useState<Pick<StoreProductRef, 'id' | 'productId' | 'name' | 'sku' | 'storeSku'> | null>(
+    () => plannedItem ? { id: plannedItem.storeProductId, productId: plannedItem.productId, name: plannedItem.productName, sku: plannedItem.sku, storeSku: null } : null,
+  )
   const [product, setProduct] = useState<ProductDetail | null>(null)
-  const [productLoading, setProductLoading] = useState(editing)
+  const [productLoading, setProductLoading] = useState(editing || !!plannedItem)
   const [productError, setProductError] = useState('')
-  const [packagingId, setPackagingId] = useState(item?.productPackagingId ?? '')
-  const [quantity, setQuantity] = useState(item ? String(item.receivedQuantity) : '')
-  const [cost, setCost] = useState(item ? String(item.purchaseUnitCost) : '')
+  const [packagingId, setPackagingId] = useState(item?.productPackagingId ?? plannedItem?.productPackagingId ?? '')
+  const [quantity, setQuantity] = useState(item ? String(item.receivedQuantity) : plannedItem?.suggestedPurchaseQuantity ? String(plannedItem.suggestedPurchaseQuantity) : '')
+  const [cost, setCost] = useState(item ? String(item.purchaseUnitCost) : plannedItem?.estimatedUnitCost == null ? '' : String(plannedItem.estimatedUnitCost))
   const [lot, setLot] = useState(item?.supplierLotNumber ?? '')
   const [lotMode, setLotMode] = useState<'manufacturer' | 'existing'>('manufacturer')
   const [selectedLotId, setSelectedLotId] = useState('')
@@ -65,7 +68,7 @@ export default function ReceiptLineModal({ receiptId, purchasePlanId, item, onCl
     ...line,
     availableForReceipt: line.remainingBaseQuantity - (planReceipt?.lines ?? [])
       .filter(received => received.storeProductId === line.storeProductId).reduce((sum, received) => sum + received.baseQuantity, 0),
-  })).filter(line => line.availableForReceipt > 0) ?? []
+  })) ?? []
   const plannedLine = candidates.find(line => line.storeProductId === picked?.id)
 
   function pickProduct(product: StoreProductRef, packaging = '') {
@@ -113,6 +116,10 @@ export default function ReceiptLineModal({ receiptId, purchasePlanId, item, onCl
   const baseUnit = product?.packagings.find((p) => p.isBaseUnit)?.unitCode ?? null
   const conversion = chosen?.conversionToBase ?? item?.conversionToBaseSnapshot ?? 0
 
+  const suggestedQuantity = plannedLine && conversion > 0
+    ? Math.floor(plannedLine.availableForReceipt / conversion)
+    : 0
+
   const qty = Number(quantity)
   const unitCost = Number(cost)
   const qtyOk = Number.isInteger(qty) && qty >= 1
@@ -126,7 +133,6 @@ export default function ReceiptLineModal({ receiptId, purchasePlanId, item, onCl
   else if (productLoading || !product) problem = 'Đang tải quy định số lô và hạn dùng của sản phẩm...'
   else if (!editing && (!packagingId || !purchasePackagings.some(packaging => packaging.id === packagingId))) problem = 'Chọn quy cách nhập.'
   else if (quantity !== '' && !qtyOk) problem = 'Số lượng phải là số nguyên từ 1 trở lên.'
-  else if (plannedLine && qtyOk && qty * conversion > plannedLine.availableForReceipt) problem = 'Số lượng thực nhận vượt phần còn thiếu của kế hoạch.'
   else if (cost.trim() !== '' && !costOk) problem = 'Đơn giá nhập tối đa 2 chữ số thập phân, không âm.'
   else if (needLot && lotMode === 'existing' && !selectedLotId) problem = 'Chọn lô trùng với số lô và hạn dùng trên hàng thực nhận.'
   else if (needLot && lot.trim() === '') problem = 'Nhập LOT / Batch / Số lô in trên bao bì. Nếu không đọc được, cần xác minh với nhà cung cấp.'
@@ -203,16 +209,15 @@ export default function ReceiptLineModal({ receiptId, purchasePlanId, item, onCl
       ) : (
         <div className="space-y-1">
           {showPlanProducts && !planError ? <>
-            <label htmlFor="rl-plan-product" className="text-sm font-medium text-slate-700">Sản phẩm trong kế hoạch *</label>
+            <label htmlFor="rl-plan-product" className="text-sm font-medium text-slate-700">Sản phẩm trong kế hoạch</label>
             <Select id="rl-plan-product" className={inputClassName} value="" disabled={!plan || choosingPlanProduct || !candidates.length}
               onChange={event => void pickPlannedProduct(event.target.value)}>
-              <option value="">{!plan ? 'Đang tải kế hoạch…' : candidates.length ? 'Chọn sản phẩm còn thiếu' : 'Không còn mặt hàng cần nhận thêm'}</option>
+              <option value="">{!plan ? 'Đang tải kế hoạch…' : candidates.length ? 'Chọn sản phẩm theo kế hoạch' : 'Không có sản phẩm trong kế hoạch'}</option>
               {candidates.map(line => <option key={line.storeProductId} value={line.storeProductId}>{line.productName} · {line.sku}</option>)}
             </Select>
-          </> : <>
-            <label className="text-sm font-medium text-slate-700">Sản phẩm *</label>
-            <StoreProductSearch onPick={pickProduct} />
-          </>}
+          </> : null}
+          <label className="text-sm font-medium text-slate-700">{plan ? 'Hoặc tìm sản phẩm ngoài kế hoạch' : 'Sản phẩm *'}</label>
+          <StoreProductSearch onPick={pickProduct} />
         </div>
       )}{!editing && picked ? (
         <div className="space-y-1">
@@ -227,7 +232,9 @@ export default function ReceiptLineModal({ receiptId, purchasePlanId, item, onCl
               </option>
             ))}
           </Select>
-          {plannedLine && <p className="text-xs text-on-surface-variant">Có thể nhập thêm trong đợt này {formatQty(plannedLine.availableForReceipt)} {unitLabel(plannedLine.baseUnit)}</p>}
+          {plan && (!plannedLine || (qtyOk && qty * conversion > plannedLine.availableForReceipt)) &&
+            <p className="text-xs text-amber-800">Dòng hàng này cần chủ cửa hàng duyệt.</p>}
+          {plannedLine && <p className="text-xs text-on-surface-variant">Số lượng còn trong hạn mức {formatQty(Math.max(0, plannedLine.availableForReceipt))} {unitLabel(plannedLine.baseUnit)}</p>}
         </div>
       ) : null}{product && <fieldset className="space-y-3 rounded-xl border border-slate-200 p-3 sm:p-4" disabled={busy}>
           <legend className="px-1 text-sm font-semibold text-slate-800">Thông tin lô hàng</legend>
@@ -265,7 +272,11 @@ export default function ReceiptLineModal({ receiptId, purchasePlanId, item, onCl
             <label className="text-sm font-medium text-slate-700" htmlFor="rl-qty">
               Số lượng nhận *
             </label>
-            <input id="rl-qty" type="number" min={1} className={inputClassName} value={quantity} onChange={(e) => setQuantity(e.target.value)} placeholder="Theo quy cách đã chọn" />
+            <input id="rl-qty" type="number" min={1} className={inputClassName} value={quantity} onChange={(e) => setQuantity(e.target.value)} placeholder={suggestedQuantity > 0 ? String(suggestedQuantity) : 'Theo quy cách đã chọn'}
+              aria-describedby={suggestedQuantity > 0 ? 'rl-qty-suggestion' : undefined} />
+            {suggestedQuantity > 0 && <p id="rl-qty-suggestion" className="text-xs text-on-surface-variant">
+              Gợi ý theo phần còn lại {formatQty(suggestedQuantity)} quy cách đã chọn.
+            </p>}
           </div>
           <div className="space-y-1">
             <label className="text-sm font-medium text-slate-700" htmlFor="rl-cost">

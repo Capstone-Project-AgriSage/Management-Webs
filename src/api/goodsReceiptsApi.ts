@@ -1,4 +1,5 @@
-import { api, apiBlob } from './client'
+import type { ApprovalEvent } from './purchasePlansApi'
+import { api, apiBlob, toQuery } from './client'
 import { buildQuery } from './stockApi'
 import type { Paged, Uuid } from './types'
 
@@ -41,9 +42,24 @@ export interface GoodsReceiptItem {
   note: string | null
 }
 
+export interface PlannedReceiptItem {
+  storeProductId: Uuid
+  productId: Uuid
+  productPackagingId: Uuid
+  productName: string
+  sku: string
+  purchaseUnit: string
+  baseUnit: string
+  remainingBaseQuantity: number
+  suggestedPurchaseQuantity: number
+  estimatedUnitCost: number | null
+}
+
 export interface GoodsReceipt {
   corrections?: { id: string; movementNumber: string; reasonCode: string; postedAt: string }[]
   supplierDeliveryReference?: string | null
+  approvalHistory?: ApprovalEvent[]
+  createdBy?: string | null
   purchasePlanId?: string | null
   id: Uuid
   receiptNumber: string
@@ -67,6 +83,7 @@ export interface GoodsReceipt {
   rejectionReason?: string | null
   stockMovementId: Uuid | null
   items: GoodsReceiptItem[]
+  plannedItems?: PlannedReceiptItem[]
 }
 
 export interface ReceiptHeaderInput {
@@ -102,6 +119,7 @@ export interface ReceiptImportRow {
   manufactureDate: string | null
   lineTotalAmount: number | null
   errors: { column: string; message: string }[]
+  approvalReasons?: string[]
 }
 
 export interface ReceiptImportPreview {
@@ -166,7 +184,8 @@ export const goodsReceiptsApi = {
   /** Soft delete an editable receipt. */
   remove: (id: Uuid) => api<void>(`/api/goods-receipts/${id}`, { method: 'DELETE' }),
 
-  downloadTemplate: () => apiBlob('/api/goods-receipts/import-template'),
+  downloadTemplate: (params?: { purchasePlanId?: string; supplierId?: string }) =>
+    apiBlob('/api/goods-receipts/import-template' + toQuery(params)),
 
   /** Nothing is saved: every row is checked like manual entry. */
   previewImport: (header: ReceiptHeaderInput, file: File, signal?: AbortSignal) =>

@@ -54,9 +54,9 @@ export default function CreatePurchasePlanModal({ items = [], draft, onClose, on
   onClose: () => void
   onCreated: (id: string) => void
 }) {
-  const { currentRole } = useAuth()
+  const { currentRole, user } = useAuth()
   const { has } = usePermission()
-  const canCommit = currentRole === 'agent' && has('GOODS_RECEIPTS.CONFIRM')
+  const canCommit = currentRole === 'agent' && (!draft || draft.createdBy === user?.id) && has('GOODS_RECEIPTS.CONFIRM')
   const [supplierId, setSupplierId] = useState(draft?.supplierId ?? preferredSupplier(items))
   const [expectedOn, setExpectedOn] = useState(draft?.expectedOn ?? todayIsoVn())
   const [note, setNote] = useState(draft?.note ?? '')
@@ -111,7 +111,7 @@ export default function CreatePurchasePlanModal({ items = [], draft, onClose, on
       <button type="button" className={actionClass} onClick={onClose} disabled={busy}>Hủy</button>
       <button type="button" className={actionClass} onClick={() => void save(false)} disabled={!canSave || busy}>Lưu nháp</button>
       {canCommit && <button type="button" className={actionClass + ' border-primary bg-primary text-on-primary'}
-        onClick={() => void save(true)} disabled={!canSave || busy}>Chốt kế hoạch</button>}
+        onClick={() => void save(true)} disabled={!canSave || busy}>Lưu và duyệt</button>}
     </div>}>
       {error && <p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
       <section className={panelClass}>
@@ -165,7 +165,7 @@ export default function CreatePurchasePlanModal({ items = [], draft, onClose, on
             <dd className="font-bold text-primary">{total == null ? 'Chưa đủ đơn giá' : formatVnd(total)}</dd></div>
         </dl>
       </section>
-      <p className="text-xs text-on-surface-variant">Tồn kho tăng khi phiếu nhập được ghi sổ. Chốt kế hoạch không ghi nhận công nợ.</p>
+      <p className="text-xs text-on-surface-variant">Tồn kho tăng khi phiếu nhập được ghi sổ. Duyệt kế hoạch không ghi nhận công nợ.</p>
     </ModalLayout>
   </DetailModal>
 }

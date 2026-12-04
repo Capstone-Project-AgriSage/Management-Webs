@@ -232,10 +232,11 @@ try {
     } else {
       await reachable(f.page.getByRole('link', { name: 'Nhập từ Excel', exact: true }), f.page, 'receipt import action must be reachable on mobile')
       await f.page.getByRole('button', { name: 'Tạo phiếu nhập', exact: true }).click()
-      const dialog = f.page.getByRole('dialog')
+      const dialog = f.page.getByRole('dialog', { name: 'Tạo phiếu nhập hàng' })
+      await dialog.getByRole('radio', { name: /Nhập đột xuất/ }).check()
       await dialog.getByLabel('Nhà cung cấp *', { exact: true }).selectOption('supplier-test')
       await reachable(dialog.getByLabel('Ghi chú', { exact: true }), f.page, 'receipt note input must be reachable on mobile')
-      await reachable(dialog.getByRole('button', { name: 'Tạo phiếu nháp', exact: true }), f.page, 'receipt submit action must be reachable on mobile')
+      await reachable(dialog.getByRole('button', { name: 'Tạo phiếu nhập', exact: true }), f.page, 'receipt submit action must be reachable on mobile')
       await noOverflow(f.page, 'receipt dialog at 375')
       await screenshot(f.page, 'receipts-modal-375')
       await f.page.keyboard.press('Escape')

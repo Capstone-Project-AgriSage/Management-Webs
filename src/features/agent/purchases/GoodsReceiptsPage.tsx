@@ -3,7 +3,6 @@ import { useBusinessDataRefresh } from '@/hooks/useBusinessDataRefresh'
 import ListToolbar from '@/components/ui/ListToolbar'
 import PermissionAction from '@/components/auth/PermissionAction'
 import BusinessReportCards from '@/features/agent/reports/BusinessReportCards'
-import ModalLayout from '@/components/ui/ModalLayout'
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { FileSpreadsheet, Plus } from 'lucide-react';
@@ -11,28 +10,22 @@ import { usePageHeader } from '@/context/PageHeaderContext';
 import { useToast } from '@/context/ToastContext';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { describeError } from '@/api/client';
-import { useWriteOperation } from '@/api/useWriteOperation';
-import type { PurchasePlanListItem } from '@/api/purchasePlansApi';
 import { goodsReceiptsApi, type GoodsReceiptListItem, type ReceiptStatus } from '@/api/goodsReceiptsApi';
 import type { Paged } from '@/api/types';
 
 import FilterSelect from '@/components/ui/FilterSelect'
 import Pagination from '@/components/ui/Pagination'
 import EmptyTableRow from '@/components/ui/EmptyTableRow'
-import DetailModal from '@/components/ui/DetailModal'
 import { formatVnd } from '@/utils/money';
 import { formatDateTime } from '@/utils/units';
+import CreateReceiptModal from './CreateReceiptModal'
 import SupplierSelect from './SupplierSelect'
-import { RECEIPTS_BASE, RECEIPT_STATUS_BADGE_CLASS, RECEIPT_STATUS_LABEL, localInputToIso, nowLocalInput } from './receiptLabels';
-import DateInput, { DateTimeInput } from '@/components/ui/DateInput'
+import { RECEIPTS_BASE, RECEIPT_STATUS_BADGE_CLASS, RECEIPT_STATUS_LABEL } from './receiptLabels';
 
 const PAGE_SIZE = 10
 
-const inputClassName =
-  'w-full h-10 px-3 rounded-lg border border-slate-200 text-sm text-slate-900 placeholder:text-slate-400 focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 transition-colors'
-
 export default function GoodsReceiptsPage() {
-  usePageHeader({ title: 'Phiếu nhập hàng', subtitle: 'Tồn kho được cập nhật sau khi chủ cửa hàng duyệt phiếu' })
+  usePageHeader({ title: 'Phiếu nhập hàng', subtitle: 'Tồn kho cập nhật khi phiếu nhập được xác nhận' })
   const { showToast } = useToast()
   const navigate = useNavigate()
 
@@ -69,7 +62,7 @@ export default function GoodsReceiptsPage() {
     load()
   }, [load])
 
-  useBusinessDataRefresh(load)
+  useBusinessDataRefresh(load, ['inventory', 'notifications'])
 
   const items = data?.items ?? []
 
@@ -181,93 +174,5 @@ export default function GoodsReceiptsPage() {
         />
       ) : null}
     </div>
-  )
-}
-
-export function CreateReceiptModal({ onClose, onCreated, plan }: {
-  onClose: () => void; onCreated: (id: string) => void; plan?: Pick<PurchasePlanListItem, 'id' | 'supplierId' | 'supplierName' | 'planNumber'>
-}) {
-  const { showToast } = useToast()
-  const [supplierId, setSupplierId] = useState(plan?.supplierId ?? '')
-  const [receivedAt, setReceivedAt] = useState(nowLocalInput())
-  const [invoiceNumber, setInvoiceNumber] = useState('')
-  const [deliveryReference, setDeliveryReference] = useState('')
-  const [invoiceDate, setInvoiceDate] = useState('')
-  const [note, setNote] = useState('')
-  const [busy, setBusy] = useState(false)
-
-  const operation = useWriteOperation()
-  const canSubmit = !busy && supplierId !== '' && (!deliveryReference.trim() || !!invoiceNumber.trim())
-
-  const submit = async () => {
-    if (!canSubmit) return
-    setBusy(true)
-    try {
-      const created = await goodsReceiptsApi.create(operation.keyed({
-        supplierId,
-        receivedAt: localInputToIso(receivedAt),
-        supplierInvoiceNumber: invoiceNumber.trim() || null,
-        supplierDeliveryReference: deliveryReference.trim() || null,
-        purchasePlanId: plan?.id,
-        supplierInvoiceDate: invoiceDate || null,
-        note: note.trim() || null,
-      }))
-      operation.clear()
-      showToast(`Đã tạo phiếu nháp ${created.receiptNumber}, hãy thêm các dòng hàng`, 'success')
-      onCreated(created.id)
-    } catch (err) {
-      showToast(describeError(err, 'Không tạo được phiếu nhập'), 'error')
-      setBusy(false)
-    }
-  }
-
-  return (
-    <DetailModal open onClose={busy ? () => undefined : onClose} widthClassName="max-w-xl">
-      <ModalLayout header={<div>
-        <h3 className="text-lg text-slate-900 font-bold">Tạo phiếu nhập hàng</h3>
-        <p className="text-sm text-slate-600 mt-1">{plan ? (plan.planNumber ? 'Kế hoạch ' + plan.planNumber + ' · ' : '') + 'Nhập số lượng thực nhận của đợt này.' : 'Sau khi lưu phiếu nháp, thêm các dòng hàng rồi bấm Gửi duyệt.'}</p>
-      </div>} footer={<div className="flex flex-wrap items-center justify-end gap-3">
-        <button type="button" className="px-4 py-2 rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50 font-medium text-sm shadow-sm disabled:opacity-50" onClick={onClose} disabled={busy}>
-          Hủy
-        </button>
-        <PermissionAction codes={["GOODS_RECEIPTS.CREATE"]}><button type="button" className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-medium text-sm shadow-sm disabled:opacity-50" onClick={submit} disabled={!canSubmit}>
-          {busy ? 'Đang tạo...' : 'Tạo phiếu nháp'}
-        </button></PermissionAction>
-      </div>} bodyClassName="space-y-4"><div className="space-y-1">
-          <label className="text-sm font-medium text-slate-700" htmlFor="gr-supplier">
-            Nhà cung cấp *
-          </label>
-          {plan ? <p id="gr-supplier">{plan.supplierName}</p> : <SupplierSelect id="gr-supplier" value={supplierId} onChange={setSupplierId} />}
-        </div><div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div className="space-y-1">
-            <label className="text-sm font-medium text-slate-700" htmlFor="gr-received">
-              Thời điểm nhận hàng
-            </label>
-            <DateTimeInput id="gr-received" className={inputClassName} value={receivedAt} max={nowLocalInput()} onChange={(e) => setReceivedAt(e.target.value)} />
-          </div>
-          <div className="space-y-1">
-            <label className="text-sm font-medium text-slate-700" htmlFor="gr-inv">
-              Số hóa đơn của nhà cung cấp
-            </label>
-            <input id="gr-inv" className={inputClassName} maxLength={100} value={invoiceNumber} onChange={(e) => setInvoiceNumber(e.target.value)} />
-          </div>
-          <div className="space-y-1">
-            <label className="text-sm font-medium text-slate-700" htmlFor="gr-delivery">Mã chứng từ giao hàng</label>
-            <input id="gr-delivery" className={inputClassName} maxLength={100} value={deliveryReference} onChange={(e) => setDeliveryReference(e.target.value)} />
-          </div>
-          <div className="space-y-1">
-            <label className="text-sm font-medium text-slate-700" htmlFor="gr-invdate">
-              Ngày hóa đơn
-            </label>
-            <DateInput id="gr-invdate" className={inputClassName} value={invoiceDate} onChange={(e) => setInvoiceDate(e.target.value)} />
-          </div>
-        </div><div className="space-y-1">
-          <label className="text-sm font-medium text-slate-700" htmlFor="gr-note">
-            Ghi chú
-          </label>
-          <textarea id="gr-note" className="w-full min-h-[64px] px-3 py-2 rounded-lg border border-slate-200 text-sm focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500" maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} />
-        </div>
-      </ModalLayout>
-    </DetailModal>
   )
 }

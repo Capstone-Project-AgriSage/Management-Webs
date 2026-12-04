@@ -1,17 +1,21 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { Download, FileUp, LoaderCircle } from 'lucide-react'
+import { Download, FileUp, LoaderCircle, LockKeyhole } from 'lucide-react'
 import { ApiError, describeError, saveBlob } from '@/api/client'
 import { goodsReceiptsApi, type ReceiptImportPreview } from '@/api/goodsReceiptsApi'
+import { loadReceivingPlans, purchasePlansApi, receivingPlanStatuses, type PurchasePlan, type PurchasePlanListItem } from '@/api/purchasePlansApi'
+import Select from '@/components/ui/Select'
+import StatusBadge from '@/components/ui/StatusBadge'
+import { vnDate } from '@/utils/date'
 import PermissionAction from '@/components/auth/PermissionAction'
-import DateInput, { DateTimeInput } from '@/components/ui/DateInput'
+import DateInput from '@/components/ui/DateInput'
 import { usePageHeader } from '@/context/PageHeaderContext'
 import { usePermission } from '@/context/PermissionContext'
 import { useToast } from '@/context/ToastContext'
 import { useDetailBusy } from '@/hooks/useDetailBusy'
 import { formatDate, formatQty } from '@/utils/units'
 import SupplierSelect from './SupplierSelect'
-import { RECEIPTS_BASE, importColumnLabel, localInputToIso, nowLocalInput, translateImportMessage } from './receiptLabels'
+import { RECEIPTS_BASE, importColumnLabel, localInputToIso, nowLocalInput, receiptApprovalReasonLabel, translateImportMessage } from './receiptLabels'
 
 const MAX_BYTES = 2 * 1024 * 1024
 const inputClassName = 'w-full h-10 px-3 rounded-lg border border-outline-variant bg-surface text-sm text-on-surface focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500'
@@ -53,18 +57,37 @@ function downloadIssues(issues: RowIssue[]) {
 }
 
 export default function ReceiptImportPage() {
+  const [params] = useSearchParams()
+  const pinnedPlan = params.get('plan') ?? ''
+  return <ReceiptImportForm key={pinnedPlan} pinnedPlan={pinnedPlan} />
+}
+
+function ReceiptImportForm({ pinnedPlan }: { pinnedPlan: string }) {
   usePageHeader({ title: 'Nhập hàng từ Excel', subtitle: 'Tạo phiếu nhập hàng từ danh sách sản phẩm trong Excel' })
   const { showToast } = useToast()
   const { has } = usePermission()
   const canPreview = has('GOODS_RECEIPTS.PREVIEW_IMPORT')
   const navigate = useNavigate()
-  const [params] = useSearchParams()
-  const purchasePlanId = params.get('plan') ?? undefined
+  const mayChoosePlan = has('REPLENISHMENT.READ')
+  const [source, setSource] = useState<'plan' | 'unplanned'>('plan')
+  const planned = mayChoosePlan && source === 'plan'
+  const [planChoice, setPlanChoice] = useState(pinnedPlan)
+  const purchasePlanId = planned && planChoice ? planChoice : undefined
+  const [plans, setPlans] = useState<PurchasePlanListItem[] | null>(null)
+  const [planListError, setPlanListError] = useState('')
+  const [planResult, setPlanResult] = useState<{ id: string; plan?: PurchasePlan; error?: string } | null>(null)
+  const activePlan = planResult?.id === purchasePlanId ? planResult?.plan : undefined
+  const planError = (planResult?.id === purchasePlanId ? planResult?.error : undefined) || planListError
   const fileInput = useRef<HTMLInputElement>(null)
   const submitting = useRef(false)
 
-  const [supplierId, setSupplierId] = useState(params.get('supplier') ?? '')
-  const [receivedAt, setReceivedAt] = useState(nowLocalInput)
+  const [manualSupplier, setManualSupplier] = useState('')
+  const supplierId = planned ? activePlan?.supplierId ?? '' : manualSupplier
+  const [received, setReceived] = useState(() => {
+    const [date, time] = nowLocalInput().split('T')
+    return { date, time }
+  })
+  const receivedAt = received.date && received.time ? received.date + 'T' + received.time : ''
   const [invoiceNumber, setInvoiceNumber] = useState('')
   const [deliveryReference, setDeliveryReference] = useState('')
   const [invoiceDate, setInvoiceDate] = useState('')
@@ -74,6 +97,31 @@ export default function ReceiptImportPage() {
   const [downloading, setDownloading] = useState(false)
   const [creating, setCreating] = useState(false)
   useDetailBusy(creating)
+
+  useEffect(() => {
+    if (!planned) return
+    const controller = new AbortController()
+    loadReceivingPlans(controller.signal).then(result => {
+      if (!controller.signal.aborted) { setPlans(result); setPlanListError('') }
+    }).catch(error => {
+      if (!controller.signal.aborted) setPlanListError(describeError(error, 'Không tải được danh sách kế hoạch'))
+    })
+    return () => controller.abort()
+  }, [planned])
+
+  useEffect(() => {
+    if (!purchasePlanId) return
+    const controller = new AbortController()
+    purchasePlansApi.get(purchasePlanId, controller.signal).then(plan => {
+      if (controller.signal.aborted) return
+      setPlanResult(receivingPlanStatuses.some(status => status === plan.status)
+        ? { id: purchasePlanId, plan }
+        : { id: purchasePlanId, error: 'Kế hoạch này đã ngừng nhận hàng.' })
+    }).catch(error => {
+      if (!controller.signal.aborted) setPlanResult({ id: purchasePlanId, error: describeError(error, 'Không tải được kế hoạch') })
+    })
+    return () => controller.abort()
+  }, [purchasePlanId])
 
   const invoice = invoiceNumber.trim() || null
   const header = useMemo(() => ({
@@ -119,13 +167,20 @@ export default function ReceiptImportPage() {
     rowNumber: row.rowNumber,
     messages: row.errors.map(error => importColumnLabel(error.column) + ': ' + translateImportMessage(error.message)),
   }] : []) ?? []
+  const exceptionRows = preview?.rows.filter(row => row.errors.length === 0 && !!row.approvalReasons?.length) ?? []
   const invalidRows = new Set(issues.map(issue => issue.rowNumber))
   const allValid = !!preview && preview.rowCount > 0 && preview.validRowCount === preview.rowCount
     && issues.length === 0 && !duplicateInvoice && !current?.problem
 
-  const pickFile = (selected: File) => {
+  function resetFile() {
     setFile(null)
+    setResult(null)
     setFileProblem('')
+    if (fileInput.current) fileInput.current.value = ''
+  }
+
+  const pickFile = (selected: File) => {
+    resetFile()
     if (!selected.name.toLowerCase().endsWith('.xlsx')) {
       setFileProblem('Chỉ nhận file Excel .xlsx.')
     } else if (selected.size > MAX_BYTES) {
@@ -140,7 +195,7 @@ export default function ReceiptImportPage() {
   const downloadTemplate = async () => {
     setDownloading(true)
     try {
-      const { blob, fileName } = await goodsReceiptsApi.downloadTemplate()
+      const { blob, fileName } = await goodsReceiptsApi.downloadTemplate({ purchasePlanId, supplierId: supplierId || undefined })
       saveBlob(blob, fileName ?? 'AgriSage-goods-receipt-template.xlsx')
     } catch (error) {
       showToast(describeError(error, 'Không tải được file mẫu'), 'error')
@@ -159,7 +214,7 @@ export default function ReceiptImportPage() {
         supplierInvoiceDate: invoiceDate || null,
         note: note.trim() || null,
       }, check.file)
-      showToast('Đã tạo phiếu nháp ' + receipt.receiptNumber + '. Kiểm tra các dòng hàng rồi bấm Gửi duyệt.', 'success')
+      showToast('Đã tạo phiếu nháp ' + receipt.receiptNumber + '. Kiểm tra các dòng hàng rồi xác nhận hoặc gửi duyệt.', 'success')
       navigate(RECEIPTS_BASE + '/' + receipt.id)
     } catch (error) {
       const problem = importProblem(error, 'Không tạo được phiếu từ file')
@@ -177,32 +232,85 @@ export default function ReceiptImportPage() {
 
   return (
     <div className="mx-auto flex max-w-[1400px] flex-col gap-4 p-space-md text-on-surface">
+      <section className="space-y-3 rounded-xl border border-outline-variant bg-surface-container-lowest p-4 sm:p-5">
+        <fieldset disabled={creating} className="space-y-2">
+          <legend className="mb-2 font-semibold">Hình thức nhập hàng</legend>
+          <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
+            <label className="inline-flex items-center gap-2">
+              <input type="radio" name="excel-source" className="accent-primary" checked={planned}
+                disabled={!mayChoosePlan} onChange={() => { resetFile(); setSource('plan') }} />
+              Theo kế hoạch
+            </label>
+            <label className="inline-flex items-center gap-2">
+              <input type="radio" name="excel-source" className="accent-primary" checked={!planned}
+                onChange={() => { resetFile(); setSource('unplanned') }} />
+              Nhập đột xuất
+            </label>
+          </div>
+        </fieldset>
+        {planned && <div className="space-y-2">
+          <label htmlFor="im-plan" className="block text-sm font-medium">Kế hoạch nhập hàng *</label>
+          <Select id="im-plan" className={inputClassName} value={purchasePlanId ?? ''} disabled={creating || !plans?.length}
+            onChange={event => { resetFile(); setPlanResult(null); setPlanChoice(event.target.value) }}>
+            <option value="">{!plans ? 'Đang tải…' : plans.length ? 'Chọn kế hoạch nhập hàng' : 'Không có kế hoạch còn chờ nhận'}</option>
+            {purchasePlanId && !plans?.some(plan => plan.id === purchasePlanId) && <option value={purchasePlanId}>
+              {activePlan ? activePlan.planNumber + ' · ' + activePlan.supplierName : 'Kế hoạch đã chọn'}
+            </option>}
+            {plans?.map(plan => <option key={plan.id} value={plan.id}>{plan.planNumber} · {plan.supplierName}</option>)}
+          </Select>
+          {planError && <p role="alert" className="text-sm text-rose-700">{planError}</p>}
+          {activePlan && <div className="space-y-2 rounded-lg border border-outline-variant bg-surface-container-low p-3 text-sm">
+            <div className="flex flex-wrap justify-between gap-2">
+              <strong>{activePlan.planNumber}</strong>
+              <StatusBadge size="xs" label={activePlan.status === 'ORDERED' ? 'Đang chờ nhận' : 'Nhận một phần'} />
+            </div>
+            <p className="text-on-surface-variant">Ngày dự kiến nhận {vnDate(activePlan.expectedOn)}</p>
+            <dl className="grid grid-cols-3 gap-2">
+              <div><dt>Sản phẩm kế hoạch</dt><dd className="font-semibold">{activePlan.lines.length}</dd></div>
+              <div><dt>Đã nhận đủ</dt><dd className="font-semibold">{activePlan.lines.filter(line => line.remainingBaseQuantity === 0).length}</dd></div>
+              <div><dt>Còn chờ nhận</dt><dd className="font-semibold">{activePlan.lines.filter(line => line.remainingBaseQuantity > 0).length}</dd></div>
+            </dl>
+          </div>}
+        </div>}
+      </section>
+
       <section className="rounded-xl border border-outline-variant bg-surface-container-lowest p-4 sm:p-5">
         <h2 className="mb-3 font-semibold">Thông tin phiếu nhập</h2>
         <fieldset disabled={creating} className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <div className="space-y-1">
+          <div className="space-y-1 sm:col-span-2">
             <label htmlFor="im-supplier" className="text-sm font-medium">Nhà cung cấp *</label>
-            <SupplierSelect id="im-supplier" value={supplierId} onChange={setSupplierId} />
+            {planned ? <>
+              <div className="relative">
+                <input id="im-supplier" className={inputClassName + ' pr-9'} readOnly value={activePlan?.supplierName ?? ''} />
+                <LockKeyhole size={15} aria-hidden="true" className="absolute right-3 top-1/2 -translate-y-1/2 text-on-surface-variant" />
+              </div>
+              <p className="text-xs text-on-surface-variant">Tự động lấy từ kế hoạch nhập hàng.</p>
+            </> : <SupplierSelect id="im-supplier" value={manualSupplier} onChange={id => { resetFile(); setManualSupplier(id) }} />}
           </div>
           <div className="space-y-1">
-            <label htmlFor="im-at" className="text-sm font-medium">Thời điểm nhận hàng *</label>
-            <DateTimeInput id="im-at" className={inputClassName} value={receivedAt} max={nowLocalInput()} onChange={event => setReceivedAt(event.target.value)} />
+            <label htmlFor="im-date" className="text-sm font-medium">Ngày nhận hàng *</label>
+            <DateInput id="im-date" className={inputClassName} value={received.date} max={nowLocalInput().slice(0, 10)}
+              onChange={event => setReceived({ ...received, date: event.target.value })} />
+          </div>
+          <div className="space-y-1">
+            <label htmlFor="im-time" className="text-sm font-medium">Giờ nhận hàng *</label>
+            <input id="im-time" type="time" className={inputClassName} value={received.time} onChange={event => setReceived({ ...received, time: event.target.value })} />
           </div>
           <div className="space-y-1">
             <label htmlFor="im-inv" className="text-sm font-medium">Số hóa đơn</label>
             <input id="im-inv" className={inputClassName} maxLength={100} value={invoiceNumber} onChange={event => setInvoiceNumber(event.target.value)} />
           </div>
           <div className="space-y-1">
-            <label htmlFor="im-delivery" className="text-sm font-medium">Mã chứng từ giao hàng</label>
-            <input id="im-delivery" className={inputClassName} maxLength={100} value={deliveryReference} onChange={event => setDeliveryReference(event.target.value)} />
-          </div>
-          <div className="space-y-1">
             <label htmlFor="im-invdate" className="text-sm font-medium">Ngày hóa đơn</label>
             <DateInput id="im-invdate" className={inputClassName} value={invoiceDate} onChange={event => setInvoiceDate(event.target.value)} />
           </div>
           <div className="space-y-1 sm:col-span-2">
+            <label htmlFor="im-delivery" className="text-sm font-medium">Mã chứng từ giao hàng</label>
+            <input id="im-delivery" className={inputClassName} maxLength={100} value={deliveryReference} onChange={event => setDeliveryReference(event.target.value)} />
+          </div>
+          <div className="space-y-1 sm:col-span-2">
             <label htmlFor="im-note" className="text-sm font-medium">Ghi chú</label>
-            <input id="im-note" className={inputClassName} maxLength={1000} value={note} onChange={event => setNote(event.target.value)} />
+            <textarea id="im-note" className={inputClassName + ' min-h-20 py-2'} maxLength={1000} value={note} onChange={event => setNote(event.target.value)} />
           </div>
         </fieldset>
       </section>
@@ -211,13 +319,18 @@ export default function ReceiptImportPage() {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-semibold">File Excel</h2>
           <PermissionAction codes={['GOODS_RECEIPTS.READ']}>
-            <button type="button" className={secondaryButton} onClick={downloadTemplate} disabled={downloading || creating}>
-              <Download size={16} /> {downloading ? 'Đang tải…' : 'Tải file mẫu'}
+            <button type="button" className={secondaryButton} onClick={downloadTemplate} disabled={downloading || creating || (planned && !activePlan)}>
+              <Download size={16} /> {downloading ? 'Đang tải…' : planned ? 'Tải mẫu theo kế hoạch' : 'Tải file mẫu'}
             </button>
           </PermissionAction>
         </div>
-        <p className="text-sm text-on-surface-variant">Điền từ dòng 6 của trang Nhập hàng trong file mẫu. Định dạng .xlsx, tối đa 500 dòng và 2 MB.</p>
-        <div className="flex flex-wrap items-center gap-3 rounded-lg border border-dashed border-outline-variant bg-surface-container-low/50 p-4">
+        <p className="text-sm text-on-surface-variant">{planned ? 'Mẫu điền sẵn sản phẩm và tiến độ. Chỉ điền các ô thực nhận, mỗi lô một dòng.' : 'Điền từ dòng 6 của trang Nhập hàng.'} Định dạng .xlsx, tối đa 500 dòng và 2 MB.</p>
+        <div className="flex flex-wrap items-center gap-3 rounded-lg border border-dashed border-outline-variant bg-surface-container-low/50 p-4"
+          onDragOver={event => event.preventDefault()} onDrop={event => {
+            event.preventDefault()
+            const selected = event.dataTransfer.files[0]
+            if (selected && canPreview && !creating && header.supplierId && header.receivedAt) pickFile(selected)
+          }}>
           {canPreview && (
             <>
               <input ref={fileInput} id="im-file" type="file" accept=".xlsx" className="hidden"
@@ -239,11 +352,11 @@ export default function ReceiptImportPage() {
               {!canPreview ? 'Bạn chưa có quyền kiểm tra file nhập hàng.'
                 : !header.supplierId || !header.receivedAt ? 'Chọn nhà cung cấp và thời điểm nhận hàng.'
                 : validating ? <><LoaderCircle size={16} className="animate-spin" aria-hidden="true" /> Đang kiểm tra file…</>
-                : allValid ? <span className="font-medium text-emerald-700">File hợp lệ</span>
+                : allValid ? <span className={exceptionRows.length ? 'font-medium text-amber-800' : 'font-medium text-emerald-700'}>{exceptionRows.length ? 'File hợp lệ, có ngoại lệ cần duyệt' : 'File hợp lệ'}</span>
                 : issues.length ? <span className="font-medium text-rose-700">File có dòng lỗi</span>
                 : duplicateInvoice ? 'Đã kiểm tra · Trùng số hóa đơn'
                 : current?.problem || fileProblem ? 'Kiểm tra chưa thành công'
-                : 'File được kiểm tra tự động khi chọn.'}
+                : 'Kéo thả hoặc chọn file để kiểm tra tự động.'}
             </p>
           </div>
         </div>
@@ -258,9 +371,10 @@ export default function ReceiptImportPage() {
         <section className="overflow-hidden rounded-xl border border-outline-variant bg-surface-container-lowest">
           <div className="space-y-3 px-4 py-4 sm:px-5">
             <h2 className="font-semibold">Xem trước dữ liệu nhập hàng</h2>
-            <dl className="grid grid-cols-3 gap-3 text-sm">
+            <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
               <div><dt className="text-on-surface-variant">Tổng số dòng</dt><dd className="text-xl font-semibold tabular-nums">{preview.rowCount}</dd></div>
               <div><dt className="text-on-surface-variant">Hợp lệ</dt><dd className="text-xl font-semibold tabular-nums text-emerald-700">{preview.rowCount - issues.length}</dd></div>
+              <div><dt className="text-on-surface-variant">Cần duyệt</dt><dd className="text-xl font-semibold tabular-nums text-amber-800">{exceptionRows.length}</dd></div>
               <div><dt className="text-on-surface-variant">Có lỗi</dt><dd className="text-xl font-semibold tabular-nums text-rose-700">{issues.length}</dd></div>
             </dl>
           </div>
@@ -268,8 +382,8 @@ export default function ReceiptImportPage() {
             <table className="w-full text-left text-sm">
               <thead className="sticky top-0 bg-surface-container-low text-xs text-on-surface-variant">
                 <tr>
-                  {['Dòng Excel', 'Sản phẩm', 'Quy cách', 'Số lô', 'NSX', 'HSD', 'Số lượng', 'Giá nhập', 'Thành tiền'].map((label, index) => (
-                    <th key={label} scope="col" className={cell + ' whitespace-nowrap font-medium' + (index >= 6 ? ' text-right' : '')}>{label}</th>
+                  {['Dòng Excel', 'Sản phẩm', 'Quy cách', 'Số lô', 'NSX', 'HSD', 'SL thực nhận', 'Giá nhập', 'Thành tiền', 'Kết quả kiểm tra'].map((label, index) => (
+                    <th key={label} scope="col" className={cell + ' whitespace-nowrap font-medium' + (index >= 6 && index <= 8 ? ' text-right' : '')}>{label}</th>
                   ))}
                 </tr>
               </thead>
@@ -288,6 +402,13 @@ export default function ReceiptImportPage() {
                     <td className={cell + ' text-right tabular-nums'}>{row.quantity === null ? '–' : formatQty(row.quantity)}</td>
                     <td className={cell + ' whitespace-nowrap text-right tabular-nums'}>{row.unitCost === null ? '–' : formatVnd(row.unitCost)}</td>
                     <td className={cell + ' whitespace-nowrap text-right tabular-nums'}>{row.lineTotalAmount === null ? '–' : formatVnd(row.lineTotalAmount)}</td>
+                    <td className={cell + ' min-w-40'}>
+                      {invalidRows.has(row.rowNumber) ? <StatusBadge label="Lỗi dữ liệu" className="text-rose-700" />
+                        : row.approvalReasons?.length ? <>
+                          <StatusBadge label="Cần chủ cửa hàng duyệt" className="text-amber-800" />
+                          <p className="mt-1 text-xs text-on-surface-variant">{row.approvalReasons.map(receiptApprovalReasonLabel).join(' · ')}</p>
+                        </> : <StatusBadge label="Hợp lệ" className="text-emerald-700" />}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -330,7 +451,7 @@ export default function ReceiptImportPage() {
       )}
 
       <div className="flex flex-wrap justify-end gap-2">
-        <Link to={RECEIPTS_BASE} onClick={event => { if (creating) event.preventDefault() }} aria-disabled={creating}
+        <Link to={pinnedPlan ? '/agent/inventory/planning?section=purchase-plans&plan=' + encodeURIComponent(pinnedPlan) : RECEIPTS_BASE} onClick={event => { if (creating) event.preventDefault() }} aria-disabled={creating}
           className={secondaryButton}>Hủy bỏ</Link>
         <PermissionAction codes={['GOODS_RECEIPTS.IMPORT']}>
           <button type="button" onClick={create} disabled={!allValid || creating}
