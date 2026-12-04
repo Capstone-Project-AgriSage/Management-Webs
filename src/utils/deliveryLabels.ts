@@ -41,8 +41,28 @@ export const RESOLUTION_TYPE_LABEL: Record<ResolutionType, string> = {
   OTHER: 'Khác',
 }
 
-/** Resolutions that change stock need an adjustment from flow 4 first (§Q5), so they are flagged in the UI. */
-export const STOCK_CHANGING_RESOLUTIONS: ResolutionType[] = ['REPLACE_GOODS', 'RETURN_TO_STORE', 'WRITE_OFF']
+/** Resolutions that need a written reason (FLOW_2 §8). */
+export const NOTE_REQUIRED_RESOLUTIONS: ResolutionType[] = ['NO_ACTION', 'OTHER']
+
+/** Incident types whose damaged goods can be written off ("Xuất hủy hàng hỏng"). */
+export const WRITE_OFF_INCIDENT_TYPES: FailureReason[] = ['DAMAGED', 'OTHER']
+
+/**
+ * What the "Xử lý" dialog offers for an incident, following the resolution rules of FLOW_2 §8. REPLACE_GOODS and
+ * WRITE_OFF are left out: they need the stock adjustment, which the "Xuất hủy hàng hỏng" action makes itself.
+ */
+export function allowedResolutions(
+  incidentType: FailureReason,
+  delivery: { status: DeliveryStatus; items: { remainingBaseQuantity: number }[] },
+): ResolutionType[] {
+  const hasGoodsLeft = delivery.items.some((i) => i.remainingBaseQuantity > 0)
+  const allowed: ResolutionType[] = []
+  if (incidentType !== 'DAMAGED' && hasGoodsLeft && !['DELIVERED', 'CANCELLED'].includes(delivery.status)) allowed.push('RETRY_DELIVERY')
+  if (delivery.status !== 'OUT_FOR_DELIVERY') allowed.push('RETURN_TO_STORE')
+  if (delivery.status === 'CANCELLED') allowed.push('CANCEL_REMAINDER')
+  allowed.push('NO_ACTION', 'OTHER')
+  return allowed
+}
 
 export function labelOf<K extends string>(map: Record<K, string>, key: string | null | undefined): string {
   if (!key) return '--'
