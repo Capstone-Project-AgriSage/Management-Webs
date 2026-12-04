@@ -37,7 +37,8 @@ import PickupModal from './PickupModal'
 import OrderInvoiceModal from './OrderInvoiceModal'
 import OrderStepBar from './OrderStepBar'
 import { orderSteps } from './orderStepRules'
-import { formatDay } from '@/utils/creditLabels'
+import { formatDay, todayVn } from '@/utils/creditLabels'
+import { firstOfMonthVn } from '@/features/agent/reports/reportFilters'
 import './order-detail.css'
 /**
  * Made by staff at the counter. Orders from the farmer web or mobile app are paid through payOS or put on credit, so
@@ -94,8 +95,9 @@ export default function OrdersPage() {
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState<OrderStatus | ''>('')
   const [sourceFilter, setSourceFilter] = useState<string>('')
-  const [fromDate, setFromDate] = useState('')
-  const [toDate, setToDate] = useState('')
+  // the list and the "Tổng hợp đơn hàng" cards share one period; it starts as this month so both show the same orders
+  const [fromDate, setFromDate] = useState(firstOfMonthVn)
+  const [toDate, setToDate] = useState(todayVn)
   const [rowPayments, setRowPayments] = useState<Record<string, OrderPaymentsSummary>>({})
   const [isLoading, setIsLoading] = useState(true)
   const debouncedSearch = useDebouncedValue(search)
@@ -185,8 +187,8 @@ export default function OrdersPage() {
     setSearch('')
     setStatusFilter('')
     setSourceFilter('')
-    setFromDate('')
-    setToDate('')
+    setFromDate(firstOfMonthVn())
+    setToDate(todayVn())
     setPage(1)
   }
 
