@@ -1,6 +1,13 @@
 import { api, apiBlob } from './client'
 import type { Paged, Uuid } from './types'
 
+export interface StockPackagingSummary {
+  confirmed: boolean; wholePackageCount: number | null; availableWholePackageCount: number | null
+  looseBaseQuantity: number | null; availableLooseBaseQuantity: number | null; unverifiedBaseQuantity: number
+  reservedWholePackageCount?: number | null; reservedLooseBaseQuantity?: number | null
+  unreservedWholePackageCount?: number | null; unreservedLooseBaseQuantity?: number | null
+}
+
 /** Stock overview, alerts, lots and manual adjustments (flow L4, F4.1 / F4.2). Quantities are in BASE units of the product. */
 
 export type LotStatus = 'ACTIVE' | 'QUARANTINED' | 'EXPIRED' | 'BLOCKED' | 'DEPLETED'
@@ -15,6 +22,7 @@ export interface StockSummaryItem {
   imageUrl?: string | null
   description?: string | null
   replenishmentMethod?: 'MIN_MAX' | 'DEMAND_BASED' | null
+  packaging?: StockPackagingSummary | null
   onHandBaseQuantity: number
   reservedBaseQuantity: number
   availableBaseQuantity: number
@@ -31,6 +39,9 @@ export interface StockSummaryItem {
 export type AlertType = 'EXPIRING' | 'EXPIRED' | 'LOW_STOCK' | 'OUT_OF_STOCK' | 'OVERSTOCK'
 
 export interface InventoryAlertItem {
+  baseUnit: string
+  displayPackaging?: StockSummaryItem['displayPackaging']
+  packaging?: StockPackagingSummary | null
   maxStockLevelBase?: number | null
   type: AlertType
   storeProductId: Uuid
@@ -63,6 +74,12 @@ export interface StockLot {
   sellableQuantity?: number
   averageUnitCost: number | null
   totalCostValue: number
+  packaging?: {
+    confirmed: boolean; packagingId: Uuid; unitCode: string; baseUnit: string; conversionToBase: number
+    wholePackageCount: number | null; looseBaseQuantity: number | null; availableWholePackageCount: number | null
+    availableLooseBaseQuantity: number | null; wholeReservedBaseQuantity: number; looseReservedBaseQuantity: number
+    version: number; costPerPackage: number | null; costPerBaseUnit: number | null
+  } | null
 }
 
 export type AdjustmentReason = 'DAMAGED' | 'EXPIRED' | 'LOST' | 'MANUAL_CORRECTION' | 'OTHER'
@@ -152,6 +169,7 @@ export interface StockCardLine {
 }
 
 export interface StockCard {
+  displayPackaging?: StockSummaryItem['displayPackaging']
   totalCount?: number
   totalPages?: number
   storeProductId: Uuid
@@ -205,6 +223,11 @@ export const stockApi = {
   exportStockCard: (params: StockCardQuery) => apiBlob(`/api/inventory/stock-card/export${query(params)}`),
 
   getLot: (lotId: Uuid) => api<StockLot>(`/api/inventory/lots/${lotId}`),
+  confirmPackaging: (lotId: Uuid, data: { packagingId: Uuid; wholePackageCount: number; looseBaseQuantity: number;
+    expectedVersion: number; operationKey: Uuid; reason: string }) =>
+    api<StockLot>(`/api/inventory/lots/${lotId}/packaging/confirm`, { method: 'POST', body: JSON.stringify(data) }),
+  openPackages: (lotId: Uuid, data: { packageCount: number; expectedVersion: number; operationKey: Uuid; reason: string }) =>
+    api<StockLot>(`/api/inventory/lots/${lotId}/packaging/open`, { method: 'POST', body: JSON.stringify(data) }),
 
   /** Manage. Marks every ACTIVE lot past its expiry date as EXPIRED. */
   expireDue: () => api<ExpireDueResult>('/api/inventory/lots/expire-due', { method: 'POST' }),

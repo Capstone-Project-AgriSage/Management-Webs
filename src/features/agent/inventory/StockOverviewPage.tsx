@@ -20,7 +20,7 @@ import Pagination from '@/components/ui/Pagination'
 import EmptyTableRow from '@/components/ui/EmptyTableRow'
 import ConfirmModal from '@/components/ui/ConfirmModal'
 import { formatVnd } from '@/utils/money';
-import { formatDate, formatQty } from '@/utils/units';
+import { formatDate, formatQtyUnit, unitLabel } from '@/utils/units';
 import StockAdjustmentModal, { type AdjustmentTarget } from './StockAdjustmentModal';
 import PlanningSettingsModal from './PlanningSettingsModal';
 import { catalogApi } from '@/api/catalogApi';
@@ -29,7 +29,8 @@ import InventorySectionNav from './InventorySectionNav'
 import StockHistoryPage from './StockHistoryPage'
 import InventoryReportsPage from './InventoryReportsPage'
 import StockProductDetailModal, { type StockDetailLots } from './StockProductDetailModal'
-import { formatStockQuantity } from './stockDisplay'
+import { stockPhysical } from './stockDisplay'
+import QuantityDisplay from '@/components/ui/QuantityDisplay'
 
 const PAGE_SIZE = 10
 const EXPIRING_DAYS_DEFAULT = 30
@@ -403,11 +404,11 @@ export default function StockOverviewPage({ reportEntry = false }: { reportEntry
                               <div className="font-medium text-on-surface">{item.productName}</div>
                               <div className="font-mono text-xs text-on-surface-variant">{item.sku}</div>
                             </td>
-                            <td className="py-3 px-3 text-right tabular-nums font-semibold whitespace-nowrap">{formatStockQuantity(item.onHandBaseQuantity, item)}</td>
-                            <td className="py-3 px-3 text-right tabular-nums text-amber-700 whitespace-nowrap">{formatStockQuantity(item.reservedBaseQuantity, item)}</td>
-                            <td className="py-3 px-3 text-right tabular-nums whitespace-nowrap">{formatStockQuantity(item.availableBaseQuantity, item)}</td>
+                            <td className="py-3 px-3 text-right font-semibold"><QuantityDisplay value={item.onHandBaseQuantity} baseUnit={item.baseUnit} packaging={item.displayPackaging} intent="physical" physical={stockPhysical(item, 'onHand')} /></td>
+                            <td className="py-3 px-3 text-right text-amber-700"><QuantityDisplay value={item.reservedBaseQuantity} baseUnit={item.baseUnit} packaging={item.displayPackaging} intent="physical" physical={stockPhysical(item, 'reserved')} /></td>
+                            <td className="py-3 px-3 text-right"><QuantityDisplay value={item.availableBaseQuantity} baseUnit={item.baseUnit} packaging={item.displayPackaging} intent="physical" physical={stockPhysical(item, 'unreserved')} /></td>
                             <td className="py-3 px-3 text-right tabular-nums text-emerald-700 font-semibold">
-                              {formatStockQuantity(item.sellableAvailableBaseQuantity, item)}
+                              <QuantityDisplay value={item.sellableAvailableBaseQuantity} baseUnit={item.baseUnit} packaging={item.displayPackaging} intent="physical" physical={stockPhysical(item, 'sellable')} />
                             </td>
                             <td className="py-3 px-3 text-right tabular-nums whitespace-nowrap">{formatVnd(item.stockValue)}</td>
                             <td className="py-3 px-3 text-center">
@@ -424,15 +425,18 @@ export default function StockOverviewPage({ reportEntry = false }: { reportEntry
                             </td>
                             <td className="py-3 px-3 text-center tabular-nums">{item.lotCount}</td>
                             <td className="py-3 px-4 text-center">
-                              {item.sellableAvailableBaseQuantity <= 0 ? (
+                              {item.packaging && !item.packaging.confirmed ? (
+                                <span className="text-xs font-semibold text-amber-800">Chưa xác nhận đóng gói</span>
+                              ) : item.sellableAvailableBaseQuantity <= 0 ? (
                                 <span className="bg-slate-100 text-slate-600 text-[11px] font-bold px-2 py-0.5 rounded uppercase tracking-wide whitespace-nowrap">Hết hàng</span>
                               ) : item.isLowStock ? (
-                                <span className="bg-orange-100 text-orange-800 text-[11px] font-bold px-2 py-0.5 rounded uppercase tracking-wide whitespace-nowrap">
-                                  Sắp hết (tối thiểu {formatStockQuantity(item.minStockLevelBase ?? 0, item)})
+                                <span className="inline-block max-w-56 bg-orange-100 text-orange-800 text-[11px] font-bold px-2 py-0.5 rounded uppercase tracking-wide">
+                                  Tổng tồn bán được thấp (tối thiểu {formatQtyUnit(item.minStockLevelBase ?? 0, item.baseUnit)})
                                 </span>
                               ) : (
                                 <span className="bg-emerald-100 text-emerald-800 text-[11px] font-bold px-2 py-0.5 rounded uppercase tracking-wide whitespace-nowrap">Còn hàng</span>
                               )}
+                              {item.packaging?.confirmed && item.packaging.availableWholePackageCount === 0 && <p className="mt-1 text-xs text-amber-800">Không còn {unitLabel(item.displayPackaging?.unitCode) || 'quy cách'} nguyên khả dụng</p>}
                             </td>
                           <td className="py-3 px-4 text-right whitespace-nowrap"><RowActionsMenu triggerLabel={`Thao tác tồn kho ${item.productName}`} actions={[{ label: 'Xem chi tiết', icon: 'visibility', onClick: () => openProduct(item) }, { label: 'Cấu hình nhập hàng', icon: 'settings', permissionCodes: ['STORE_PRODUCTS.UPDATE'], onClick: () => { setSelectedProduct(null); setPlanningSettings(item.storeProductId) } }]} /></td>
                 </tr>
@@ -504,9 +508,9 @@ export default function StockOverviewPage({ reportEntry = false }: { reportEntry
                     <th className="py-3 px-3 font-medium">Sản phẩm</th>
                     <th className="py-3 px-3 font-medium">Số lô</th>
                     <th className="py-3 px-3 font-medium text-center">Hạn dùng</th>
-                    <th className="py-3 px-3 font-medium text-right">Tồn</th>
+                    <th className="py-3 px-3 font-medium text-right">Tồn thực tế</th>
                     <th className="py-3 px-3 font-medium text-right">Đã giữ</th>
-                    <th className="py-3 px-3 font-medium text-right">Ngưỡng</th>
+                    <th className="py-3 px-3 font-medium text-right">Ngưỡng cảnh báo</th>
                     <th className="py-3 px-4 font-medium text-right">Thao tác</th>
                   </tr>
                 </thead>
@@ -526,6 +530,7 @@ export default function StockOverviewPage({ reportEntry = false }: { reportEntry
                         <td className="py-3 px-3">
                           <div className="font-medium text-on-surface">{a.productName}</div>
                           <div className="font-mono text-xs text-on-surface-variant">{a.sku}</div>
+                          <div className="text-xs text-on-surface-variant">{a.inventoryLotId ? 'Phạm vi: lô hàng' : 'Phạm vi: tổng sản phẩm'}</div>
                         </td>
                         <td className="py-3 px-3 font-mono">{a.lotNumber ?? '-'}</td>
                         <td className="py-3 px-3 text-center">
@@ -540,11 +545,12 @@ export default function StockOverviewPage({ reportEntry = false }: { reportEntry
                             '-'
                           )}
                         </td>
-                        <td className="py-3 px-3 text-right tabular-nums font-semibold">{formatQty(a.onHandBaseQuantity)}</td>
-                        <td className="py-3 px-3 text-right tabular-nums text-amber-700">{formatQty(a.reservedBaseQuantity)}</td>
-                        <td className="py-3 px-3 text-right tabular-nums">{a.type === 'OVERSTOCK'
-                          ? (a.maxStockLevelBase == null ? '—' : formatQty(a.maxStockLevelBase))
-                          : (a.minStockLevelBase === null ? '—' : formatQty(a.minStockLevelBase))}</td>
+                        <td className="py-3 px-3 text-right font-semibold"><QuantityDisplay value={a.onHandBaseQuantity} baseUnit={a.baseUnit} packaging={a.displayPackaging} intent="physical" physical={stockPhysical(a, 'onHand')} /></td>
+                        <td className="py-3 px-3 text-right text-amber-700"><QuantityDisplay value={a.reservedBaseQuantity} baseUnit={a.baseUnit} packaging={a.displayPackaging} intent="physical" physical={stockPhysical(a, 'reserved')} /></td>
+                        <td className="py-3 px-3 text-right">{a.type === 'OVERSTOCK' || a.type === 'LOW_STOCK' ? <>
+                          <QuantityDisplay value={a.type === 'OVERSTOCK' ? a.maxStockLevelBase : a.minStockLevelBase} baseUnit={a.baseUnit} packaging={a.displayPackaging} intent="demand" />
+                          <span className="block text-xs text-on-surface-variant">{a.type === 'OVERSTOCK' ? 'Tồn thực tế tối đa' : 'Tổng bán được tối thiểu'}</span>
+                        </> : a.type === 'OUT_OF_STOCK' ? <><QuantityDisplay value={0} baseUnit={a.baseUnit} /><span className="block text-xs text-on-surface-variant">Không còn tồn bán được</span></> : '—'}</td>
                         <td className="py-3 px-4 text-right whitespace-nowrap">
                           {a.inventoryLotId ? <RowActionsMenu triggerLabel={`Thao tác cảnh báo ${a.productName}`} actions={[
                             { label: a.type === 'EXPIRED' ? 'Xuất hủy' : 'Điều chỉnh kho', icon: 'inventory_2', permissionCodes: ['STOCK_ADJUSTMENTS.CREATE'], onClick: () => { void openAdjustmentForAlert(a) } },
@@ -577,6 +583,7 @@ export default function StockOverviewPage({ reportEntry = false }: { reportEntry
           lots={lotsByProduct[item.storeProductId]} pageSize={PAGE_SIZE}
           onClose={() => setSelectedProduct(null)}
           onLotPage={page => void loadLots(item.storeProductId, page)}
+          onPackagingChanged={() => refreshAll()}
           onAdjustment={lot => openAdjustmentForLot(item, lot)}
           onLotStatus={(lot, next) => setLotToToggle({ lot, next })}
           onConfigure={has('STORE_PRODUCTS.UPDATE') ? () => {

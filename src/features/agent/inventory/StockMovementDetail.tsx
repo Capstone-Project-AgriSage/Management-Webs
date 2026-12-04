@@ -2,9 +2,10 @@ import { useEffect, useState } from 'react'
 import { describeError } from '@/api/client'
 import { stockApi, type MovementType, type StockMovement } from '@/api/stockApi'
 import DetailModal from '@/components/ui/DetailModal'
+import QuantityDisplay from '@/components/ui/QuantityDisplay'
 import ModalLayout from '@/components/ui/ModalLayout'
 import { formatVnd } from '@/utils/money'
-import { formatDate, formatDateTime, formatQty, unitLabel } from '@/utils/units'
+import { formatDate, formatDateTime, unitLabel } from '@/utils/units'
 import StockMovementReferenceLink from './StockMovementReferenceLink'
 import { MOVEMENT_STATUS_LABEL, MOVEMENT_TYPE_LABEL, movementReasonLabel } from './stockLabels'
 
@@ -52,11 +53,11 @@ export default function StockMovementDetail({ id, onClose, onMovement }: {
               <td className="px-3 py-3"><strong>{item.productName}</strong><div className="text-xs text-on-surface-variant">{item.sku}</div></td>
               <td className="whitespace-nowrap px-3 py-3">{item.lotNumber ?? '—'}{item.expiryDate && <div className="text-xs text-on-surface-variant">HSD {formatDate(item.expiryDate)}</div>}</td>
               <td className="whitespace-nowrap px-3 py-3">{unitLabel(item.baseUnit) || '—'}</td>
-              <td className="px-3 py-3 text-right tabular-nums">{item.quantityOnHandBefore == null ? '—' : formatQty(item.quantityOnHandBefore)}</td>
+              <td className="px-3 py-3 text-right"><QuantityDisplay value={item.quantityOnHandBefore} baseUnit={item.baseUnit ?? ''} /></td>
               <td className={`px-3 py-3 text-right font-semibold tabular-nums ${item.quantityDeltaBase < 0 ? 'text-amber-700' : 'text-emerald-700'}`}>
-                {item.quantityDeltaBase > 0 ? '+' : ''}{formatQty(item.quantityDeltaBase)}
+                <QuantityDisplay value={item.quantityDeltaBase} baseUnit={item.baseUnit ?? ''} signed />
               </td>
-              <td className="px-3 py-3 text-right tabular-nums">{item.quantityOnHandAfter == null ? '—' : formatQty(item.quantityOnHandAfter)}</td>
+              <td className="px-3 py-3 text-right"><QuantityDisplay value={item.quantityOnHandAfter} baseUnit={item.baseUnit ?? ''} /></td>
               <td className="whitespace-nowrap px-3 py-3 text-right tabular-nums">{formatVnd(item.unitCostSnapshot)}</td>
               <td className="whitespace-nowrap px-3 py-3 text-right tabular-nums">{formatVnd(item.totalCostSnapshot)}</td>
             </tr>)}</tbody>

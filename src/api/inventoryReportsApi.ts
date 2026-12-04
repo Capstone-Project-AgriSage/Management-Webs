@@ -1,10 +1,14 @@
 import { api } from './client'
 import { buildQuery } from './stockApi'
 import type { Uuid } from './types'
+import type { StockSummaryItem } from './stockApi'
 
 /** Inventory reports (flow L4, F4.6). Report routes need the Manage permission (Admin, Store Owner). */
 
 export interface InventoryValuationRow {
+  baseUnit: string
+  displayPackaging?: StockSummaryItem['displayPackaging']
+  packaging?: StockSummaryItem['packaging']
   storeProductId: Uuid
   sku: string
   productName: string
@@ -27,6 +31,7 @@ export interface InventoryMovementAmount {
 }
 
 export interface InventoryMovementRow {
+  displayPackaging?: StockSummaryItem['displayPackaging']
   storeProductId: Uuid
   sku: string
   productName: string

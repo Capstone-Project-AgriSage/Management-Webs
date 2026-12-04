@@ -9,6 +9,11 @@ export function formatVnd(value: number): string {
   return `${Math.round(value).toLocaleString('vi-VN')} đ`
 }
 
+/** WAC per kg/ml can be below one dong; keep its precision instead of displaying a false zero. */
+export function formatUnitCost(value: number): string {
+  return `${value.toLocaleString('vi-VN', { maximumFractionDigits: 6 })} đ`
+}
+
 /** Formats a plain number into a compact abbreviation, e.g. 46207500 -> "46.2M", 8500 -> "8.5K". */
 export function formatVndShort(value: number): string {
   if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`

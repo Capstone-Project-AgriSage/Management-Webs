@@ -1,4 +1,5 @@
 import Select from '@/components/ui/Select'
+import QuantityDisplay from '@/components/ui/QuantityDisplay'
 import { useDetailBusy } from '@/hooks/useDetailBusy'
 import PermissionAction from '@/components/auth/PermissionAction'
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -22,7 +23,7 @@ import StoreProductSearch from '@/features/agent/purchases/StoreProductSearch'
 import type { StoreProductRef } from '@/api/productLookupApi'
 import StocktakeHistoryModal from './StocktakeHistoryModal'
 import { formatVnd } from '@/utils/money';
-import { formatDate, formatDateTime, formatQty } from '@/utils/units';
+import { formatDate, formatDateTime, unitLabel } from '@/utils/units';
 import { STOCKTAKE_REASONS, STOCKTAKE_STATUS_BADGE_CLASS, STOCKTAKE_STATUS_LABEL } from './stockLabels';
 import { useStocktakeBase } from './stocktakePaths';
 
@@ -445,10 +446,10 @@ export default function StocktakeDetailPage() {
                     <tr key={it.id} className={it.isStale ? 'bg-amber-50' : dirty ? 'bg-sky-50/50' : ''}>
                       <td className="py-2.5 px-4">
                         <div className="font-medium">{it.productName}</div>
-                        <div className="text-xs text-on-surface-variant">{[it.lotNumber || it.sku, it.baseUnit].filter(Boolean).join(' · ')}</div>
+                        <div className="text-xs text-on-surface-variant">{[it.lotNumber || it.sku, unitLabel(it.baseUnit)].filter(Boolean).join(' · ')}</div>
                         {it.expiryDate ? <div className="text-xs text-slate-500">HSD {formatDate(it.expiryDate)}</div> : null}
                       </td>
-                      {!st.countsHidden && <td className="py-2.5 px-3 text-right tabular-nums">{formatQty(it.systemQuantitySnapshot)}</td>}
+                      {!st.countsHidden && <td className="py-2.5 px-3 text-right"><QuantityDisplay value={it.systemQuantitySnapshot} baseUnit={it.baseUnit ?? ''} /></td>}
                       <td className="py-2.5 px-3 text-right">
                         {editable ? (
                           <>
@@ -470,16 +471,17 @@ export default function StocktakeDetailPage() {
                                 }
                               }}
                             />
+                            <span className="ml-1 text-xs text-on-surface-variant">{unitLabel(it.baseUnit)}</span>
                             {it.isStale ? <div className="text-[11px] font-medium text-amber-700 mt-1">Cần đếm lại</div> : null}
                           </>
                         ) : it.countedQuantity === null ? (
                           <span className="text-slate-400">Chưa đếm</span>
                         ) : (
-                          <span className="tabular-nums font-medium">{formatQty(it.countedQuantity)}</span>
+                          <QuantityDisplay value={it.countedQuantity} baseUnit={it.baseUnit ?? ''} className="font-medium" />
                         )}
                       </td>
                       {!st.countsHidden && <td className={`py-2.5 px-3 text-right tabular-nums font-semibold ${diff === null || diff === 0 ? 'text-slate-400' : diff < 0 ? 'text-rose-600' : 'text-emerald-700'}`}>
-                        {diff === null ? '-' : diff === 0 ? '0' : `${diff > 0 ? '+' : ''}${formatQty(diff)}`}
+                        <QuantityDisplay value={diff} baseUnit={it.baseUnit ?? ''} signed />
                       </td>}
                       <td className="py-2.5 px-3 whitespace-nowrap text-xs font-medium">
                         {it.isStale ? <span className="text-amber-700">Cần đếm lại</span> :

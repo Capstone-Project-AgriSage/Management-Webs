@@ -16,6 +16,8 @@ import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { useReportData } from '@/features/agent/reports/useReportData'
 import { formatDate } from '@/utils/units'
 import SeasonalRuleFormModal from './SeasonalRuleFormModal'
+import StatusBadge from '@/components/ui/StatusBadge'
+import { seasonalRuleTiming } from './seasonalRuleDisplay'
 
 export default function SeasonalRulesPage() {
   const { showToast } = useToast()
@@ -67,11 +69,12 @@ export default function SeasonalRulesPage() {
     {(problem || error) && <p role="alert" className="text-rose-700">{problem || error} {!problem && <button className="underline" onClick={refresh}>Thử lại</button>}</p>}
     {busy && !deactivate && <p role="status" className="text-sm text-slate-500">Đang tải chi tiết...</p>}
     <div className="bg-surface-container-lowest rounded-xl border border-outline-variant shadow-sm overflow-hidden"><div className="overflow-x-auto"><table className="w-full text-left text-sm">
-      <thead className="bg-surface-container-low text-xs uppercase text-on-surface-variant"><tr>{['Quy tắc', 'Thời gian áp dụng', 'Chuẩn bị / Hệ số', 'Sản phẩm', 'Trạng thái', 'Thao tác'].map(h => <th key={h} className="px-4 py-3">{h}</th>)}</tr></thead>
-      <tbody className="divide-y divide-outline-variant/50">{loading ? <EmptyTableRow colSpan={6} message="Đang tải quy tắc..." /> : !data?.items.length ? <EmptyTableRow colSpan={6} message="Không có quy tắc phù hợp." /> : data.items.map(r => <tr key={r.id} className="hover:bg-surface-container-low">
-        <td className="px-4 py-3"><strong>{r.name}</strong><p className="text-xs text-slate-500">{r.cropType}{r.region ? ` · ${r.region}` : ''}</p></td>
-        <td className="px-4 py-3">{formatDate(r.startsOn)} – {formatDate(r.endsOn)}</td><td className="px-4 py-3">Trước {r.prepareDays} ngày</td><td className="px-4 py-3">{r.items.length}</td>
-        <td className="px-4 py-3"><span className={`rounded px-2 py-1 text-xs ${r.isActive ? 'bg-emerald-50 text-emerald-800' : 'bg-slate-100 text-slate-600'}`}>{r.isActive ? 'Đang bật' : 'Ngừng áp dụng'}</span></td>
+      <thead className="bg-surface-container-low text-xs uppercase text-on-surface-variant"><tr>{['Quy tắc', 'Thời gian áp dụng', 'Chuẩn bị trước', 'Sản phẩm', 'Mùa vụ', 'Trạng thái', 'Thao tác'].map(h => <th key={h} className="px-4 py-3">{h}</th>)}</tr></thead>
+      <tbody className="divide-y divide-outline-variant/50">{loading ? <EmptyTableRow colSpan={7} message="Đang tải quy tắc..." /> : !data?.items.length ? <EmptyTableRow colSpan={7} message="Không có quy tắc phù hợp." /> : data.items.map(r => <tr key={r.id} className="hover:bg-surface-container-low">
+        <td className="px-4 py-3"><button className="text-left font-semibold hover:text-primary hover:underline" disabled={busy} onClick={() => { void open(r.id, false) }}>{r.name}</button><p className="text-xs text-on-surface-variant">{r.cropType === 'RICE' ? 'Lúa' : r.cropType}{r.region ? ` · ${r.region}` : ''}</p></td>
+        <td className="px-4 py-3 tabular-nums"><span className="whitespace-nowrap">{formatDate(r.startsOn)} –</span><br /><span className="whitespace-nowrap">{formatDate(r.endsOn)}</span></td><td className="px-4 py-3"><strong className="whitespace-nowrap">{r.prepareDays} ngày</strong><p className="whitespace-nowrap text-xs text-on-surface-variant">Từ {formatDate(seasonalRuleTiming(r).preparationDate)}</p></td><td className="px-4 py-3">{r.items.length} sản phẩm</td>
+        <td className="px-4 py-3"><StatusBadge label={seasonalRuleTiming(r).phase} /></td>
+        <td className="px-4 py-3"><StatusBadge label={r.isActive ? 'Đang bật' : 'Ngừng áp dụng'} className={r.isActive ? 'text-emerald-700' : ''} /></td>
         <td className="px-4 py-3 text-right whitespace-nowrap"><RowActionsMenu disabled={busy} triggerLabel={`Thao tác quy tắc ${r.name}`} actions={[
           { label: 'Xem chi tiết', icon: 'visibility', onClick: () => { void open(r.id, false) } },
           { label: 'Sửa quy tắc', icon: 'edit', permissionCodes: ['SEASONAL_RULES.MANAGE'], onClick: () => { void open(r.id, true) } },

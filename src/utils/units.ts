@@ -10,6 +10,10 @@ const UNIT_LABELS: Record<string, string> = {
   CARTON: 'thùng',
   BOTTLE: 'chai',
   PACK: 'gói',
+  CAN: 'can',
+  JERRYCAN: 'can',
+  DRUM: 'phuy',
+  PIECE: 'cái',
 }
 
 export function unitLabel(code: string | null | undefined): string {

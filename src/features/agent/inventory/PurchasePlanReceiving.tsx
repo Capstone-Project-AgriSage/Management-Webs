@@ -7,16 +7,15 @@ import StatusBadge from '@/components/ui/StatusBadge'
 import { RECEIPTS_BASE, RECEIPT_STATUS_LABEL } from '@/features/agent/purchases/receiptLabels'
 import { vnDate } from '@/utils/date'
 import { formatVnd } from '@/utils/money'
-import { formatQty, formatQtyUnit } from '@/utils/units'
+import { formatQtyUnit } from '@/utils/units'
+import QuantityDisplay from '@/components/ui/QuantityDisplay'
 
 type PlanLine = PurchasePlan['lines'][number]
 const panel = 'space-y-3 rounded-xl border border-outline-variant bg-surface-container-lowest p-4'
 
 function quantity(line: PlanLine, baseQuantity: number) {
-  if (!line.purchaseUnit || !line.conversionToBase) return formatQtyUnit(baseQuantity, line.baseUnit)
-  const packs = Math.floor(baseQuantity / line.conversionToBase)
-  const remainder = baseQuantity % line.conversionToBase
-  return formatQty(packs) + ' ' + line.purchaseUnit + (remainder ? ' + ' + formatQtyUnit(remainder, line.baseUnit) : '')
+  return <QuantityDisplay value={baseQuantity} baseUnit={line.baseUnit}
+    packaging={line.purchaseUnit ? { unitCode: line.purchaseUnit, conversionToBase: line.conversionToBase } : null} intent="purchase" />
 }
 
 function receiptProgress(plan: PurchasePlan) {

@@ -9,9 +9,11 @@ import RowActionsMenu from '@/components/ui/RowActionsMenu'
 import SectionTabs from '@/components/ui/SectionTabs'
 import ServerPagination from '@/components/ui/ServerPagination'
 import { useBusinessDataRefresh } from '@/hooks/useBusinessDataRefresh'
-import { formatVnd } from '@/utils/money'
+import { formatVnd, formatUnitCost } from '@/utils/money'
+import LotPackagingModal from './LotPackagingModal'
 import { formatDate, formatDateTime, formatQtyUnit, monthStartInput, todayInput, unitLabel } from '@/utils/units'
-import { formatStockQuantity } from './stockDisplay'
+import { formatStockQuantity, stockPhysical } from './stockDisplay'
+import QuantityDisplay from '@/components/ui/QuantityDisplay'
 import { LOT_STATUS_BADGE_CLASS, LOT_STATUS_LABEL, MOVEMENT_TYPE_LABEL, daysUntil, expiryLabel } from './stockLabels'
 
 export interface StockDetailLots {
@@ -32,14 +34,16 @@ interface Props {
   onAdjustment: (lot: StockLot) => void
   onLotStatus: (lot: StockLot, next: 'ACTIVE' | 'BLOCKED') => void
   onConfigure?: () => void
+  onPackagingChanged?: () => void
 }
 
 type DetailTab = 'lots' | 'card' | 'settings'
 const borderedPanel = 'rounded-xl border border-outline-variant bg-surface-container-low p-3 sm:p-4'
 const secondaryAction = 'agrisage-button inline-flex min-h-9 items-center rounded-lg border border-outline-variant px-3 py-1.5 text-sm font-semibold text-primary hover:bg-surface-container-high'
 
-export default function StockProductDetailModal({ item, lots, pageSize, onClose, onLotPage, onAdjustment, onLotStatus, onConfigure }: Props) {
+export default function StockProductDetailModal({ item, lots, pageSize, onClose, onLotPage, onAdjustment, onLotStatus, onConfigure, onPackagingChanged }: Props) {
   const [tab, setTab] = useState<DetailTab>('lots')
+  const [packagingAction, setPackagingAction] = useState<{ lot: StockLot; mode: 'confirm' | 'open' } | null>(null)
   const tabId = useId()
   const tabs = [
     { id: 'lots', label: `Lô hàng (${lots?.totalCount ?? item.lotCount})` },
@@ -50,9 +54,9 @@ export default function StockProductDetailModal({ item, lots, pageSize, onClose,
   const displayUnit = unitLabel(packaging?.unitCode ?? item.baseUnit) || 'đơn vị cơ sở'
   const ratio = packaging?.conversionToBase ?? 1
   const quantity = (value: number) => formatStockQuantity(value, item)
-  const averageCost = item.onHandBaseQuantity > 0 ? formatVnd(item.stockValue / item.onHandBaseQuantity * ratio) : '—'
+  const averageCost = item.onHandBaseQuantity > 0 ? formatUnitCost(item.stockValue / item.onHandBaseQuantity * ratio) : '—'
   const packagingText = packaging ? `${formatQtyUnit(ratio, item.baseUnit)}/${displayUnit}` : 'Theo đơn vị cơ sở'
-  const status = item.sellableAvailableBaseQuantity <= 0 ? 'Hết hàng để bán' : item.isLowStock ? 'Sắp hết hàng' : 'Còn hàng'
+  const status = item.packaging && !item.packaging.confirmed ? 'Chưa xác nhận đóng gói' : item.sellableAvailableBaseQuantity <= 0 ? 'Hết hàng để bán' : item.isLowStock ? 'Tổng tồn bán được thấp' : 'Còn hàng'
   const statusColor = item.sellableAvailableBaseQuantity <= 0 ? 'text-on-surface-variant' : item.isLowStock ? 'text-amber-700' : 'text-primary'
   const minimum = item.minStockLevelBase == null ? 'Chưa thiết lập' : quantity(item.minStockLevelBase)
   const maximum = item.maxStockLevelBase == null ? 'Chưa thiết lập' : quantity(item.maxStockLevelBase)
@@ -69,10 +73,10 @@ export default function StockProductDetailModal({ item, lots, pageSize, onClose,
         </div>
       </div>}>
         <dl aria-label="Tổng hợp tồn kho" className="grid grid-cols-1 gap-2 min-[360px]:grid-cols-[repeat(2,minmax(0,1fr))] sm:gap-3">
-          <Metric label="Tồn thực tế" value={quantity(item.onHandBaseQuantity)}
-            detail={packaging && `${formatQtyUnit(item.onHandBaseQuantity, item.baseUnit)} · ${packagingText}`} />
-          <Metric label="Có thể bán" value={quantity(item.sellableAvailableBaseQuantity)}
-            detail={`Đã giữ ${quantity(item.reservedBaseQuantity)}`} accent />
+          <Metric label="Tồn thực tế" value={<QuantityDisplay value={item.onHandBaseQuantity} baseUnit={item.baseUnit} packaging={packaging} intent="physical" physical={stockPhysical(item, 'onHand')} />}
+            detail={packaging && `Quy cách: ${packagingText}`} />
+          <Metric label="Có thể bán" value={<QuantityDisplay value={item.sellableAvailableBaseQuantity} baseUnit={item.baseUnit} packaging={packaging} intent="physical" physical={stockPhysical(item, 'sellable')} />}
+            detail={`Đã giữ ${item.packaging ? formatQtyUnit(item.reservedBaseQuantity, item.baseUnit) : quantity(item.reservedBaseQuantity)}`} accent />
           <Metric label="Giá vốn bình quân" value={averageCost} detail={`Trên mỗi ${displayUnit}`} />
           <Metric label="Giá trị tồn kho" value={formatVnd(item.stockValue)} />
         </dl>
@@ -86,6 +90,12 @@ export default function StockProductDetailModal({ item, lots, pageSize, onClose,
               : lots.items.length === 0 ? <p className={borderedPanel}>Sản phẩm này chưa có lô nào.</p>
               : lots.items.map(lot => {
                 const expiryDays = daysUntil(lot.expiryDate)
+                const p = lot.packaging
+                const lotPackaging = p ? { unitCode: p.unitCode, conversionToBase: p.conversionToBase } : packaging
+                const wholeReserved = p ? p.wholeReservedBaseQuantity / p.conversionToBase : null
+                const lotQuantity = (value: number | undefined, whole: number | null, loose: number | null) => <QuantityDisplay
+                  value={value} baseUnit={item.baseUnit} packaging={lotPackaging} intent="physical"
+                  physical={p ? { confirmed: p.confirmed, whole, loose } : null} />
                 return <article key={lot.id} className={borderedPanel}>
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-outline-variant pb-3">
                     <div>
@@ -93,8 +103,10 @@ export default function StockProductDetailModal({ item, lots, pageSize, onClose,
                       <h3 className="text-sm font-semibold">{lot.lotNumber ?? 'Không có số lô'}</h3>
                     </div>
                     <div className="flex items-center gap-2">
-                      <span className={`rounded-md px-2 py-1 text-xs font-semibold ${LOT_STATUS_BADGE_CLASS[lot.status]}`}>{LOT_STATUS_LABEL[lot.status]}</span>
+                      <span className={`rounded-md px-2 py-1 text-xs font-semibold ${lot.packaging && !lot.packaging.confirmed ? 'bg-amber-50 text-amber-800' : LOT_STATUS_BADGE_CLASS[lot.status]}`}>{lot.packaging && !lot.packaging.confirmed ? 'Chờ đối chiếu đóng gói' : LOT_STATUS_LABEL[lot.status]}</span>
                       <RowActionsMenu triggerLabel={`Thao tác lô ${lot.lotNumber ?? item.productName}`} actions={[
+                        ...(lot.packaging ? [{ label: 'Xác nhận đóng gói thực tế', icon: 'fact_check', permissionCodes: ['INVENTORY.CONFIRM_PACKAGING'], onClick: () => setPackagingAction({ lot, mode: 'confirm' }) }] : []),
+                        ...(lot.packaging?.confirmed && lot.status === 'ACTIVE' && !lot.isExpired ? [{ label: `Mở ${unitLabel(lot.packaging.unitCode)} nguyên`, icon: 'inventory_2', permissionCodes: ['INVENTORY.OPEN_PACKAGES'], onClick: () => setPackagingAction({ lot, mode: 'open' }) }] : []),
                         { label: 'Điều chỉnh kho', icon: 'inventory_2', permissionCodes: ['STOCK_ADJUSTMENTS.CREATE'], onClick: () => onAdjustment(lot) },
                         ...(lot.status === 'ACTIVE' ? [{ label: 'Khóa lô', icon: 'lock', permissionCodes: ['INVENTORY.CHANGE_LOT_STATUS'], onClick: () => onLotStatus(lot, 'BLOCKED') }] : []),
                         ...(lot.status === 'BLOCKED' || lot.status === 'QUARANTINED' ? [{ label: 'Mở khóa lô', icon: 'lock_open', permissionCodes: ['INVENTORY.CHANGE_LOT_STATUS'], onClick: () => onLotStatus(lot, 'ACTIVE') }] : []),
@@ -102,14 +114,25 @@ export default function StockProductDetailModal({ item, lots, pageSize, onClose,
                     </div>
                   </div>
                   <dl className="grid grid-cols-1 gap-3 min-[360px]:grid-cols-[repeat(2,minmax(0,1fr))] sm:grid-cols-3">
-                    <Field label="Tồn thực tế" value={quantity(lot.quantityOnHand)} />
-                    <Field label="Đã giữ" value={quantity(lot.quantityReserved)} />
-                    <Field label="Có thể bán" value={lot.sellableQuantity == null ? '—' : quantity(lot.sellableQuantity)} />
+                    <Field label="Tồn thực tế" value={lotQuantity(lot.quantityOnHand, p?.wholePackageCount ?? null, p?.looseBaseQuantity ?? null)} />
+                    <Field label="Đã giữ" value={lotQuantity(lot.quantityReserved, wholeReserved, p?.looseReservedBaseQuantity ?? null)} />
+                    <Field label="Chưa giữ" value={lotQuantity(lot.quantityAvailable,
+                      p?.wholePackageCount == null ? null : p.wholePackageCount - (wholeReserved ?? 0),
+                      p?.looseBaseQuantity == null ? null : p.looseBaseQuantity - p.looseReservedBaseQuantity)} />
+                    <Field label="Có thể bán" value={lotQuantity(lot.sellableQuantity,
+                      lot.status === 'ACTIVE' && !lot.isExpired ? p?.availableWholePackageCount ?? null : 0,
+                      lot.status === 'ACTIVE' && !lot.isExpired ? p?.availableLooseBaseQuantity ?? null : 0)} />
                     <Field label="Hạn sử dụng" value={<>{lot.expiryDate ? formatDate(lot.expiryDate) : 'Không có hạn'}
                       {expiryDays !== null && expiryDays <= 30 && <span className="block text-xs font-medium text-amber-700">{expiryLabel(expiryDays)}</span>}</>} />
-                    <Field label={`Giá vốn BQ/${displayUnit}`} value={lot.averageUnitCost == null ? '—' : formatVnd(lot.averageUnitCost * ratio)} />
-                    <Field label="Giá trị" value={formatVnd(lot.totalCostValue)} />
                   </dl>
+                  <dl className="mt-4 grid grid-cols-1 gap-3 border-t border-outline-variant pt-4 min-[360px]:grid-cols-2">
+                    <Field label="Giá vốn" value={lot.averageUnitCost == null ? '—' : <>
+                      {formatUnitCost(lot.averageUnitCost * ratio)}/{displayUnit}
+                      {ratio !== 1 && <span className="block text-xs font-normal text-on-surface-variant">{formatUnitCost(lot.averageUnitCost)}/{unitLabel(item.baseUnit)}</span>}
+                    </>} />
+                    <Field label="Giá trị tồn" value={formatVnd(lot.totalCostValue)} />
+                  </dl>
+                  {lot.packaging && !lot.packaging.confirmed && <p className="mt-3 text-sm text-amber-800">Chưa xác nhận hàng nguyên quy cách và hàng lẻ. Cần đối chiếu thực tế trước khi bán; tổng quy đổi không xác định số lượng còn nguyên quy cách.</p>}
                 </article>
               })}
             {lots && !lots.loading && !lots.error && <ServerPagination page={lots.page} pageSize={pageSize}
@@ -138,11 +161,13 @@ export default function StockProductDetailModal({ item, lots, pageSize, onClose,
           </section>}
         </div>
       </ModalLayout>
+      {packagingAction && <LotPackagingModal lot={packagingAction.lot} mode={packagingAction.mode}
+        onClose={() => { setPackagingAction(null); onPackagingChanged?.() }} onSaved={() => { setPackagingAction(null); onPackagingChanged?.() }} />}
     </DetailModal>
   )
 }
 
-function Metric({ label, value, detail, accent = false }: { label: string; value: string; detail?: string | null; accent?: boolean }) {
+function Metric({ label, value, detail, accent = false }: { label: string; value: ReactNode; detail?: string | null; accent?: boolean }) {
   return <div className={borderedPanel}>
     <dt className="text-xs font-medium text-on-surface-variant">{label}</dt>
     <dd className={`mt-1 wrap-break-word text-base font-bold tabular-nums sm:text-lg ${accent ? 'text-primary' : 'text-on-surface'}`}>{value}</dd>
@@ -197,9 +222,9 @@ function StockCardPreview({ item, onClose }: { item: StockSummaryItem; onClose: 
               <p className="font-semibold">{line.movementNumber} · {MOVEMENT_TYPE_LABEL[line.movementType] ?? line.movementType}</p>
               <p className="text-on-surface-variant">{formatDateTime(line.postedAt)}</p>
             </td>
-            <td className="pr-3">{line.inBaseQuantity ? formatStockQuantity(line.inBaseQuantity, item) : '—'}</td>
-            <td className="pr-3">{line.outBaseQuantity ? formatStockQuantity(line.outBaseQuantity, item) : '—'}</td>
-            <td className="pr-3">{formatStockQuantity(line.balanceBaseQuantity, item)}</td>
+            <td className="pr-3">{line.inBaseQuantity ? <QuantityDisplay value={line.inBaseQuantity} baseUnit={item.baseUnit} packaging={item.displayPackaging} intent="equivalent" signed /> : '—'}</td>
+            <td className="pr-3">{line.outBaseQuantity ? <QuantityDisplay value={-line.outBaseQuantity} baseUnit={item.baseUnit} packaging={item.displayPackaging} intent="equivalent" /> : '—'}</td>
+            <td className="pr-3"><QuantityDisplay value={line.balanceBaseQuantity} baseUnit={item.baseUnit} packaging={item.displayPackaging} intent="equivalent" /></td>
             <td>{line.operatorName ?? '—'}</td>
           </tr>)}</tbody>
         </table>

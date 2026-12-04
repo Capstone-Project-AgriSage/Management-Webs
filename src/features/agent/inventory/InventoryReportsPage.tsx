@@ -17,9 +17,12 @@ import { inventoryReportsApi, type InventoryMovementAmount, type InventoryMoveme
 import FilterSelect from '@/components/ui/FilterSelect'
 import DateFilter from '@/components/ui/DateFilter'
 import EmptyTableRow from '@/components/ui/EmptyTableRow'
+import QuantityDisplay from '@/components/ui/QuantityDisplay'
+import type { DisplayPackaging } from '@/utils/quantityDisplay'
+import { stockPhysical } from './stockDisplay'
 
-import { formatVnd } from '@/utils/money';
-import { formatQty, monthStartInput, rangeDays, todayInput, unitLabel } from '@/utils/units';
+import { formatVnd, formatUnitCost } from '@/utils/money';
+import { monthStartInput, rangeDays, todayInput, unitLabel } from '@/utils/units';
 
 type Tab = 'movement' | 'valuation'
 
@@ -27,13 +30,12 @@ const MAX_DAYS = 366
 const flattenCategories = (rows: CatalogCategory[]): CatalogCategory[] => rows.flatMap(row => [row, ...flattenCategories(row.children ?? [])])
 
 /** Quantity over value, signed the way the report returns them (sales and write-offs are negative). */
-function Amount({ amount }: { amount: InventoryMovementAmount }) {
+function Amount({ amount, baseUnit, packaging }: { amount: InventoryMovementAmount; baseUnit: string; packaging?: DisplayPackaging | null }) {
   if (amount.quantity === 0 && amount.value === 0) return <span className="text-slate-300">-</span>
   return (
     <div className="text-right tabular-nums">
       <div className={amount.quantity < 0 ? 'text-amber-700' : amount.quantity > 0 ? 'text-emerald-700' : ''}>
-        {amount.quantity > 0 ? '+' : ''}
-        {formatQty(amount.quantity)}
+        <QuantityDisplay value={amount.quantity} baseUnit={baseUnit} packaging={packaging} intent="equivalent" signed />
       </div>
       <div className="text-[11px] text-slate-500 whitespace-nowrap">{formatVnd(amount.value)}</div>
     </div>
@@ -190,17 +192,17 @@ export default function InventoryReportsPage() {
                           </div>
                         </td>
                         <td className="py-2.5 px-3 text-right tabular-nums">
-                          <div>{formatQty(r.openingQuantity)}</div>
+                          <QuantityDisplay value={r.openingQuantity} baseUnit={r.baseUnit} packaging={r.displayPackaging} intent="equivalent" />
                           <div className="text-[11px] text-slate-500 whitespace-nowrap">{formatVnd(r.openingValue)}</div>
                         </td>
-                        <td className="py-2.5 px-3"><Amount amount={r.stockIn} /></td>
-                        <td className="py-2.5 px-3"><Amount amount={r.returnIn} /></td>
-                        <td className="py-2.5 px-3"><Amount amount={r.adjustmentIn} /></td>
-                        <td className="py-2.5 px-3"><Amount amount={r.sale} /></td>
-                        <td className="py-2.5 px-3"><Amount amount={r.adjustmentOut} /></td>
-                        <td className="py-2.5 px-3"><Amount amount={r.reversal} /></td>
+                        <td className="py-2.5 px-3"><Amount amount={r.stockIn} baseUnit={r.baseUnit} packaging={r.displayPackaging} /></td>
+                        <td className="py-2.5 px-3"><Amount amount={r.returnIn} baseUnit={r.baseUnit} packaging={r.displayPackaging} /></td>
+                        <td className="py-2.5 px-3"><Amount amount={r.adjustmentIn} baseUnit={r.baseUnit} packaging={r.displayPackaging} /></td>
+                        <td className="py-2.5 px-3"><Amount amount={r.sale} baseUnit={r.baseUnit} packaging={r.displayPackaging} /></td>
+                        <td className="py-2.5 px-3"><Amount amount={r.adjustmentOut} baseUnit={r.baseUnit} packaging={r.displayPackaging} /></td>
+                        <td className="py-2.5 px-3"><Amount amount={r.reversal} baseUnit={r.baseUnit} packaging={r.displayPackaging} /></td>
                         <td className="py-2.5 px-4 text-right tabular-nums font-semibold">
-                          <div>{formatQty(r.closingQuantity)}</div>
+                          <QuantityDisplay value={r.closingQuantity} baseUnit={r.baseUnit} packaging={r.displayPackaging} intent="equivalent" />
                           <div className="text-[11px] font-normal text-slate-500 whitespace-nowrap">{formatVnd(r.closingValue)}</div>
                         </td>
                       </tr>
@@ -252,8 +254,8 @@ export default function InventoryReportsPage() {
                             <div className="font-mono text-xs text-slate-500">{r.sku}</div>
                           </td>
                           <td className="py-2.5 px-3">{r.category ?? '-'}</td>
-                          <td className="py-2.5 px-3 text-right tabular-nums">{formatQty(r.onHandBaseQuantity)}</td>
-                          <td className="py-2.5 px-3 text-right tabular-nums whitespace-nowrap">{r.averageUnitCost === null ? '-' : formatVnd(r.averageUnitCost)}</td>
+                          <td className="py-2.5 px-3 text-right"><QuantityDisplay value={r.onHandBaseQuantity} baseUnit={r.baseUnit} packaging={r.displayPackaging} intent="physical" physical={stockPhysical(r, 'onHand')} /></td>
+                          <td className="py-2.5 px-3 text-right tabular-nums whitespace-nowrap">{r.averageUnitCost === null ? '-' : `${formatUnitCost(r.averageUnitCost)}/${unitLabel(r.baseUnit)}`}</td>
                           <td className="py-2.5 px-3 text-right tabular-nums whitespace-nowrap font-semibold">{formatVnd(r.stockValue)}</td>
                           <td className={`py-2.5 px-4 text-right tabular-nums whitespace-nowrap ${r.expiredValue > 0 ? 'text-rose-600 font-medium' : 'text-slate-400'}`}>{formatVnd(r.expiredValue)}</td>
                         </tr>

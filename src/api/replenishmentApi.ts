@@ -1,5 +1,6 @@
 import { api, apiBlob, saveBlob, toQuery } from './client'
 import type { Paged } from './types'
+import type { StockSummaryItem } from './stockApi'
 
 export type ReplenishmentMethod = 'MIN_MAX' | 'DEMAND_BASED'
 export interface ReplenishmentSettings {
@@ -13,6 +14,8 @@ export interface ReplenishmentSettings {
 export interface StorePlanningProduct {
   id: string; name: string; sku: string; storeSku: string | null
   minStockLevelBase: number | null; replenishment: ReplenishmentSettings
+  baseUnit: string
+  displayPackaging?: { unitCode: string; conversionToBase: number } | null
 }
 export type ReplenishmentPriority = 'HIGH' | 'MEDIUM' | 'LOW'
 export interface SeasonalProduct {
@@ -33,6 +36,8 @@ export interface SeasonalInfluence {
   prepareDays: number; targetStockLevelBase: number | null; priority: ReplenishmentPriority
 }
 export interface ReplenishmentItem {
+  displayPackaging?: StockSummaryItem['displayPackaging']
+  packaging?: StockSummaryItem['packaging']
   storeProductId: string; sku: string; productName: string; baseUnit: string
   onHandBaseQuantity: number; reservedBaseQuantity: number; sellableBaseQuantity: number
   minStockLevelBase: number | null; targetBaseQuantity: number | null; suggestedBaseQuantity: number | null

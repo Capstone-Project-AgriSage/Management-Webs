@@ -1,7 +1,6 @@
 import RowActionsMenu from '@/components/ui/RowActionsMenu'
 import { useCallback, useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts'
 import { replenishmentApi, type PlanningView, type ReplenishmentItem } from '@/api/replenishmentApi'
 import { catalogApi } from '@/api/catalogApi'
 import ListToolbar from '@/components/ui/ListToolbar'
@@ -10,8 +9,6 @@ import ServerPagination from '@/components/ui/ServerPagination'
 import EmptyTableRow from '@/components/ui/EmptyTableRow'
 import KpiCard from '@/components/ui/KpiCard'
 import SectionTabs from '@/components/ui/SectionTabs'
-import DetailModal from '@/components/ui/DetailModal'
-import ModalLayout from '@/components/ui/ModalLayout'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { useRealtimeRefresh } from '@/hooks/useRealtimeRefresh'
 import { useReportData } from '@/features/agent/reports/useReportData'
@@ -22,6 +19,18 @@ import { vnDateTime } from '@/utils/date'
 import CreatePurchasePlanModal from './CreatePurchasePlanModal'
 import { usePermission } from '@/context/PermissionContext'
 import { formatVnd } from '@/utils/money'
+import { stockPhysical } from './stockDisplay'
+import QuantityDisplay from '@/components/ui/QuantityDisplay'
+import type { QuantityIntent } from '@/utils/quantityDisplay'
+import { planningPackaging } from './replenishmentDisplay'
+import ReplenishmentDetailModal from './ReplenishmentDetailModal'
+
+function PlanningQuantity({ value, row, highlight = false, intent = 'demand' }: { value: number | null; row: ReplenishmentItem; highlight?: boolean; intent?: QuantityIntent }) {
+  return <QuantityDisplay value={value} baseUnit={row.baseUnit} intent={intent}
+    packaging={intent === 'physical' ? row.displayPackaging : planningPackaging(row)}
+    physical={intent === 'physical' ? stockPhysical(row, 'sellable') : null}
+    className={`font-semibold ${highlight ? 'text-emerald-600' : ''}`} />
+}
 
 const views: { value: PlanningView; label: string }[] = [
   { value: 'suggestions', label: 'Đề xuất nhập' }, { value: 'stockout', label: 'Dự kiến hết hàng' },
@@ -73,7 +82,6 @@ export default function ReplenishmentPage() {
   const { data, loading, error, refresh } = useReportData(load)
   useRealtimeRefresh(['inventory', 'orders'], refresh)
   const filter = (setter: (value: string) => void) => (value: string) => { setter(value); setPage(1); setSelected(null) }
-  const qty = (value: number | null, unit: string) => value === null ? 'Chưa xác định' : formatQtyUnit(value, unit)
   const cards = data?.summary
   const showTarget = view === 'suggestions' || view === 'seasonal'
   const canSelect = view === 'suggestions' && has('GOODS_RECEIPTS.CREATE')
@@ -142,19 +150,20 @@ export default function ReplenishmentPage() {
         {canSelect && <th scope="col" className="px-4 py-3"><input type="checkbox" className="size-4 accent-primary"
           aria-label="Chọn tất cả sản phẩm trên trang" checked={allChecked} disabled={loading || eligibleRows.length === 0 || (!allChecked && checkedRows.length >= 100)}
           onChange={() => toggleRows(eligibleRows, allChecked)} /></th>}
-        {['Sản phẩm', 'Tồn có thể bán', ...(showTarget ? ['Tồn mục tiêu'] : []), view === 'forecast' ? 'Nhu cầu dự báo' : 'Đề xuất nhập', 'Đủ bán / Chờ nhập', 'Dự kiến hết hàng', 'Lý do / Dữ liệu', 'Ưu tiên', 'Thao tác'].map(h => <th key={h} className="px-4 py-3 font-medium">{h}</th>)}
+        {['Sản phẩm', 'Tồn có thể bán', ...(showTarget ? ['Tồn mục tiêu'] : []), view === 'forecast' ? 'Nhu cầu dự báo' : 'Đề xuất nhập', 'Chờ nhập / Đủ bán', 'Dự kiến hết hàng', 'Lý do / Dữ liệu', 'Ưu tiên', 'Thao tác'].map(h => <th key={h} className="px-4 py-3 font-medium">{h}</th>)}
       </tr></thead><tbody className="divide-y divide-outline-variant/50">
         {loading ? <EmptyTableRow colSpan={colSpan} message="Đang tính kế hoạch nhập hàng..." /> : !data?.items.length ? <EmptyTableRow colSpan={colSpan} message={error ? 'Chưa tải được dữ liệu.' : 'Không có sản phẩm phù hợp với bộ lọc.'} /> : data.items.map(row => <tr key={row.storeProductId} className="hover:bg-surface-container-low">
           {canSelect && <td className="px-4 py-3"><input type="checkbox" className="size-4 accent-primary"
             aria-label={'Chọn ' + row.productName} checked={!!checked[row.storeProductId]}
             disabled={!checked[row.storeProductId] && (!eligible(row) || checkedRows.length >= 100)}
             onChange={() => toggleRows([row], !!checked[row.storeProductId])} /></td>}
-          <td className="px-4 py-3"><div className="font-medium">{row.productName}</div><span className="text-xs text-slate-500 font-mono">{row.sku}</span></td>
-          <td className="px-4 py-3 whitespace-nowrap">{qty(row.sellableBaseQuantity, row.baseUnit)}</td>
-          {showTarget && <td className="px-4 py-3 whitespace-nowrap">{qty(row.targetBaseQuantity, row.baseUnit)}</td>}
-          <td className="px-4 py-3"><div>{qty(view === 'forecast' ? row.expectedDemandBaseQuantity : row.suggestedBaseQuantity, row.baseUnit)}</div>{view !== 'forecast' && row.suggestedPurchaseQuantity !== null && <div className="text-xs text-slate-500">{row.suggestedPurchaseQuantity} {row.purchaseUnit}</div>}</td>
-          <td className="px-4 py-3">{row.daysOfStock === null ? 'Chưa xác định' : `${row.daysOfStock} ngày`}
-            <div className="text-xs text-slate-500">{row.pendingBaseQuantity ? `Đang về ${qty(row.pendingBaseQuantity, row.baseUnit)}` : `Cung ứng ${row.leadTimeDays} ngày`}</div></td>
+          <td className="px-4 py-3"><div className="font-medium">{row.productName}</div><div className="text-xs text-slate-500 font-mono">{row.sku}</div>
+            {planningPackaging(row) && <div className="text-xs text-slate-500">{formatQtyUnit(row.purchaseConversionToBase, row.baseUnit)}/{unitLabel(planningPackaging(row)!.unitCode)}</div>}</td>
+          <td className="px-4 py-3"><PlanningQuantity value={row.sellableBaseQuantity} row={row} intent="physical" /></td>
+          {showTarget && <td className="px-4 py-3"><PlanningQuantity value={row.targetBaseQuantity} row={row} /></td>}
+          <td className="px-4 py-3"><PlanningQuantity value={view === 'forecast' ? row.expectedDemandBaseQuantity : row.suggestedBaseQuantity} row={row} intent={view === 'forecast' ? 'demand' : 'purchase'} highlight /></td>
+          <td className="px-4 py-3"><PlanningQuantity value={row.pendingBaseQuantity ?? 0} row={row} intent="purchase" />
+            {row.daysOfStock != null && <div className="text-xs text-slate-500">Đủ bán {row.daysOfStock} ngày</div>}</td>
           <td className="px-4 py-3 whitespace-nowrap">{row.estimatedStockoutDate ? formatDate(row.estimatedStockoutDate) : 'Chưa xác định'}</td>
           <td className="px-4 py-3"><div>{row.reasonCodes.map(r => reasonLabels[r] ?? r).join(' · ') || 'Theo dõi'}</div><span className="text-xs text-slate-500">{dataLabels[row.dataStatus] ?? row.dataStatus}</span></td>
           <td className="px-4 py-3"><span className={`px-2 py-1 rounded text-xs font-semibold ${priorityClass[row.priority]}`}>{priorityLabels[row.priority]}</span></td>
@@ -169,22 +178,9 @@ export default function ReplenishmentPage() {
       </tbody></table></div>
       <ServerPagination page={page} pageSize={10} totalCount={data?.totalCount ?? 0} totalPages={data?.totalPages ?? 0} unitLabel="sản phẩm" onPageChange={setPage} />
     </div>
-    {selected && <DetailModal open onClose={() => setSelected(null)} widthClassName="max-w-4xl"><ModalLayout header={<h3 className="text-lg font-semibold">Cơ sở đề xuất · {selected.productName}</h3>}>
-      <p>{selected.explanation}</p>
-      <div className="grid sm:grid-cols-3 gap-3 text-sm">
-        <p>Thực tế: <strong>{qty(selected.onHandBaseQuantity, selected.baseUnit)}</strong></p><p>Đã giữ: <strong>{qty(selected.reservedBaseQuantity, selected.baseUnit)}</strong></p><p>Có thể bán: <strong>{qty(selected.sellableBaseQuantity, selected.baseUnit)}</strong></p>
-        <p>Bình quân/ngày: <strong>{qty(selected.averageDailySales, selected.baseUnit)}</strong></p><p>Lượng bán ròng: <strong>{qty(selected.soldBaseQuantity, selected.baseUnit)}</strong></p><p>Theo dõi: <strong>{selected.observedDays} ngày, {selected.saleDays} ngày bán</strong></p>
-        <p>Mục tiêu: <strong>{qty(selected.targetBaseQuantity, selected.baseUnit)}</strong></p><p>Ngày nên đặt: <strong>{selected.suggestedOrderDate ? formatDate(selected.suggestedOrderDate) : 'Chưa xác định'}</strong></p>
-        {selected.method && <p>Phương pháp: <strong>{selected.method === 'DEMAND_BASED' ? 'Theo tốc độ bán hàng' : 'Theo mức tồn kho cố định'}</strong></p>}
-        {selected.preferredSupplierName && <p>Nhà cung cấp ưu tiên: <strong>{selected.preferredSupplierName}</strong></p>}
-        <p>Chờ nhập <strong>{qty(selected.pendingBaseQuantity ?? 0, selected.baseUnit)}</strong></p>
-        <p>Dự kiến về kịp <strong>{qty(selected.incomingInTimeBaseQuantity ?? 0, selected.baseUnit)}</strong></p>
-        {selected.nextExpectedReceiptOn && <p>Ngày dự kiến nhận sớm nhất <strong>{formatDate(selected.nextExpectedReceiptOn)}</strong></p>}
-      </div>
-      {selected.seasons.map(s => <div key={s.id} className="p-3 rounded-lg bg-emerald-50 text-sm"><strong>{s.name}</strong> · {s.cropType}{s.region ? ` · ${s.region}` : ''}<p>{formatDate(s.startsOn)} – {formatDate(s.endsOn)} · Chuẩn bị trước {s.prepareDays} ngày · Ưu tiên {priorityLabels[s.priority ?? 'MEDIUM']}</p></div>)}
-      <ul className="list-disc pl-5 text-sm text-amber-800 space-y-1">{selected.warnings.map(w => <li key={w}>{w}</li>)}</ul>
-      {selected.forecast.length > 0 && <div><h4 className="font-medium mb-3">Nhu cầu dự báo mỗi ngày ({unitLabel(selected.baseUnit)})</h4><div className="h-64 w-full"><ResponsiveContainer width="100%" height="100%"><LineChart data={selected.forecast}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="date" tickFormatter={v => String(v).slice(5)} /><YAxis /><Tooltip /><Line type="stepAfter" dataKey="expectedBaseQuantity" name="Nhu cầu" stroke="#059669" dot={false} /></LineChart></ResponsiveContainer></div></div>}
-    </ModalLayout></DetailModal>}
+    {selected && <ReplenishmentDetailModal key={selected.storeProductId} row={selected} onClose={() => setSelected(null)}
+      onConfigure={has('STORE_PRODUCTS.UPDATE') ? () => { setSettings(selected.storeProductId); setSelected(null) } : undefined}
+      onCreatePlan={showTarget && eligible(selected) && has('GOODS_RECEIPTS.CREATE') ? () => { setPlanItems([selected]); setSelected(null) } : undefined} />}
     {settings && <PlanningSettingsModal id={settings} onClose={() => setSettings(null)} onSaved={() => { setSettings(null); setSelected(null); refresh() }} />}
     {planItems && <CreatePurchasePlanModal items={planItems} onClose={() => setPlanItems(null)} onCreated={id => {
       toggleRows(planItems, true)

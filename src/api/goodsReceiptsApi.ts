@@ -20,6 +20,8 @@ export interface GoodsReceiptListItem {
 }
 
 export interface GoodsReceiptItem {
+  baseUnit?: string
+  unitCode?: string
   returnedBaseQuantity?: number
   id: Uuid
   storeProductId: Uuid

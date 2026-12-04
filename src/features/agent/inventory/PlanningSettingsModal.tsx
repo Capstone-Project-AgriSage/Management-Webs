@@ -6,6 +6,9 @@ import DetailModal from '@/components/ui/DetailModal'
 import ModalLayout from '@/components/ui/ModalLayout'
 import Select from '@/components/ui/Select'
 import { useToast } from '@/context/ToastContext'
+import { unitLabel } from '@/utils/units'
+import { stockDisplayUnit } from './stockDisplay'
+import { planningQuantityInput, planningQuantityToBase } from './planningQuantity'
 
 const input = 'w-full h-10 rounded-lg border border-slate-200 px-3 text-sm focus:ring-1 focus:ring-emerald-500'
 export default function PlanningSettingsModal({ id, onClose, onSaved }: { id: string; onClose: () => void; onSaved: () => void }) {
@@ -26,11 +29,12 @@ export default function PlanningSettingsModal({ id, onClose, onSaved }: { id: st
       if (controller.signal.aborted) return
       setProduct(p)
       setMethod(p.replenishment.method ?? 'MIN_MAX')
-      setValues({ minimum: p.minStockLevelBase?.toString() ?? '', target: p.replenishment.targetStockLevelBase?.toString() ?? '',
-        lead: String(p.replenishment.leadTimeDays), safety: String(p.replenishment.safetyStockBase),
+      const ratio = stockDisplayUnit(p).conversionToBase
+      setValues({ minimum: planningQuantityInput(p.minStockLevelBase, ratio), target: planningQuantityInput(p.replenishment.targetStockLevelBase, ratio),
+        lead: String(p.replenishment.leadTimeDays), safety: planningQuantityInput(p.replenishment.safetyStockBase, ratio),
         coverage: String(p.replenishment.targetCoverageDays), enabled: p.replenishment.enabled,
-        fallbackMinimum: p.replenishment.fallbackMinStockLevelBase?.toString() ?? '',
-        supplier: p.replenishment.preferredSupplierId ?? '', maximum: p.replenishment.maxStockLevelBase?.toString() ?? '' })
+        fallbackMinimum: planningQuantityInput(p.replenishment.fallbackMinStockLevelBase, ratio),
+        supplier: p.replenishment.preferredSupplierId ?? '', maximum: planningQuantityInput(p.replenishment.maxStockLevelBase, ratio) })
     }).catch(err => { if (!controller.signal.aborted) setError(describeError(err, 'Không tải được cấu hình.')) })
     return () => controller.abort()
   }, [id])
@@ -55,32 +59,49 @@ export default function PlanningSettingsModal({ id, onClose, onSaved }: { id: st
     void loadSuppliers()
     return () => controller.abort()
   }, [])
+  const display = product ? stockDisplayUnit(product) : { unitCode: '', conversionToBase: 1 }
+  const quantityUnit = unitLabel(display.unitCode) || 'đơn vị'
+  const ratio = display.conversionToBase
+  const baseValue = (value: string, original: number | null | undefined): number | null => {
+    // Keep exact historical values even for ratios such as 3 whose decimal expansion repeats.
+    if (value === planningQuantityInput(original, ratio)) return original ?? null
+    return planningQuantityToBase(value, ratio)
+  }
   const save = async (event: React.FormEvent) => {
     event.preventDefault()
     if (!product || busy) return
     const integer = (value: string) => value.trim() !== '' && Number.isSafeInteger(Number(value)) && Number(value) >= 0
-    if (!integer(values.lead)
-      || (values.maximum !== '' && !integer(values.maximum))
-      || (method === 'DEMAND_BASED' && ![values.safety, values.coverage].every(integer))
-      || (method === 'DEMAND_BASED' && values.fallbackMinimum !== '' && !integer(values.fallbackMinimum))
-      || (method === 'MIN_MAX' && [values.minimum, values.target].some(value => value !== '' && !integer(value)))) {
-      setError('Số lượng và số ngày phải là số nguyên không âm hợp lệ.')
+    if (!integer(values.lead) || Number(values.lead) > 365
+      || (method === 'DEMAND_BASED' && (!integer(values.coverage) || Number(values.coverage) < 1 || Number(values.coverage) > 90))) {
+      setError('Thời gian chờ nhập phải từ 0 đến 365 ngày; dự trữ thêm phải từ 1 đến 90 ngày.')
       return
     }
-    const numberOrNull = (value: string) => value === '' ? null : Number(value)
+    const minimum = baseValue(values.minimum, product.minStockLevelBase)
+    const target = baseValue(values.target, product.replenishment.targetStockLevelBase)
+    const safety = baseValue(values.safety, product.replenishment.safetyStockBase)
+    const fallback = baseValue(values.fallbackMinimum, product.replenishment.fallbackMinStockLevelBase)
+    const maximum = baseValue(values.maximum, product.replenishment.maxStockLevelBase)
+    const quantities: [string, number | null][] = [[values.maximum, maximum]]
+    if (method === 'MIN_MAX') quantities.push([values.minimum, minimum], [values.target, target])
+    else quantities.push([values.safety, safety], [values.fallbackMinimum, fallback])
+    if (quantities.some(([text, quantity]) => text.trim() !== '' && quantity === null)
+      || (method === 'DEMAND_BASED' && safety === null)) {
+      setError(`Số lượng theo ${quantityUnit} phải không âm và quy đổi được thành số nguyên ${unitLabel(product.baseUnit) || quantityUnit}.`)
+      return
+    }
     setBusy(true); setError(null)
     try {
       await replenishmentApi.configure(id, { storeSku: product.storeSku,
-        minStockLevelBase: method === 'MIN_MAX' ? numberOrNull(values.minimum) : product.minStockLevelBase,
+        minStockLevelBase: method === 'MIN_MAX' ? minimum : product.minStockLevelBase,
         replenishment: {
           enabled: values.enabled, method, leadTimeDays: Number(values.lead),
-          targetStockLevelBase: method === 'MIN_MAX' ? numberOrNull(values.target) : product.replenishment.targetStockLevelBase,
-          safetyStockBase: method === 'DEMAND_BASED' ? Number(values.safety) : product.replenishment.safetyStockBase,
+          targetStockLevelBase: method === 'MIN_MAX' ? target : product.replenishment.targetStockLevelBase,
+          safetyStockBase: method === 'DEMAND_BASED' ? safety! : product.replenishment.safetyStockBase,
           targetCoverageDays: method === 'DEMAND_BASED' ? Number(values.coverage) : product.replenishment.targetCoverageDays,
           preferredSupplierId: values.supplier || null,
-          ...(values.maximum !== (product.replenishment.maxStockLevelBase?.toString() ?? '')
-            ? { maxStockLevelBase: numberOrNull(values.maximum), updateMaxStockLevel: true } : {}),
-          fallbackMinStockLevelBase: method === 'DEMAND_BASED' ? numberOrNull(values.fallbackMinimum)
+          ...(maximum !== (product.replenishment.maxStockLevelBase ?? null)
+            ? { maxStockLevelBase: maximum, updateMaxStockLevel: true } : {}),
+          fallbackMinStockLevelBase: method === 'DEMAND_BASED' ? fallback
             : product.replenishment.fallbackMinStockLevelBase ?? null,
         } })
       showToast('Đã lưu cấu hình nhập hàng.', 'success'); onSaved()
@@ -104,25 +125,29 @@ export default function PlanningSettingsModal({ id, onClose, onSaved }: { id: st
         ? 'Khi tồn có thể bán thấp hơn mức tối thiểu, đề xuất nhập đến mức mục tiêu. Nếu để trống mục tiêu, hệ thống dùng mức tối thiểu.'
         : 'Hệ thống dùng tốc độ bán khi có ít nhất 14 ngày theo dõi và 3 ngày có xuất bán.'}</p>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">{methodFields.map(([key, label, min, max, required]) => <label key={key} className="space-y-1 text-sm font-medium block">{label}
-        <input className={input} type="number" min={min} max={max} step="1" value={values[key]} required={required} disabled={busy}
-          onChange={e => setValues(v => ({ ...v, [key]: e.target.value }))} /></label>)}
+        <div className="relative"><input className={`${input} pr-16`} type="number" min={min} max={max} step={key === 'coverage' ? 1 : 'any'} value={values[key]} required={required} disabled={busy}
+          onChange={e => setValues(v => ({ ...v, [key]: e.target.value }))} />
+          <span aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm font-normal text-slate-500">{key === 'coverage' ? 'ngày' : quantityUnit}</span></div></label>)}
         {method === 'DEMAND_BASED' && <label className="block space-y-1 text-sm font-medium sm:col-span-2">
           Tồn tối thiểu dự phòng khi thiếu lịch sử bán
-          <input className={input} type="number" min={0} step={1} value={values.fallbackMinimum} disabled={busy}
+          <div className="relative"><input className={`${input} pr-16`} type="number" min={0} step="any" value={values.fallbackMinimum} disabled={busy}
             placeholder="Không bắt buộc" aria-describedby="fallback-minimum-hint"
             onChange={e => setValues(v => ({ ...v, fallbackMinimum: e.target.value }))} />
+            <span aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm font-normal text-slate-500">{quantityUnit}</span></div>
           <span id="fallback-minimum-hint" className="block text-xs font-normal text-slate-500">
             Khi chưa đủ dữ liệu bán, hệ thống đề xuất nhập bù đến mức này nếu tồn có thể bán thấp hơn.
           </span>
         </label>}
       </div>
       <label className="block space-y-1 text-sm font-medium">Ngưỡng cảnh báo tồn tối đa
-        <input className={input} type="number" min={0} step={1} value={values.maximum} disabled={busy}
+        <div className="relative"><input className={`${input} pr-16`} type="number" min={0} step="any" value={values.maximum} disabled={busy}
           onChange={e => setValues(v => ({ ...v, maximum: e.target.value }))} />
+          <span aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm font-normal text-slate-500">{quantityUnit}</span></div>
       </label>
       <label className="block space-y-1 text-sm font-medium">Thời gian chờ nhập (ngày)
-        <input className={input} type="number" min={0} max={365} step={1} required value={values.lead} disabled={busy}
+        <div className="relative"><input className={`${input} pr-16`} type="number" min={0} max={365} step={1} required value={values.lead} disabled={busy}
           onChange={e => setValues(v => ({ ...v, lead: e.target.value }))} />
+          <span aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm font-normal text-slate-500">ngày</span></div>
       </label>
       <label className="block space-y-1 border-t border-outline-variant pt-3 text-sm font-medium">Nhà cung cấp ưu tiên
         <Select className={input} value={values.supplier} disabled={busy || supplierStatus !== 'loaded'}

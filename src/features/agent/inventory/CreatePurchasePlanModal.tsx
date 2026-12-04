@@ -12,7 +12,9 @@ import { useAuth } from '@/context/AuthContext'
 import { usePermission } from '@/context/PermissionContext'
 import { todayIsoVn, vnDate } from '@/utils/date'
 import { formatVnd } from '@/utils/money'
-import { formatQtyUnit } from '@/utils/units'
+import QuantityDisplay from '@/components/ui/QuantityDisplay'
+import { planningPackaging } from './replenishmentDisplay'
+import { stockPhysical } from './stockDisplay'
 
 const fieldClass = 'w-full min-h-10 rounded-lg border border-outline-variant bg-surface px-3 py-2 text-sm text-on-surface'
 const panelClass = 'space-y-3 rounded-xl border border-outline-variant bg-surface-container-low p-4'
@@ -136,10 +138,10 @@ export default function CreatePurchasePlanModal({ items = [], draft, onClose, on
               aria-label={'Bỏ ' + row.productName} onClick={() => setRows(previous => previous.filter(item => item.storeProductId !== row.storeProductId))}>Bỏ dòng</button>}
           </div>
           {row.proposal && <dl className="grid grid-cols-3 gap-2 border-b border-outline-variant pb-3 text-sm">
-            <div><dt className="text-xs text-on-surface-variant">Tồn thực tế</dt><dd>{formatQtyUnit(row.proposal.onHandBaseQuantity, row.proposal.baseUnit)}</dd>
-              <dd className="text-xs text-on-surface-variant">Bán được {formatQtyUnit(row.proposal.sellableBaseQuantity, row.proposal.baseUnit)}</dd></div>
-            <div><dt className="text-xs text-on-surface-variant">Tồn mục tiêu</dt><dd>{row.proposal.targetBaseQuantity == null ? '—' : formatQtyUnit(row.proposal.targetBaseQuantity, row.proposal.baseUnit)}</dd></div>
-            <div><dt className="text-xs text-on-surface-variant">Đề xuất nhập</dt><dd className="font-semibold text-primary">{row.proposal.suggestedPurchaseQuantity} {row.purchaseUnit}</dd></div>
+            <div><dt className="text-xs text-on-surface-variant">Tồn thực tế</dt><dd><QuantityDisplay value={row.proposal.onHandBaseQuantity} baseUnit={row.proposal.baseUnit} packaging={row.proposal.displayPackaging} intent="physical" physical={stockPhysical(row.proposal, 'onHand')} /></dd>
+              <dt className="text-xs text-on-surface-variant">Có thể bán</dt><dd><QuantityDisplay value={row.proposal.sellableBaseQuantity} baseUnit={row.proposal.baseUnit} packaging={row.proposal.displayPackaging} intent="physical" physical={stockPhysical(row.proposal, 'sellable')} /></dd></div>
+            <div><dt className="text-xs text-on-surface-variant">Tồn mục tiêu</dt><dd><QuantityDisplay value={row.proposal.targetBaseQuantity} baseUnit={row.proposal.baseUnit} packaging={planningPackaging(row.proposal)} intent="demand" /></dd></div>
+            <div><dt className="text-xs text-on-surface-variant">Đề xuất nhập</dt><dd className="font-semibold text-primary"><QuantityDisplay value={row.proposal.suggestedBaseQuantity} baseUnit={row.proposal.baseUnit} packaging={planningPackaging(row.proposal)} intent="purchase" /></dd></div>
           </dl>}
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1"><label className="text-sm font-medium" htmlFor={'plan-quantity-' + index}>Số lượng đặt ({row.purchaseUnit})</label>

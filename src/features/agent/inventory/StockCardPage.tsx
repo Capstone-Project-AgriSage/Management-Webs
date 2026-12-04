@@ -9,12 +9,13 @@ import { useToast } from '@/context/ToastContext';
 import { describeError, saveBlob } from '@/api/client';
 import { stockApi, type StockCard, type StockLot } from '@/api/stockApi';
 import FilterSelect from '@/components/ui/FilterSelect'
-import DateInput from '@/components/ui/DateInput'
+import DateFilter from '@/components/ui/DateFilter'
 import { reportInputClass } from '@/features/agent/reports/reportFilters'
 import EmptyTableRow from '@/components/ui/EmptyTableRow'
+import QuantityDisplay from '@/components/ui/QuantityDisplay'
 
-import { formatVnd } from '@/utils/money';
-import { formatDateTime, formatQty, formatQtyUnit, monthStartInput, rangeDays, todayInput, unitLabel } from '@/utils/units';
+import { formatUnitCost } from '@/utils/money';
+import { formatDateTime, monthStartInput, rangeDays, todayInput, unitLabel } from '@/utils/units';
 import ProductPicker, { type PickedProduct } from './ProductPicker';
 import { MOVEMENT_TYPE_BADGE_CLASS, MOVEMENT_TYPE_LABEL, movementReasonLabel } from './stockLabels';
 import StockMovementDetail from './StockMovementDetail'
@@ -106,6 +107,8 @@ export default function StockCardPage({ navigation }: { navigation: ReactNode })
 
   const inQty = card?.totalInBaseQuantity ?? 0
   const outQty = card?.totalOutBaseQuantity ?? 0
+  const quantity = (value: number, signed = false) => <QuantityDisplay value={value} baseUnit={card?.baseUnit ?? unit ?? ''}
+    packaging={card?.displayPackaging} intent="equivalent" signed={signed} />
   const exportCard = async () => {
     if (!productId || rangeProblem || exporting) return
     setExporting(true)
@@ -130,30 +133,16 @@ export default function StockCardPage({ navigation }: { navigation: ReactNode })
         { title: 'Tồn cuối kỳ', value: card?.closingBaseQuantity, note: 'Đến hết ngày kết thúc' },
       ]} />
       {navigation}
-      <section aria-label="Tổng hợp thẻ kho" className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold text-slate-900">Tổng hợp thẻ kho</h2>
-          <div className="flex flex-wrap items-center gap-2">
-            <DateInput id="sc-from" aria-label="Tổng hợp thẻ kho: từ ngày" className={reportInputClass} value={from} max={to || undefined}
-              onChange={(event) => { setPage(1); setFrom(event.target.value) }} />
-            <span className="text-slate-400">→</span>
-            <DateInput id="sc-to" aria-label="Tổng hợp thẻ kho: đến ngày" className={reportInputClass} value={to} min={from || undefined}
-              onChange={(event) => { setPage(1); setTo(event.target.value) }} />
-            <button type="button" aria-label="Làm mới tổng hợp thẻ kho" onClick={() => setRevision(value => value + 1)} disabled={loading || !productId || !!rangeProblem} className="inline-flex h-10 items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-600 disabled:opacity-50">
-              <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />Làm mới
-            </button>
-          </div>
-        </div>
-        {card && <p className="text-xs text-slate-500">Kết quả theo bộ lọc: <strong className="font-medium">{card.totalCount ?? card.lines.length} dòng phát sinh</strong></p>}
-        <p className="text-xs text-slate-500">{productId ? 'Số liệu của sản phẩm và lô đã chọn trong kỳ, gồm tất cả các trang. Tồn đầu kỳ + tổng nhập − tổng xuất = tồn cuối kỳ.' : 'Chọn sản phẩm bên dưới để xem tổng hợp và chi tiết thẻ kho.'}</p>
-        {rangeProblem && <p className="text-sm text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2" role="alert">{rangeProblem}</p>}
-      </section>
-
       <ListToolbar onClear={() => { pick(null); setFrom(monthStartInput()); setTo(todayInput()) }}
-        actions={<button type="button" onClick={() => void exportCard()} disabled={!card || loading || exporting || !!rangeProblem}
-          className="inline-flex h-10 items-center gap-2 rounded-lg border border-outline-variant bg-surface-container-lowest px-3 text-sm font-medium text-primary disabled:opacity-50">
-          <Download size={16} />{exporting ? 'Đang xuất…' : 'Xuất Excel'}
-        </button>}>
+        actions={<>
+          <button type="button" aria-label="Làm mới tổng hợp thẻ kho" onClick={() => setRevision(value => value + 1)} disabled={loading || !productId || !!rangeProblem} className="inline-flex h-10 items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-600 disabled:opacity-50">
+            <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />Làm mới
+          </button>
+          <button type="button" onClick={() => void exportCard()} disabled={!card || loading || exporting || !!rangeProblem}
+            className="inline-flex h-10 items-center gap-2 rounded-lg border border-outline-variant bg-surface-container-lowest px-3 text-sm font-medium text-primary disabled:opacity-50">
+            <Download size={16} />{exporting ? 'Đang xuất…' : 'Xuất Excel'}
+          </button>
+        </>}>
         <ProductPicker label="Sản phẩm" value={product?.storeProductId === productId ? product : null} onChange={pick} pendingLabel={productId && !product ? 'Đang tải sản phẩm...' : null} />
         {productId && <input type="search" aria-label="Tìm số lô" placeholder="Tìm số lô…" className={reportInputClass}
           value={lotSearch} onChange={event => setLotSearch(event.target.value)} />}
@@ -169,7 +158,15 @@ export default function StockCardPage({ navigation }: { navigation: ReactNode })
             ]}
           />
         </div>
+        <DateFilter label="Từ ngày" id="sc-from" className={reportInputClass} value={from} max={to || undefined}
+          onChange={(event) => { setPage(1); setFrom(event.target.value) }} />
+        <DateFilter label="Đến ngày" id="sc-to" className={reportInputClass} value={to} min={from || undefined}
+          onChange={(event) => { setPage(1); setTo(event.target.value) }} />
       </ListToolbar>
+
+      {card && <p className="text-xs text-slate-500">Kết quả theo bộ lọc: <strong className="font-medium">{card.totalCount ?? card.lines.length} dòng phát sinh</strong></p>}
+      {productId && <p className="text-xs text-slate-500">Số liệu của sản phẩm và lô đã chọn trong kỳ, gồm tất cả các trang. Tồn đầu kỳ + tổng nhập − tổng xuất = tồn cuối kỳ.</p>}
+      {rangeProblem && <p className="text-sm text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2" role="alert">{rangeProblem}</p>}
 
       {!productId ? (
         <div className="rounded-xl bg-surface-container-lowest border border-outline-variant shadow-sm py-16 flex flex-col items-center text-center gap-2">
@@ -197,7 +194,7 @@ export default function StockCardPage({ navigation }: { navigation: ReactNode })
                     <th className="py-3 px-3 font-medium">Lô</th>
                     <th className="py-3 px-3 font-medium text-right">Nhập</th>
                     <th className="py-3 px-3 font-medium text-right">Xuất</th>
-                    <th className="py-3 px-3 font-medium text-right">Tồn</th>
+                    <th className="py-3 px-3 font-medium text-right">Tồn sau giao dịch</th>
                     <th className="py-3 px-4 font-medium text-right">Giá vốn</th>
                   </tr>
                 </thead>
@@ -207,7 +204,7 @@ export default function StockCardPage({ navigation }: { navigation: ReactNode })
                       <td className="py-2.5 px-4" colSpan={7}>
                         Tồn đầu kỳ (trước {from.split('-').reverse().join('/')})
                       </td>
-                      <td className="py-2.5 px-3 text-right tabular-nums font-semibold">{formatQtyUnit(card.openingBaseQuantity, card.baseUnit)}</td>
+                      <td className="py-2.5 px-3 text-right font-semibold">{quantity(card.openingBaseQuantity)}</td>
                       <td />
                     </tr>
                   ) : null}
@@ -228,10 +225,10 @@ export default function StockCardPage({ navigation }: { navigation: ReactNode })
                         </td>
                         <td className="py-2.5 px-3"><StockMovementReferenceLink reference={l.reference} onMovement={setDetailId} /></td>
                         <td className="py-2.5 px-3 font-mono text-xs">{l.lotNumber ?? '-'}</td>
-                        <td className="py-2.5 px-3 text-right tabular-nums text-emerald-700">{l.inBaseQuantity ? `+${formatQty(l.inBaseQuantity)}` : ''}</td>
-                        <td className="py-2.5 px-3 text-right tabular-nums text-amber-700">{l.outBaseQuantity ? `-${formatQty(l.outBaseQuantity)}` : ''}</td>
-                        <td className="py-2.5 px-3 text-right tabular-nums font-semibold">{formatQty(l.balanceBaseQuantity)}</td>
-                        <td className="py-2.5 px-4 text-right tabular-nums whitespace-nowrap">{formatVnd(l.unitCost)}</td>
+                        <td className="py-2.5 px-3 text-right text-emerald-700">{l.inBaseQuantity ? quantity(l.inBaseQuantity, true) : '—'}</td>
+                        <td className="py-2.5 px-3 text-right text-amber-700">{l.outBaseQuantity ? quantity(-l.outBaseQuantity) : '—'}</td>
+                        <td className="py-2.5 px-3 text-right font-semibold">{quantity(l.balanceBaseQuantity)}</td>
+                        <td className="py-2.5 px-4 text-right tabular-nums whitespace-nowrap">{formatUnitCost(l.unitCost)}/{unitLabel(card?.baseUnit)}</td>
                       </tr>
                     ))
                   )}
@@ -240,9 +237,9 @@ export default function StockCardPage({ navigation }: { navigation: ReactNode })
                       <td className="py-2.5 px-4" colSpan={5}>
                         Cộng phát sinh / tồn cuối kỳ
                       </td>
-                      <td className="py-2.5 px-3 text-right tabular-nums text-emerald-700">+{formatQty(inQty)}</td>
-                      <td className="py-2.5 px-3 text-right tabular-nums text-amber-700">-{formatQty(outQty)}</td>
-                      <td className="py-2.5 px-3 text-right tabular-nums">{formatQtyUnit(card.closingBaseQuantity, card.baseUnit)}</td>
+                      <td className="py-2.5 px-3 text-right text-emerald-700">{quantity(inQty, true)}</td>
+                      <td className="py-2.5 px-3 text-right text-amber-700">{quantity(-outQty)}</td>
+                      <td className="py-2.5 px-3 text-right">{quantity(card.closingBaseQuantity)}</td>
                       <td />
                     </tr>
                   ) : null}
