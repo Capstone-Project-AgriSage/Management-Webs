@@ -253,6 +253,24 @@ try {
 
   await owner.page.goto(base + '/agent/orders')
   await ready(owner.page, 'Tổng hợp đơn hàng')
+  {
+    // on first load the list uses the same period as the summary (this month), so "Kết quả tìm kiếm" counts the same orders
+    const today = new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10)
+    const firstList = owner.state.requests.find(request => request.path === '/api/orders')
+    const firstReport = owner.state.requests.find(request => request.path === '/api/reports/orders')
+    assert.equal(firstList.query.fromDate, today.slice(0, 8) + '01')
+    assert.equal(firstList.query.toDate, today)
+    assert.equal(firstReport.query.fromDate, firstList.query.fromDate)
+    assert.equal(firstReport.query.toDate, firstList.query.toDate)
+    const shown = iso => [iso, iso.split('-').reverse().join('/')]   // the date inputs show dd/mm/yyyy
+    const toolbarFrom = owner.page.getByLabel('Từ ngày', { exact: true })
+    assert.ok(shown(firstList.query.fromDate).includes(await toolbarFrom.inputValue()))
+    await toolbarFrom.fill('2026-10-05')
+    await owner.page.getByRole('button', { name: 'Xóa lọc', exact: true }).click()
+    assert.ok(shown(firstList.query.fromDate).includes(await toolbarFrom.inputValue()))
+    assert.ok(shown(firstList.query.fromDate).includes(await owner.page.getByLabel('Tổng hợp đơn hàng: từ ngày').inputValue()))
+  }
+  pass('Orders open on this month for both the list and the summary, and "Xóa lọc" returns to it')
   await owner.page.getByLabel('Tổng hợp đơn hàng: từ ngày').fill('2026-10-02')
   await ready(owner.page, 'Tổng hợp đơn hàng')
   await owner.page.getByRole('region', { name: 'Tổng hợp đơn hàng' }).getByText('7.000.000 đ', { exact: true }).waitFor()
