@@ -24,14 +24,17 @@ import {
   DISPATCHABLE_DELIVERY_STATUSES,
   EDITABLE_DELIVERY_STATUSES,
   FAILURE_REASON_LABEL,
+  NOTE_REQUIRED_RESOLUTIONS,
   RESOLUTION_TYPE_LABEL,
-  STOCK_CHANGING_RESOLUTIONS,
+  WRITE_OFF_INCIDENT_TYPES,
+  allowedResolutions,
   formatDate,
   formatDateTime,
   labelOf,
   openAllocationQuantity,
 } from '@/utils/deliveryLabels'
 import EditDeliveryLotsModal from './EditDeliveryLotsModal'
+import WriteOffIncidentModal from './WriteOffIncidentModal'
 
 // Leaflet is loaded only when a position is shown (F2.8).
 const AttemptLocation = lazy(() => import('./AttemptLocation'))
@@ -64,6 +67,7 @@ export default function DeliveryDetailModal({ deliveryId, onClose, onChanged }: 
   const [resolvingIncident, setResolvingIncident] = useState<DeliveryIncident | null>(null)
   const [resolutionType, setResolutionType] = useState<ResolutionType>('RETRY_DELIVERY')
   const [resolutionNote, setResolutionNote] = useState('')
+  const [writingOffIncident, setWritingOffIncident] = useState<DeliveryIncident | null>(null)
   // Finished attempts whose route is shown (F2.8).
   const [shownRoutes, setShownRoutes] = useState<Record<string, boolean>>({})
 
@@ -137,6 +141,23 @@ export default function DeliveryDetailModal({ deliveryId, onClose, onChanged }: 
   const isEditable = delivery ? EDITABLE_DELIVERY_STATUSES.includes(delivery.status) : false
   const canDispatch = delivery ? DISPATCHABLE_DELIVERY_STATUSES.includes(delivery.status) && !!delivery.assignedTo : false
   const canCancelDelivery = delivery ? !['DELIVERED', 'CANCELLED'].includes(delivery.status) && !activeAttempt : false
+  // FLOW_2 §8: dispatch waits while an incident is OPEN, or while a line holds fewer allocated units than it still owes.
+  const hasOpenIncident = incidents.some((i) => i.status === 'OPEN')
+  const shortItems = delivery
+    ? delivery.items.filter(
+      (i) => i.remainingBaseQuantity > 0 && i.allocations.reduce((s, a) => s + openAllocationQuantity(a), 0) < i.remainingBaseQuantity,
+    )
+    : []
+  const dispatchBlocked = hasOpenIncident || shortItems.length > 0
+  const resolutionChoices = delivery && resolvingIncident ? allowedResolutions(resolvingIncident.incidentType, delivery) : []
+  const noteMissing = NOTE_REQUIRED_RESOLUTIONS.includes(resolutionType) && !resolutionNote.trim()
+
+  const openResolve = (incident: DeliveryIncident) => {
+    if (!delivery) return
+    setResolvingIncident(incident)
+    setResolutionType(allowedResolutions(incident.incidentType, delivery)[0])
+    setResolutionNote('')
+  }
 
   const handleAssign = () =>
     run(
@@ -183,7 +204,6 @@ export default function DeliveryDetailModal({ deliveryId, onClose, onChanged }: 
     if (ok) {
       setResolvingIncident(null)
       setResolutionNote('')
-      setResolutionType('RETRY_DELIVERY')
     }
   }
 
@@ -255,7 +275,7 @@ export default function DeliveryDetailModal({ deliveryId, onClose, onChanged }: 
                     type="button"
                     className="flex-1 sm:flex-none shrink-0 px-5 h-10 bg-primary text-on-primary hover:bg-primary/90 font-bold rounded-lg text-sm transition-colors flex items-center justify-center gap-2 whitespace-nowrap disabled:opacity-50"
                     onClick={handleDispatch}
-                    disabled={isProcessing}
+                    disabled={isProcessing || dispatchBlocked}
                   >
                     <CheckCircle size={18} />
                     {delivery.status === 'ASSIGNED' ? 'Xuất kho & đi giao' : 'Xuất phát lại'}
@@ -291,6 +311,14 @@ export default function DeliveryDetailModal({ deliveryId, onClose, onChanged }: 
             ) : null}
             {isEditable && !delivery.assignedTo && (
               <p className="text-xs text-slate-500">Phân công tài xế trước khi xuất phát.</p>
+            )}
+            {canDispatch && hasOpenIncident && (
+              <p className="text-xs text-amber-700">Còn sự cố chưa xử lý: xử lý sự cố bên dưới rồi mới xuất phát được.</p>
+            )}
+            {canDispatch && shortItems.length > 0 && (
+              <p className="text-xs text-amber-700">
+                Phiếu đang thiếu hàng ({shortItems.map((i) => i.productName).join(', ')}): bấm "Đổi lô" để chọn đủ hàng, hoặc hủy phiếu.
+              </p>
             )}
           </div>} bodyClassName="space-y-4"><div className="p-4 border-b border-slate-200 grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
@@ -451,13 +479,25 @@ export default function DeliveryDetailModal({ deliveryId, onClose, onChanged }: 
                           )}
                         </div>
                         {inc.status === 'OPEN' && (
-                          <PermissionAction codes={['DELIVERY_INCIDENTS.RESOLVE']}><button
-                            type="button"
-                            className="px-2.5 py-1 bg-rose-100 text-rose-700 hover:bg-rose-200 rounded text-xs font-medium shrink-0"
-                            onClick={() => setResolvingIncident(inc)}
-                          >
-                            Xử lý
-                          </button></PermissionAction>
+                          <div className="flex flex-col items-end gap-1 shrink-0">
+                            {WRITE_OFF_INCIDENT_TYPES.includes(inc.incidentType) && (
+                              <PermissionAction codes={['DELIVERY_INCIDENTS.RESOLVE', 'STOCK_ADJUSTMENTS.CREATE']}><button
+                                type="button"
+                                className="px-2.5 py-1 bg-rose-600 text-white hover:bg-rose-700 rounded text-xs font-medium disabled:opacity-50"
+                                onClick={() => setWritingOffIncident(inc)}
+                                disabled={isProcessing}
+                              >
+                                Xuất hủy hàng hỏng
+                              </button></PermissionAction>
+                            )}
+                            <PermissionAction codes={['DELIVERY_INCIDENTS.RESOLVE']}><button
+                              type="button"
+                              className="px-2.5 py-1 bg-rose-100 text-rose-700 hover:bg-rose-200 rounded text-xs font-medium"
+                              onClick={() => openResolve(inc)}
+                            >
+                              Xử lý
+                            </button></PermissionAction>
+                          </div>
                         )}
                       </div>
                     </div>
@@ -515,7 +555,7 @@ export default function DeliveryDetailModal({ deliveryId, onClose, onChanged }: 
             type="button"
             className="px-4 py-2 text-sm font-bold bg-primary text-on-primary hover:bg-primary/90 rounded-lg disabled:opacity-50"
             onClick={handleResolve}
-            disabled={isProcessing}
+            disabled={isProcessing || noteMissing}
           >
             {isProcessing ? 'Đang xử lý...' : 'Xác nhận xử lý'}
           </button></PermissionAction>
@@ -528,19 +568,27 @@ export default function DeliveryDetailModal({ deliveryId, onClose, onChanged }: 
                 value={resolutionType}
                 onChange={(e) => setResolutionType(e.target.value as ResolutionType)}
               >
-                {(Object.keys(RESOLUTION_TYPE_LABEL) as ResolutionType[]).map((t) => (
+                {resolutionChoices.map((t) => (
                   <option key={t} value={t}>{RESOLUTION_TYPE_LABEL[t]}</option>
                 ))}
               </Select>
-              {STOCK_CHANGING_RESOLUTIONS.includes(resolutionType) && (
+              {resolvingIncident && WRITE_OFF_INCIDENT_TYPES.includes(resolvingIncident.incidentType) && (
                 <p className="mt-2 text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-2 flex gap-1.5">
                   <AlertTriangle size={14} className="shrink-0 mt-0.5" />
-                  Thao tác này không tự trừ kho. Cần lập phiếu điều chỉnh kho riêng nếu hàng bị hư hỏng hoặc mất.
+                  Hàng hỏng cần đổi hoặc hủy: đóng hộp này và bấm "Xuất hủy hàng hỏng" (tự lập phiếu điều chỉnh kho).
                 </p>
+              )}
+              {resolvingIncident?.incidentType === 'DAMAGED' && (
+                <p className="mt-2 text-xs text-slate-500">Hàng hỏng không được giao lại.</p>
+              )}
+              {delivery && delivery.status !== 'CANCELLED' && (
+                <p className="mt-1 text-xs text-slate-500">Muốn "Hủy phần còn lại": hủy phiếu giao trước.</p>
               )}
             </div>
             <div>
-              <label htmlFor="resolution-note" className="text-sm font-medium text-slate-700 block mb-1">Ghi chú xử lý</label>
+              <label htmlFor="resolution-note" className="text-sm font-medium text-slate-700 block mb-1">
+                Ghi chú xử lý{NOTE_REQUIRED_RESOLUTIONS.includes(resolutionType) && <span className="text-rose-600"> *</span>}
+              </label>
               <textarea
                 id="resolution-note"
                 className="w-full p-3 rounded-lg border border-slate-300 text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary"
@@ -553,6 +601,20 @@ export default function DeliveryDetailModal({ deliveryId, onClose, onChanged }: 
           </div>
         </ModalLayout>
       </DetailModal>
+
+      {writingOffIncident && delivery && (
+        <WriteOffIncidentModal
+          delivery={delivery}
+          incident={writingOffIncident}
+          storeProductIds={storeProductIds}
+          onClose={() => setWritingOffIncident(null)}
+          onSuccess={() => {
+            setWritingOffIncident(null)
+            load(delivery.id)
+            onChanged()
+          }}
+        />
+      )}
 
       {editingItem && delivery && (
         <EditDeliveryLotsModal

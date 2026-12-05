@@ -31,7 +31,7 @@ export const actionLabels: Record<string, string> = {
   ORDER_PICKUP_COMPLETED: 'Bàn giao đơn hàng tại quầy', COUNTER_SALE_COMPLETED: 'Hoàn tất bán tại quầy',
   PRICE_OVERRIDE: 'Điều chỉnh giá bán', PRICE_OVERRIDE_REMOVED: 'Bỏ điều chỉnh giá',
   PAYMENT_CREATED: 'Tạo thanh toán', CASH_PAYMENT_CONFIRMED: 'Xác nhận thu tiền mặt', PAYMENT_RECEIVED: 'Nhận thanh toán',
-  PAYMENT_CANCELLED: 'Hủy thanh toán', PAYMENT_FAILED: 'Thanh toán thất bại', PAYMENT_REVERSED: 'Đảo thanh toán',
+  PAYMENT_CANCELLED: 'Hủy thanh toán', PAYMENT_FAILED: 'Thanh toán thất bại', PAYMENT_NEEDS_REVIEW: 'Thanh toán cần kiểm tra', PAYMENT_REVERSED: 'Đảo thanh toán',
   PAYMENT_LINK_REQUESTED: 'Tạo liên kết thanh toán', DEBT_ADJUSTED: 'Điều chỉnh công nợ', DEBT_CANCELLED: 'Hủy công nợ',
   DEBT_PAYMENT_COLLECTED: 'Thu tiền công nợ', CREDIT_LIMIT_CHANGED: 'Thay đổi hạn mức tín dụng',
   CREDIT_PROFILE_SUSPENDED: 'Tạm ngừng tín dụng', CREDIT_PROFILE_UPDATED: 'Cập nhật hồ sơ tín dụng',

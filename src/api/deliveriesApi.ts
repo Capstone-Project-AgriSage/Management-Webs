@@ -211,6 +211,18 @@ export interface ResolveIncidentRequest {
   relatedStockMovementId?: string | null
 }
 
+/**
+ * Damaged goods of an incident leave stock in one step (FLOW_2 §8, POST .../write-off). Lot and quantity come from the
+ * incident; send them only when it has none. replacementLotId = another lot takes the damaged quantity on the delivery;
+ * without it the same lot's free stock replaces the goods when it can, else the delivery is short.
+ */
+export interface WriteOffIncidentRequest {
+  allocationId?: string | null
+  baseQuantity?: number | null
+  replacementLotId?: string | null
+  note?: string | null
+}
+
 export const deliveriesApi = {
   create: (data: CreateDeliveryRequest) => {
     return api<DeliveryResponse>('/api/deliveries', {
@@ -322,6 +334,14 @@ export const deliveriesApi = {
     return api<DeliveryIncident>(`/api/deliveries/${id}/incidents/${incidentId}/resolve`, {
       method: 'POST',
       body: JSON.stringify(resolution),
+    })
+  },
+
+  /** Agent: xuất hủy hàng hỏng của sự cố (tạo phiếu điều chỉnh kho DAMAGED và đóng sự cố trong một bước). */
+  writeOffIncident: (id: string, incidentId: string, data: WriteOffIncidentRequest) => {
+    return api<DeliveryIncident>(`/api/deliveries/${id}/incidents/${incidentId}/write-off`, {
+      method: 'POST',
+      body: JSON.stringify(data),
     })
   },
 
