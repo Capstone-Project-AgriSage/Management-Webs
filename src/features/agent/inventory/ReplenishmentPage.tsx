@@ -46,7 +46,7 @@ export default function ReplenishmentPage() {
   const { has } = usePermission()
   const [params, setParams] = useSearchParams()
   const view = views.some(v => v.value === params.get('tab')) ? params.get('tab') as PlanningView : 'suggestions'
-  const [search, setSearch] = useState('')
+  const [search, setSearch] = useState(() => params.get('search') ?? '')
   const term = useDebouncedValue(search)
   const [category, setCategory] = useState('')
   const [priority, setPriority] = useState('')

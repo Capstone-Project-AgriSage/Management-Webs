@@ -56,16 +56,22 @@ const routes: [RegExp, string[]][] = [
 ]
 export function routePermissions(path: string): string[] | null { return routes.find(([pattern]) => pattern.test(path))?.[1] ?? null }
 export function canAccessRoute(path: string, has: (code: string) => boolean): boolean {
-  if (path.replace(/\/$/, '') === inventoryPlanningPath) {
+  const [pathname, search = ''] = path.split('?')
+  const section = new URLSearchParams(search).get('section')
+  if (pathname.replace(/\/$/, '') === '/agent/inventory' && section === 'alerts') {
+    return has('INVENTORY.READ') || has('REPORTS.READ')
+  }
+  if (pathname.replace(/\/$/, '') === inventoryPlanningPath) {
+    if (section === 'analysis' || section === 'health') return has('REPORTS.READ') || has('INVENTORY.READ')
     return inventoryPlanningSections.some(({ permission }) => has(permission))
   }
-  const codes = routePermissions(path)
+  const codes = routePermissions(pathname)
   if (codes === null) return false
   // Groups and tiers are independent tabs; either permitted tab can open this page.
-  return /\/credit-config\/?$/.test(path) ? codes.some(has) : codes.every(has)
+  return /\/credit-config\/?$/.test(pathname) ? codes.some(has) : codes.every(has)
 }
 export function PermissionRoute({ children }: { children: ReactNode }) {
-  const { pathname } = useLocation()
+  const { pathname, search } = useLocation()
   const { has, loading, error, refresh } = usePermission()
   // The catch-all "not found" route (handle.notFound) asks for no permission. Every real route stays closed unless the table above lists it.
   const notFound = useMatches().some(match => (match.handle as { notFound?: boolean } | undefined)?.notFound === true)
@@ -73,6 +79,6 @@ export function PermissionRoute({ children }: { children: ReactNode }) {
   if (notFound) return <>{children}</>
   if (loading) return <p role="status">Đang tải quyền truy cập…</p>
   if (error) return <div role="alert">{error} <button onClick={() => void refresh()}>Thử lại</button></div>
-  if (!canAccessRoute(pathname, has)) return <div className="rounded-xl bg-white p-10 text-center" role="alert">Không có quyền truy cập chức năng này. Liên hệ Owner hoặc Admin để được cấp quyền.</div>
+  if (!canAccessRoute(pathname + search, has)) return <div className="rounded-xl bg-white p-10 text-center" role="alert">Không có quyền truy cập chức năng này. Liên hệ Owner hoặc Admin để được cấp quyền.</div>
   return <>{children}</>
 }

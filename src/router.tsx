@@ -94,8 +94,8 @@ const reportFallback = <p role="status" className="p-5 text-sm text-slate-500">Ä
 function InventoryPlanningRedirect({ section }: { section: 'suggestions' | 'seasonal-rules' | 'analysis' }) {
   const { search, hash } = useLocation()
   const params = new URLSearchParams(search)
-  params.set('section', section)
-  return <Navigate replace to={{ pathname: inventoryPlanningPath, search: `?${params}`, hash }} />
+  params.set('section', section === 'analysis' ? 'alerts' : section)
+  return <Navigate replace to={{ pathname: section === 'analysis' ? '/agent/inventory' : inventoryPlanningPath, search: `?${params}`, hash }} />
 }
 
 function RootRedirect() {

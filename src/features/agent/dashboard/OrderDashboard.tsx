@@ -28,7 +28,7 @@ const DashboardCharts = lazy(() => import('./DashboardCharts'))
 
 const AGENT_LINKS: DashboardLinks = {
   orders: '/agent/orders', payments: '/agent/payments', products: '/agent/products', debts: '/agent/debts',
-  expiry: '/agent/inventory/reports/planning', customers: '/agent/farmers',
+  expiry: '/agent/inventory?section=alerts', customers: '/agent/farmers',
   inventory: '/agent/inventory/reports', purchases: '/agent/purchases/receipts', advisory: '/agent/advisory-sessions', diagnosis: '/agent/ai-recommendations',
 }
 

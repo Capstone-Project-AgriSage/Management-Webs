@@ -1,15 +1,14 @@
 import { lazy, Suspense } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Navigate, useSearchParams } from 'react-router-dom'
 import SectionTabs from '@/components/ui/SectionTabs'
 import { usePageHeader } from '@/context/PageHeaderContext'
 import { usePermission } from '@/context/PermissionContext'
-import { inventoryPlanningPath, inventoryPlanningSections } from './inventoryPlanningNavigation'
+import { inventoryAlertsPath, inventoryPlanningPath, inventoryPlanningSections } from './inventoryPlanningNavigation'
 
 const pages = {
   suggestions: lazy(() => import('./ReplenishmentPage')),
   'purchase-plans': lazy(() => import('./PurchasePlansPage')),
   'seasonal-rules': lazy(() => import('./SeasonalRulesPage')),
-  analysis: lazy(() => import('./InventoryPlanningReportsPage')),
 }
 
 export default function InventoryPlanningPage() {
@@ -21,8 +20,9 @@ export default function InventoryPlanningPage() {
   const [params] = useSearchParams()
   const availableSections = inventoryPlanningSections.filter(({ permission }) => has(permission))
   const requestedSection = inventoryPlanningSections.find(({ id }) => id === params.get('section'))
-  const section = requestedSection ?? availableSections.find(({ id }) => params.get('section') === 'health' && id === 'analysis') ?? availableSections[0]
+  const section = requestedSection ?? availableSections[0]
   const Content = section && has(section.permission) ? pages[section.id] : null
+  if (params.get('section') === 'analysis' || params.get('section') === 'health') return <Navigate replace to={inventoryAlertsPath} />
 
   return (
     <div className="max-w-[1600px] mx-auto flex min-w-0 flex-col gap-space-md p-space-md">

@@ -120,7 +120,7 @@ export default function InventoryReportsPage() {
           items={[{ id: 'movement', label: 'Xuất - nhập - tồn' }, { id: 'valuation', label: 'Định giá kho' }]}
         />
         <div className="flex flex-wrap gap-2 text-sm">
-          <Link className="px-3 py-2 border rounded-lg text-emerald-700" to="/agent/inventory/reports/planning">Rủi ro hạn dùng</Link>
+          <Link className="px-3 py-2 border rounded-lg text-emerald-700" to="/agent/inventory?section=alerts">Cảnh Báo Tồn Kho</Link>
           {tab === 'movement' && <button disabled={exporting || !!rangeProblem} className="px-3 py-2 rounded-lg bg-emerald-600 text-white disabled:opacity-50" onClick={async () => {
             setExporting(true)
             try {

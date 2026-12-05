@@ -9,6 +9,7 @@ import { useWriteOperation } from '@/api/useWriteOperation'
 import { useToast } from '@/context/ToastContext'
 import { formatQty, unitLabel } from '@/utils/units'
 import { ADJUSTMENT_REASONS } from './stockLabels'
+import DisposalCreateModal from './DisposalCreateModal'
 
 export interface AdjustmentTarget {
   lotId: string
@@ -26,6 +27,8 @@ interface StockAdjustmentModalProps {
   target: AdjustmentTarget | null
   /** Reason pre-selected when the dialog opens (e.g. EXPIRED from an expiry alert). */
   defaultReason?: AdjustmentReason
+  /** An expiry write-off can only decrease stock with reason EXPIRED. */
+  writeOff?: boolean
   onClose: () => void
   onDone: () => void
 }
@@ -37,7 +40,13 @@ const inputClassName =
  * Manual stock adjustment of one lot (Manage). One movement: a decrease writes goods off at the lot's average cost
  * (never below the reserved quantity), an increase adds stock at the entered cost, or the average cost when omitted.
  */
-export default function StockAdjustmentModal({ target, defaultReason, onClose, onDone }: StockAdjustmentModalProps) {
+export default function StockAdjustmentModal(props: StockAdjustmentModalProps) {
+  if (props.writeOff || props.defaultReason === 'EXPIRED') return props.target
+    ? <DisposalCreateModal key={props.target.lotId} target={props.target} onClose={props.onClose} onDone={props.onDone} /> : null
+  return <ManualStockAdjustmentModal {...props} />
+}
+
+function ManualStockAdjustmentModal({ target, defaultReason, writeOff = false, onClose, onDone }: StockAdjustmentModalProps) {
   const { showToast } = useToast()
   const [direction, setDirection] = useState<'DECREASE' | 'INCREASE'>('DECREASE')
   const [quantity, setQuantity] = useState('')
@@ -51,13 +60,13 @@ export default function StockAdjustmentModal({ target, defaultReason, onClose, o
     if (!target) return
     const free = Math.max(target.onHand - target.reserved, 0)
     setDirection('DECREASE')
-    setReason(defaultReason ?? 'DAMAGED')
+    setReason(writeOff ? 'EXPIRED' : defaultReason ?? 'DAMAGED')
     // An expiry write-off normally removes everything that is not reserved.
-    setQuantity(defaultReason === 'EXPIRED' && free > 0 ? String(free) : '')
+    setQuantity((writeOff || defaultReason === 'EXPIRED') && free > 0 ? String(free) : '')
     setNote('')
     setUnitCost('')
     setBusy(false)
-  }, [target, defaultReason])
+  }, [target, defaultReason, writeOff])
 
   if (!target) return null
 
@@ -86,12 +95,12 @@ export default function StockAdjustmentModal({ target, defaultReason, onClose, o
     setBusy(true)
     try {
       const movement = await stockApi.createAdjustment(operation.keyed({
-        reasonCode: reason,
+        reasonCode: writeOff ? 'EXPIRED' : reason,
         note: note.trim(),
         lines: [
           {
             inventoryLotId: target.lotId,
-            quantityDeltaBase: direction === 'DECREASE' ? -qty : qty,
+            quantityDeltaBase: writeOff || direction === 'DECREASE' ? -qty : qty,
             unitCost: direction === 'INCREASE' ? costValue : null,
           },
         ],
@@ -106,9 +115,9 @@ export default function StockAdjustmentModal({ target, defaultReason, onClose, o
   }
 
   return (
-    <DetailModal open onClose={busy ? () => undefined : onClose} widthClassName="max-w-lg">
+    <DetailModal open title={writeOff ? 'Lập phiếu xuất hủy' : 'Điều chỉnh kho'} busy={busy} onClose={busy ? () => undefined : onClose} widthClassName="max-w-lg">
       <ModalLayout header={<div>
-        <h3 className="text-lg text-slate-900 font-bold">Điều chỉnh kho</h3>
+        <h3 className="text-lg text-slate-900 font-bold">{writeOff ? 'Lập phiếu xuất hủy' : 'Điều chỉnh kho'}</h3>
         <p className="text-sm text-slate-600 mt-1">
           <strong>{target.productName}</strong> <span className="font-mono text-xs text-slate-500">{target.sku}</span>
           <br />
@@ -130,9 +139,9 @@ export default function StockAdjustmentModal({ target, defaultReason, onClose, o
           onClick={submit}
           disabled={!canSubmit}
         >
-          {busy ? 'Đang ghi...' : 'Ghi phiếu điều chỉnh'}
+          {busy ? 'Đang ghi...' : writeOff ? 'Ghi phiếu xuất hủy' : 'Ghi phiếu điều chỉnh'}
         </button></PermissionAction>
-      </div>} bodyClassName="space-y-4"><div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Hướng điều chỉnh">
+      </div>} bodyClassName="space-y-4">{!writeOff && <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Hướng điều chỉnh">
           {(
             [
               ['DECREASE', 'Giảm tồn (xuất hủy, hao hụt)'],
@@ -153,7 +162,7 @@ export default function StockAdjustmentModal({ target, defaultReason, onClose, o
               {label}
             </button>
           ))}
-        </div><div className="grid grid-cols-2 gap-3">
+        </div>}<div className="grid grid-cols-2 gap-3">
           <div className="space-y-1">
             <label className="text-sm font-medium text-slate-700" htmlFor="adj-qty">
               Số lượng ({unit})
@@ -172,7 +181,7 @@ export default function StockAdjustmentModal({ target, defaultReason, onClose, o
             <label className="text-sm font-medium text-slate-700" htmlFor="adj-reason">
               Lý do
             </label>
-            <Select id="adj-reason" className={inputClassName} value={reason} onChange={(e) => setReason(e.target.value as AdjustmentReason)}>
+            <Select id="adj-reason" className={inputClassName} value={reason} disabled={writeOff} onChange={(e) => setReason(e.target.value as AdjustmentReason)}>
               {ADJUSTMENT_REASONS.map((r) => (
                 <option key={r.value} value={r.value}>
                   {r.label}

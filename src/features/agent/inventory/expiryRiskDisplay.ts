@@ -24,7 +24,7 @@ export function expiryRiskStatus(item: ExpiryRiskItem) {
 
 export function expiryRiskAnalysis(item: ExpiryRiskItem) {
   const expired = isExpiredRisk(item)
-  const unavailable = expired || item.lotStatus !== 'ACTIVE' || item.dataStatus === 'PACKAGING_UNVERIFIED'
+  const unavailable = expired || item.lotStatus !== 'ACTIVE' || item.dataStatus === 'HELD_STOCK' || item.dataStatus === 'PACKAGING_UNVERIFIED'
   const available = unavailable ? 0 : Math.max(0, item.onHandBaseQuantity - item.reservedBaseQuantity)
   const risk = item.atRiskBaseQuantity
   const denominator = unavailable ? item.onHandBaseQuantity : available

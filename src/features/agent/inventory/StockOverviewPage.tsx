@@ -9,7 +9,7 @@ import { useToast } from '@/context/ToastContext';
 import { usePermission } from '@/context/PermissionContext';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { describeError, saveBlob } from '@/api/client';
-import { stockApi, type AdjustmentReason, type AlertType, type InventoryAlertItem, type StockLot, type StockSummaryItem } from '@/api/stockApi';
+import { stockApi, type AdjustmentReason, type AlertType, type StockLot, type StockSummaryItem } from '@/api/stockApi';
 import { inventoryReportsApi } from '@/api/inventoryReportsApi';
 import type { Paged } from '@/api/types';
 import KpiCard from '@/components/ui/KpiCard'
@@ -23,9 +23,9 @@ import { formatDate, unitLabel } from '@/utils/units';
 import StockAdjustmentModal, { type AdjustmentTarget } from './StockAdjustmentModal';
 import PlanningSettingsModal from './PlanningSettingsModal';
 import { catalogApi } from '@/api/catalogApi';
-import { ALERT_BADGE_CLASS, ALERT_LABEL, daysUntil, expiryLabel } from './stockLabels';
+import { daysUntil, expiryLabel } from './stockLabels';
 import InventorySectionNav from './InventorySectionNav'
-import { inventoryPlanningPath } from './inventoryPlanningNavigation'
+import InventoryAlertsPage, { type InventoryAlertFilter } from './InventoryAlertsPage'
 import StockHistoryPage from './StockHistoryPage'
 import InventoryReportsPage from './InventoryReportsPage'
 import StockProductDetailModal, { type StockDetailLots } from './StockProductDetailModal'
@@ -47,7 +47,6 @@ interface Kpis {
 
 export default function StockOverviewPage({ reportEntry = false }: { reportEntry?: boolean }) {
   const lotsRequest = useRef<Record<string, number>>({})
-  usePageHeader({ title: 'Quản lý tồn kho', subtitle: 'Theo dõi, kiểm soát và báo cáo tình hình hàng hóa trong kho' })
   const { showToast } = useToast()
   const { has } = usePermission()
   const canReadReports = has('REPORTS.READ')
@@ -57,11 +56,10 @@ export default function StockOverviewPage({ reportEntry = false }: { reportEntry
   const section = requestedSection === 'history' || requestedSection === 'reports' || requestedSection === 'alerts'
     ? requestedSection
     : 'stock'
+  usePageHeader({ title: section === 'alerts' ? 'Cảnh Báo Tồn Kho' : 'Quản lý tồn kho', subtitle: 'Theo dõi, kiểm soát và báo cáo tình hình hàng hóa trong kho' })
   const canReadInventory = has('INVENTORY.READ')
   const [kpis, setKpis] = useState<Kpis>({ stockValue: null, expiredValue: null, expiring: null, expired: null, lowStock: null, outOfStock: null })
   const [planningSettings, setPlanningSettings] = useState<string | null>(null)
-  const [alertSearch, setAlertSearch] = useState('')
-  const debouncedAlertSearch = useDebouncedValue(alertSearch)
   const [category, setCategory] = useState('')
   const [categories, setCategories] = useState<{ value: string; label: string }[]>([])
   useEffect(() => {
@@ -84,12 +82,7 @@ export default function StockOverviewPage({ reportEntry = false }: { reportEntry
   const [selectedProduct, setSelectedProduct] = useState<StockSummaryItem | null>(null)
   const [lotsByProduct, setLotsByProduct] = useState<Record<string, StockDetailLots>>({})
 
-  // ---- alerts ----
-  const [alertType, setAlertType] = useState<'' | AlertType>('')
-  const [withinDays, setWithinDays] = useState(String(EXPIRING_DAYS_DEFAULT))
-  const [alertPage, setAlertPage] = useState(1)
-  const [alerts, setAlerts] = useState<Paged<InventoryAlertItem> | null>(null)
-  const [alertsLoading, setAlertsLoading] = useState(false)
+  const [alertType, setAlertType] = useState<InventoryAlertFilter>('')
 
   // ---- dialogs ----
   const [adjustment, setAdjustment] = useState<{ target: AdjustmentTarget; reason?: AdjustmentReason } | null>(null)
@@ -97,7 +90,6 @@ export default function StockOverviewPage({ reportEntry = false }: { reportEntry
   const [toggleBusy, setToggleBusy] = useState(false)
 
   const summaryRequest = useRef(0)
-  const alertsRequest = useRef(0)
 
   const loadKpis = useCallback(async () => {
     const [valuation, expiring, expired, low, out] = await Promise.allSettled([
@@ -154,26 +146,6 @@ export default function StockOverviewPage({ reportEntry = false }: { reportEntry
     }
   }
 
-  const loadAlerts = useCallback(async () => {
-    const id = ++alertsRequest.current
-    setAlertsLoading(true)
-    try {
-      const res = await stockApi.getAlerts({
-        search: debouncedAlertSearch.trim() || undefined,
-        categoryId: category || undefined,
-        type: alertType || undefined,
-        withinDays: Number(withinDays),
-        page: alertPage,
-        pageSize: PAGE_SIZE,
-      })
-      if (id === alertsRequest.current) setAlerts(res)
-    } catch (err) {
-      if (id === alertsRequest.current) showToast(describeError(err, 'Không tải được cảnh báo'), 'error')
-    } finally {
-      if (id === alertsRequest.current) setAlertsLoading(false)
-    }
-  }, [alertType, withinDays, alertPage, debouncedAlertSearch, category, showToast])
-
   const loadLots = useCallback(
     async (storeProductId: string, page = 1) => {
       const request = (lotsRequest.current[storeProductId] ?? 0) + 1
@@ -203,16 +175,11 @@ export default function StockOverviewPage({ reportEntry = false }: { reportEntry
     if (section === 'stock') loadSummary()
   }, [section, loadSummary])
 
-  useEffect(() => {
-    if (section === 'alerts') loadAlerts()
-  }, [section, loadAlerts])
-
   const refreshAll = useCallback(() => {
     if (canReadInventory) loadKpis()
-    if (section === 'stock' || section === 'alerts') loadSummary()
-    if (section === 'alerts') loadAlerts()
+    if (canReadInventory && section === 'stock') loadSummary()
     if (selectedProduct) loadLots(selectedProduct.storeProductId, lotsByProduct[selectedProduct.storeProductId]?.page ?? 1)
-  }, [canReadInventory, loadKpis, loadSummary, loadAlerts, loadLots, section, selectedProduct, lotsByProduct])
+  }, [canReadInventory, loadKpis, loadSummary, loadLots, section, selectedProduct, lotsByProduct])
 
   useRealtimeRefresh(['inventory'], refreshAll)
 
@@ -237,25 +204,6 @@ export default function StockOverviewPage({ reportEntry = false }: { reportEntry
     })
   }
 
-  /** From an alert row: the alert lacks the base unit and the average cost, so read them before opening the dialog. */
-  const openAdjustmentForAlert = async (alert: InventoryAlertItem) => {
-    if (!alert.inventoryLotId) return
-    try {
-      const [lot, products] = await Promise.all([
-        stockApi.getLot(alert.inventoryLotId),
-        stockApi.getSummary({ search: alert.sku, pageSize: 20 }),
-      ])
-      const product = products.items.find((p) => p.storeProductId === alert.storeProductId)
-      if (!product) {
-        showToast('Không tìm thấy lô này nữa, hãy tải lại danh sách', 'warning')
-        return
-      }
-      openAdjustmentForLot(product, lot)
-    } catch (err) {
-      showToast(describeError(err, 'Không mở được hộp thoại điều chỉnh'), 'error')
-    }
-  }
-
   const confirmToggleLot = async () => {
     if (!lotToToggle) return
     setToggleBusy(true)
@@ -273,17 +221,15 @@ export default function StockOverviewPage({ reportEntry = false }: { reportEntry
 
   const goToAlerts = (type: '' | AlertType) => {
     setAlertType(type)
-    setAlertPage(1)
     setSearchParams({ section: 'alerts' })
   }
 
   const summaryItems = summary?.items ?? []
-  const alertItems = alerts?.items ?? []
 
   const stockContent = (
     <>
       {/* KPIs */}
-      <section aria-label="Tổng hợp tồn kho" className="agrisage-summary-grid grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-4">
+      {canReadInventory && <section aria-label="Tổng hợp tồn kho" className="agrisage-summary-grid grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-4">
         <button type="button" className="text-left" onClick={() => goToAlerts('OUT_OF_STOCK')}><KpiCard title="Hết hàng để bán" value={kpis.outOfStock ?? '—'} subtitle="Không còn hàng hợp lệ chưa giữ cho đơn" /></button>
         <KpiCard
           title="Giá trị tồn kho"
@@ -318,7 +264,7 @@ export default function StockOverviewPage({ reportEntry = false }: { reportEntry
             className="border-slate-200 hover:border-orange-300 transition-colors"
           />
         </button>
-      </section>
+      </section>}
 
       {section === 'stock' ? (
         <section aria-label="Tồn theo sản phẩm">
@@ -329,8 +275,8 @@ export default function StockOverviewPage({ reportEntry = false }: { reportEntry
           <ListToolbar search={{ value: search, onChange: (v) => {
                 setSearch(v)
                 setPage(1)
-              }, placeholder: "Tìm theo mã hoặc tên sản phẩm..." }} onClear={() => { setSearch(''); setStockFilter(''); setCategory(''); setPage(1); setAlertPage(1) }}>
-<FilterSelect label="Nhóm hàng" value={category} onChange={v => { setCategory(v); setPage(1); setAlertPage(1) }} options={[{ value: '', label: 'Tất cả nhóm hàng' }, ...categories]} />
+              }, placeholder: "Tìm theo mã hoặc tên sản phẩm..." }} onClear={() => { setSearch(''); setStockFilter(''); setCategory(''); setPage(1) }}>
+<FilterSelect label="Nhóm hàng" value={category} onChange={v => { setCategory(v); setPage(1) }} options={[{ value: '', label: 'Tất cả nhóm hàng' }, ...categories]} />
 <FilterSelect
               label="Tình trạng tồn kho"
               value={stockFilter}
@@ -446,127 +392,7 @@ export default function StockOverviewPage({ reportEntry = false }: { reportEntry
           </div>
         </section>
       ) : (
-        <section aria-label="Cảnh báo kho">
-          <ListToolbar search={{ value: alertSearch, onChange: v => { setAlertSearch(v); setAlertPage(1) }, placeholder: 'Tìm theo mã hoặc tên sản phẩm...' }} onClear={() => { setAlertSearch(''); setAlertType(''); setCategory(''); setPage(1); setWithinDays(String(EXPIRING_DAYS_DEFAULT)); setAlertPage(1) }}>
-<FilterSelect label="Nhóm hàng" value={category} onChange={v => { setCategory(v); setPage(1); setAlertPage(1) }} options={[{ value: '', label: 'Tất cả nhóm hàng' }, ...categories]} />
-<FilterSelect
-              label="Loại cảnh báo kho"
-              value={alertType}
-              onChange={(v) => {
-                setAlertType(v as '' | AlertType)
-                setAlertPage(1)
-              }}
-              options={[
-                { value: '', label: 'Tất cả cảnh báo' },
-                { value: 'EXPIRING', label: ALERT_LABEL.EXPIRING },
-                { value: 'EXPIRED', label: ALERT_LABEL.EXPIRED },
-                { value: 'LOW_STOCK', label: ALERT_LABEL.LOW_STOCK },
-                { value: 'OVERSTOCK', label: ALERT_LABEL.OVERSTOCK },
-                { value: 'OUT_OF_STOCK', label: ALERT_LABEL.OUT_OF_STOCK },
-              ]}
-            />
-{alertType !== 'EXPIRED' && alertType !== 'LOW_STOCK' && alertType !== 'OUT_OF_STOCK' && alertType !== 'OVERSTOCK' ? (
-              <FilterSelect
-                label="Thời gian sắp hết hạn"
-                value={withinDays}
-                onChange={(v) => {
-                  setWithinDays(v)
-                  setAlertPage(1)
-                }}
-                options={[
-                  { value: '7', label: 'Hết hạn trong 7 ngày' },
-                  { value: '15', label: 'Hết hạn trong 15 ngày' },
-                  { value: '30', label: 'Hết hạn trong 30 ngày' },
-                  { value: '60', label: 'Hết hạn trong 60 ngày' },
-                  { value: '90', label: 'Hết hạn trong 90 ngày' },
-                ]}
-              />
-            ) : null}
-      </ListToolbar>
-
-          <div className="bg-surface-container-lowest rounded-xl border border-outline-variant shadow-sm overflow-hidden flex flex-col mt-4">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left">
-                <thead className="bg-surface-container-low text-xs text-on-surface-variant uppercase tracking-wider border-b border-outline-variant">
-                  <tr>
-                    <th className="py-3 px-4 font-medium">Cảnh báo</th>
-                    <th className="min-w-60 py-3 px-3 font-medium">Sản phẩm</th>
-                    <th className="py-3 px-3 font-medium">Số lô</th>
-                    <th className="py-3 px-3 font-medium text-center">Hạn dùng</th>
-                    <th className="py-3 px-3 font-medium text-right">Tồn thực tế</th>
-                    <th className="py-3 px-3 font-medium text-right">Đã giữ</th>
-                    <th className="py-3 px-3 font-medium text-right">Ngưỡng cảnh báo</th>
-                    <th className="py-3 px-4 font-medium text-right">Thao tác</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-outline-variant/50 text-sm">
-                  {alertsLoading && alertItems.length === 0 ? (
-                    <EmptyTableRow colSpan={8} message="Đang tải cảnh báo..." className="text-slate-500 animate-pulse" />
-                  ) : alertItems.length === 0 ? (
-                    <EmptyTableRow colSpan={8} message="Không có cảnh báo nào." />
-                  ) : (
-                    alertItems.map((a, i) => (
-                      <tr key={`${a.type}-${a.inventoryLotId ?? a.storeProductId}-${i}`} className="hover:bg-surface-container-low transition-colors">
-                        <td className="py-3 px-4 whitespace-nowrap">
-                          <span className={`inline-flex items-center whitespace-nowrap text-[11px] font-bold px-2 py-0.5 rounded uppercase tracking-wide ${ALERT_BADGE_CLASS[a.type]}`}>
-                            {ALERT_LABEL[a.type]}
-                          </span>
-                        </td>
-                        <td className="py-3 px-3">
-                          <div className="font-medium text-on-surface">{a.productName}</div>
-                          <div className="font-mono text-xs text-on-surface-variant">{a.sku}</div>
-                          <div className="text-xs text-on-surface-variant">{a.inventoryLotId ? 'Phạm vi: lô hàng' : 'Phạm vi: tổng sản phẩm'}</div>
-                          <PackagingDescription packaging={a.displayPackaging} baseUnit={a.baseUnit} />
-                        </td>
-                        <td className="py-3 px-3 font-mono">{a.lotNumber ?? '-'}</td>
-                        <td className="py-3 px-3 text-center">
-                          {a.expiryDate ? (
-                            <div>
-                              <div>{formatDate(a.expiryDate)}</div>
-                              <div className={`text-[11px] font-medium ${(a.daysToExpiry ?? 0) < 0 ? 'text-rose-600' : 'text-amber-700'}`}>
-                                {expiryLabel(a.daysToExpiry)}
-                              </div>
-                            </div>
-                          ) : (
-                            '-'
-                          )}
-                        </td>
-                        <td className="py-3 px-3 text-right font-semibold"><QuantityDisplay value={a.onHandBaseQuantity} baseUnit={a.baseUnit} packaging={a.displayPackaging} intent="physical" physical={stockPhysical(a, 'onHand')} /></td>
-                        <td className="py-3 px-3 text-right text-amber-700"><QuantityDisplay value={a.reservedBaseQuantity} baseUnit={a.baseUnit} packaging={a.displayPackaging} intent="physical" physical={stockPhysical(a, 'reserved')} /></td>
-                        <td className="py-3 px-3 text-right">{a.type === 'OVERSTOCK' || a.type === 'LOW_STOCK' ? <>
-                          <QuantityDisplay value={a.type === 'OVERSTOCK' ? a.maxStockLevelBase : a.minStockLevelBase} baseUnit={a.baseUnit} packaging={a.displayPackaging} intent="threshold" />
-                          <span className="block text-xs text-on-surface-variant">{a.type === 'OVERSTOCK' ? 'Tồn thực tế tối đa' : 'Tổng bán được tối thiểu'}</span>
-                        </> : a.type === 'OUT_OF_STOCK' ? <><QuantityDisplay value={0} baseUnit={a.baseUnit} /><span className="block text-xs text-on-surface-variant">Không còn tồn bán được</span></> : '—'}</td>
-                        <td className="py-3 px-4 text-right whitespace-nowrap">
-                          {a.inventoryLotId ? <RowActionsMenu triggerLabel={`Thao tác cảnh báo ${a.productName}`} actions={[
-                            { label: a.type === 'EXPIRED' ? 'Xuất hủy' : 'Điều chỉnh kho', icon: 'inventory_2', permissionCodes: ['STOCK_ADJUSTMENTS.CREATE'], onClick: () => { void openAdjustmentForAlert(a) } },
-                          ]} /> : a.type === 'LOW_STOCK' || a.type === 'OUT_OF_STOCK' ? (
-                            has('REPLENISHMENT.READ') ? <Link
-                              to={`${inventoryPlanningPath}?section=suggestions&tab=suggestions`}
-                              aria-label={`Xem đề xuất nhập cho ${a.productName}`}
-                              className="agrisage-button inline-flex items-center rounded-lg border border-emerald-200 bg-white px-3 py-2 text-sm font-medium text-emerald-700 hover:bg-emerald-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600"
-                            >Xem đề xuất nhập</Link> : <span className="text-xs text-slate-500">—</span>
-                          ) : <span className="text-xs text-slate-500">{a.type === 'OVERSTOCK' ? 'Xem lại kế hoạch nhập' : 'Cần nhập thêm'}</span>}
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-            <Pagination
-              page={alertPage}
-              totalPages={alerts?.totalPages ?? 1}
-              startIndex={(alertPage - 1) * PAGE_SIZE}
-              endIndex={Math.min(alertPage * PAGE_SIZE, alerts?.totalCount ?? 0)}
-              totalCount={alerts?.totalCount ?? 0}
-              unitLabel="cảnh báo"
-              goPrev={() => setAlertPage((p) => Math.max(1, p - 1))}
-              goNext={() => setAlertPage((p) => Math.min(alerts?.totalPages ?? 1, p + 1))}
-              setPage={setAlertPage}
-            />
-          </div>
-        </section>
+        <InventoryAlertsPage type={alertType} onTypeChange={setAlertType} onChanged={refreshAll} />
       )}
 
       {selectedProduct && (() => {
@@ -619,7 +445,6 @@ export default function StockOverviewPage({ reportEntry = false }: { reportEntry
           active={section}
           canReadInventory={canReadInventory}
           canReadReports={canReadReports}
-          alertCount={(kpis.expiring ?? 0) + (kpis.expired ?? 0) + (kpis.lowStock ?? 0) + (kpis.outOfStock ?? 0)}
         />
         {(section === 'stock' || section === 'alerts') && (
           <div className="flex flex-wrap items-center gap-2">
