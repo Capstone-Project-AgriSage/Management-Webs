@@ -8,7 +8,8 @@ import BusinessReportCards from '@/features/agent/reports/BusinessReportCards'
 import { usePermission } from '@/context/PermissionContext';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { RefreshCw } from 'lucide-react';
+import { BarChart3, RefreshCw } from 'lucide-react';
+import { useAuth } from '@/context/AuthContext'
 import KpiCard from '@/components/ui/KpiCard'
 import { usePageHeader } from '@/context/PageHeaderContext';
 import { useToast } from '@/context/ToastContext';
@@ -49,6 +50,9 @@ export default function DebtsPage() {
   const canManage = useCanManage(["DEBT.ADJUST", "DEBT.CANCEL", "BANK_PAYMENTS.CONFIRM", "BANK_PAYMENTS.REJECT"])
   const canReadDashboard = has('DEBT.READ_DASHBOARD')
   const base = useRoleBase()
+  // The debt report endpoints are for the store owner and admin only (ApiRoles.Manage); Sales would only get errors there.
+  const { currentRole } = useAuth()
+  const canOpenReports = currentRole === 'agent' || currentRole === 'admin'
 
   const [tab, setTab] = useState<Tab>('accounts')
   const [dashboard, setDashboard] = useState<DebtDashboard | null>(null)
@@ -193,7 +197,9 @@ export default function DebtsPage() {
 
         <ListToolbar search={{ value: search, onChange: value => { setSearch(value); setPage(1) }, placeholder: tab === 'entries' ? 'Tìm tên, SĐT, mã khoản nợ, mã đơn...' : 'Tìm tên hoặc số điện thoại...' }} onClear={() => { setSearch(''); setOverdueOnly(false); setEntryStatus(''); setEntrySort('due'); setOriginSeason(''); setCollectionSeason(''); setDueState(''); setRolledOverOnly(false); setNeedsDecision(false); setPage(1) }} actions={<><button type="button" className="h-9 px-3 rounded-lg text-sm font-medium text-slate-500 hover:text-slate-900 hover:bg-slate-100 flex items-center gap-1.5" onClick={refresh}>
               <RefreshCw size={14} /> Làm mới
-            </button></>}>
+            </button>{canOpenReports && <button type="button" className="h-9 px-3 rounded-lg text-sm font-medium text-slate-500 hover:text-slate-900 hover:bg-slate-100 flex items-center gap-1.5" onClick={() => navigate('/agent/debts/reports')}>
+              <BarChart3 size={14} /> Báo cáo công nợ
+            </button>}</>}>
 {tab !== 'transfers' && (
               <FilterSelect label="Tình trạng quá hạn" value={overdueOnly ? 'overdue' : 'all'} onChange={value => { setOverdueOnly(value === 'overdue'); setPage(1) }} options={[{ value: 'all', label: 'Tất cả khoản nợ' }, { value: 'overdue', label: 'Chỉ quá hạn' }]} />
             )}
