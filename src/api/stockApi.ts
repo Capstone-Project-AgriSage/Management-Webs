@@ -1,5 +1,6 @@
 import { api, apiBlob } from './client'
 import type { Paged, Uuid } from './types'
+import type { DisplayPackaging } from '@/utils/packagingHierarchy'
 
 export interface StockPackagingSummary {
   confirmed: boolean; wholePackageCount: number | null; availableWholePackageCount: number | null
@@ -18,7 +19,7 @@ export interface StockSummaryItem {
   productName: string
   /** Unit code of the base unit: KG, BAG, BOTTLE, PACK ... (see utils/units). */
   baseUnit: string
-  displayPackaging?: { unitCode: string; conversionToBase: number } | null
+  displayPackaging?: DisplayPackaging | null
   imageUrl?: string | null
   description?: string | null
   replenishmentMethod?: 'MIN_MAX' | 'DEMAND_BASED' | null
@@ -58,6 +59,7 @@ export interface InventoryAlertItem {
 }
 
 export interface StockLot {
+  displayPackaging?: DisplayPackaging | null
   id: Uuid
   storeProductId: Uuid
   productId: Uuid
@@ -91,6 +93,7 @@ export interface StockAdjustmentRequest {
 }
 
 export interface StockMovementItem {
+  displayPackaging?: DisplayPackaging | null
   id: Uuid
   inventoryLotId: Uuid
   lotNumber: string | null
@@ -185,11 +188,6 @@ export interface StockCard {
   totalOutBaseQuantity: number
 }
 
-export interface ExpireDueResult {
-  expiredLotCount: number
-  lots: { id: Uuid; lotNumber: string | null; expiryDate: string | null }[]
-}
-
 function query(params: Record<string, string | number | boolean | undefined | null>): string {
   const sp = new URLSearchParams()
   for (const [key, value] of Object.entries(params)) {
@@ -228,9 +226,6 @@ export const stockApi = {
     api<StockLot>(`/api/inventory/lots/${lotId}/packaging/confirm`, { method: 'POST', body: JSON.stringify(data) }),
   openPackages: (lotId: Uuid, data: { packageCount: number; expectedVersion: number; operationKey: Uuid; reason: string }) =>
     api<StockLot>(`/api/inventory/lots/${lotId}/packaging/open`, { method: 'POST', body: JSON.stringify(data) }),
-
-  /** Manage. Marks every ACTIVE lot past its expiry date as EXPIRED. */
-  expireDue: () => api<ExpireDueResult>('/api/inventory/lots/expire-due', { method: 'POST' }),
 
   /** Manage. An expired lot cannot be set back to ACTIVE; DEPLETED is derived. */
   changeLotStatus: (lotId: Uuid, status: 'ACTIVE' | 'QUARANTINED' | 'BLOCKED' | 'EXPIRED') =>

@@ -14,6 +14,7 @@ import LotPackagingModal from './LotPackagingModal'
 import { formatDate, formatDateTime, formatQtyUnit, monthStartInput, todayInput, unitLabel } from '@/utils/units'
 import { formatStockQuantity, stockPhysical } from './stockDisplay'
 import QuantityDisplay from '@/components/ui/QuantityDisplay'
+import { displayPackagingUnit, packagingDescription } from '@/utils/packagingHierarchy'
 import { LOT_STATUS_BADGE_CLASS, LOT_STATUS_LABEL, MOVEMENT_TYPE_LABEL, daysUntil, expiryLabel } from './stockLabels'
 
 export interface StockDetailLots {
@@ -51,11 +52,11 @@ export default function StockProductDetailModal({ item, lots, pageSize, onClose,
     { id: 'settings', label: 'Cấu hình' },
   ] as const
   const packaging = item.displayPackaging
-  const displayUnit = unitLabel(packaging?.unitCode ?? item.baseUnit) || 'đơn vị cơ sở'
+  const displayUnit = displayPackagingUnit(packaging) || unitLabel(item.baseUnit) || 'đơn vị cơ sở'
   const ratio = packaging?.conversionToBase ?? 1
   const quantity = (value: number) => formatStockQuantity(value, item)
   const averageCost = item.onHandBaseQuantity > 0 ? formatUnitCost(item.stockValue / item.onHandBaseQuantity * ratio) : '—'
-  const packagingText = packaging ? `${formatQtyUnit(ratio, item.baseUnit)}/${displayUnit}` : 'Theo đơn vị cơ sở'
+  const packagingText = packagingDescription(packaging, item.baseUnit) ?? (packaging ? `${formatQtyUnit(ratio, item.baseUnit)}/${displayUnit}` : 'Theo đơn vị cơ sở')
   const status = item.packaging && !item.packaging.confirmed ? 'Chưa xác nhận đóng gói' : item.sellableAvailableBaseQuantity <= 0 ? 'Hết hàng để bán' : item.isLowStock ? 'Tổng tồn bán được thấp' : 'Còn hàng'
   const statusColor = item.sellableAvailableBaseQuantity <= 0 ? 'text-on-surface-variant' : item.isLowStock ? 'text-amber-700' : 'text-primary'
   const minimum = item.minStockLevelBase == null ? 'Chưa thiết lập' : quantity(item.minStockLevelBase)
@@ -90,8 +91,9 @@ export default function StockProductDetailModal({ item, lots, pageSize, onClose,
               : lots.items.length === 0 ? <p className={borderedPanel}>Sản phẩm này chưa có lô nào.</p>
               : lots.items.map(lot => {
                 const expiryDays = daysUntil(lot.expiryDate)
+                const expired = lot.isExpired || lot.status === 'EXPIRED' || (expiryDays !== null && expiryDays < 0)
                 const p = lot.packaging
-                const lotPackaging = p ? { unitCode: p.unitCode, conversionToBase: p.conversionToBase } : packaging
+                const lotPackaging = p ? { ...packaging, unitCode: p.unitCode, conversionToBase: p.conversionToBase } : lot.displayPackaging ?? packaging
                 const wholeReserved = p ? p.wholeReservedBaseQuantity / p.conversionToBase : null
                 const lotQuantity = (value: number | undefined, whole: number | null, loose: number | null) => <QuantityDisplay
                   value={value} baseUnit={item.baseUnit} packaging={lotPackaging} intent="physical"
@@ -103,13 +105,13 @@ export default function StockProductDetailModal({ item, lots, pageSize, onClose,
                       <h3 className="text-sm font-semibold">{lot.lotNumber ?? 'Không có số lô'}</h3>
                     </div>
                     <div className="flex items-center gap-2">
-                      <span className={`rounded-md px-2 py-1 text-xs font-semibold ${lot.packaging && !lot.packaging.confirmed ? 'bg-amber-50 text-amber-800' : LOT_STATUS_BADGE_CLASS[lot.status]}`}>{lot.packaging && !lot.packaging.confirmed ? 'Chờ đối chiếu đóng gói' : LOT_STATUS_LABEL[lot.status]}</span>
+                      <span className={`rounded-md px-2 py-1 text-xs font-semibold ${expired ? LOT_STATUS_BADGE_CLASS.EXPIRED : lot.packaging && !lot.packaging.confirmed ? 'bg-amber-50 text-amber-800' : LOT_STATUS_BADGE_CLASS[lot.status]}`}>{expired ? LOT_STATUS_LABEL.EXPIRED : lot.packaging && !lot.packaging.confirmed ? 'Chờ đối chiếu đóng gói' : LOT_STATUS_LABEL[lot.status]}</span>
                       <RowActionsMenu triggerLabel={`Thao tác lô ${lot.lotNumber ?? item.productName}`} actions={[
                         ...(lot.packaging ? [{ label: 'Xác nhận đóng gói thực tế', icon: 'fact_check', permissionCodes: ['INVENTORY.CONFIRM_PACKAGING'], onClick: () => setPackagingAction({ lot, mode: 'confirm' }) }] : []),
                         ...(lot.packaging?.confirmed && lot.status === 'ACTIVE' && !lot.isExpired ? [{ label: `Mở ${unitLabel(lot.packaging.unitCode)} nguyên`, icon: 'inventory_2', permissionCodes: ['INVENTORY.OPEN_PACKAGES'], onClick: () => setPackagingAction({ lot, mode: 'open' }) }] : []),
                         { label: 'Điều chỉnh kho', icon: 'inventory_2', permissionCodes: ['STOCK_ADJUSTMENTS.CREATE'], onClick: () => onAdjustment(lot) },
-                        ...(lot.status === 'ACTIVE' ? [{ label: 'Khóa lô', icon: 'lock', permissionCodes: ['INVENTORY.CHANGE_LOT_STATUS'], onClick: () => onLotStatus(lot, 'BLOCKED') }] : []),
-                        ...(lot.status === 'BLOCKED' || lot.status === 'QUARANTINED' ? [{ label: 'Mở khóa lô', icon: 'lock_open', permissionCodes: ['INVENTORY.CHANGE_LOT_STATUS'], onClick: () => onLotStatus(lot, 'ACTIVE') }] : []),
+                        ...(lot.status === 'ACTIVE' && !expired ? [{ label: 'Khóa lô', icon: 'lock', permissionCodes: ['INVENTORY.CHANGE_LOT_STATUS'], onClick: () => onLotStatus(lot, 'BLOCKED') }] : []),
+                        ...(!expired && (lot.status === 'BLOCKED' || lot.status === 'QUARANTINED') ? [{ label: 'Mở khóa lô', icon: 'lock_open', permissionCodes: ['INVENTORY.CHANGE_LOT_STATUS'], onClick: () => onLotStatus(lot, 'ACTIVE') }] : []),
                       ]} />
                     </div>
                   </div>

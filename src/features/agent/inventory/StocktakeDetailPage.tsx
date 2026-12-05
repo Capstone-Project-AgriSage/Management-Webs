@@ -1,5 +1,6 @@
 import Select from '@/components/ui/Select'
 import QuantityDisplay from '@/components/ui/QuantityDisplay'
+import PackagingDescription from '@/components/ui/PackagingDescription'
 import { useDetailBusy } from '@/hooks/useDetailBusy'
 import PermissionAction from '@/components/auth/PermissionAction'
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -447,9 +448,10 @@ export default function StocktakeDetailPage() {
                       <td className="py-2.5 px-4">
                         <div className="font-medium">{it.productName}</div>
                         <div className="text-xs text-on-surface-variant">{[it.lotNumber || it.sku, unitLabel(it.baseUnit)].filter(Boolean).join(' · ')}</div>
+                        <PackagingDescription packaging={it.displayPackaging} baseUnit={it.baseUnit ?? ''} />
                         {it.expiryDate ? <div className="text-xs text-slate-500">HSD {formatDate(it.expiryDate)}</div> : null}
                       </td>
-                      {!st.countsHidden && <td className="py-2.5 px-3 text-right"><QuantityDisplay value={it.systemQuantitySnapshot} baseUnit={it.baseUnit ?? ''} /></td>}
+                      {!st.countsHidden && <td className="py-2.5 px-3 text-right"><QuantityDisplay value={it.systemQuantitySnapshot} baseUnit={it.baseUnit ?? ''} packaging={it.displayPackaging} intent="equivalent" /></td>}
                       <td className="py-2.5 px-3 text-right">
                         {editable ? (
                           <>
@@ -477,11 +479,11 @@ export default function StocktakeDetailPage() {
                         ) : it.countedQuantity === null ? (
                           <span className="text-slate-400">Chưa đếm</span>
                         ) : (
-                          <QuantityDisplay value={it.countedQuantity} baseUnit={it.baseUnit ?? ''} className="font-medium" />
+                          <QuantityDisplay value={it.countedQuantity} baseUnit={it.baseUnit ?? ''} packaging={it.displayPackaging} intent="equivalent" className="font-medium" />
                         )}
                       </td>
                       {!st.countsHidden && <td className={`py-2.5 px-3 text-right tabular-nums font-semibold ${diff === null || diff === 0 ? 'text-slate-400' : diff < 0 ? 'text-rose-600' : 'text-emerald-700'}`}>
-                        <QuantityDisplay value={diff} baseUnit={it.baseUnit ?? ''} signed />
+                        <QuantityDisplay value={diff} baseUnit={it.baseUnit ?? ''} packaging={it.displayPackaging} intent="equivalent" signed />
                       </td>}
                       <td className="py-2.5 px-3 whitespace-nowrap text-xs font-medium">
                         {it.isStale ? <span className="text-amber-700">Cần đếm lại</span> :

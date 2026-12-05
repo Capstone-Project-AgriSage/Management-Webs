@@ -3,6 +3,7 @@ import { describeError } from '@/api/client'
 import { stockApi, type MovementType, type StockMovement } from '@/api/stockApi'
 import DetailModal from '@/components/ui/DetailModal'
 import QuantityDisplay from '@/components/ui/QuantityDisplay'
+import PackagingDescription from '@/components/ui/PackagingDescription'
 import ModalLayout from '@/components/ui/ModalLayout'
 import { formatVnd } from '@/utils/money'
 import { formatDate, formatDateTime, unitLabel } from '@/utils/units'
@@ -50,14 +51,14 @@ export default function StockMovementDetail({ id, onClose, onMovement }: {
                 <th key={label} scope="col" className={`whitespace-nowrap px-3 py-3 ${index > 2 ? 'text-right' : ''}`}>{label}</th>)}
             </tr></thead>
             <tbody className="divide-y divide-outline-variant/50">{detail.items.map(item => <tr key={item.id}>
-              <td className="px-3 py-3"><strong>{item.productName}</strong><div className="text-xs text-on-surface-variant">{item.sku}</div></td>
+              <td className="px-3 py-3"><strong>{item.productName}</strong><div className="text-xs text-on-surface-variant">{item.sku}</div><PackagingDescription packaging={item.displayPackaging} baseUnit={item.baseUnit ?? ''} /></td>
               <td className="whitespace-nowrap px-3 py-3">{item.lotNumber ?? '—'}{item.expiryDate && <div className="text-xs text-on-surface-variant">HSD {formatDate(item.expiryDate)}</div>}</td>
               <td className="whitespace-nowrap px-3 py-3">{unitLabel(item.baseUnit) || '—'}</td>
-              <td className="px-3 py-3 text-right"><QuantityDisplay value={item.quantityOnHandBefore} baseUnit={item.baseUnit ?? ''} /></td>
+              <td className="px-3 py-3 text-right"><QuantityDisplay value={item.quantityOnHandBefore} baseUnit={item.baseUnit ?? ''} packaging={item.displayPackaging} intent="equivalent" /></td>
               <td className={`px-3 py-3 text-right font-semibold tabular-nums ${item.quantityDeltaBase < 0 ? 'text-amber-700' : 'text-emerald-700'}`}>
-                <QuantityDisplay value={item.quantityDeltaBase} baseUnit={item.baseUnit ?? ''} signed />
+                <QuantityDisplay value={item.quantityDeltaBase} baseUnit={item.baseUnit ?? ''} packaging={item.displayPackaging} intent="equivalent" signed />
               </td>
-              <td className="px-3 py-3 text-right"><QuantityDisplay value={item.quantityOnHandAfter} baseUnit={item.baseUnit ?? ''} /></td>
+              <td className="px-3 py-3 text-right"><QuantityDisplay value={item.quantityOnHandAfter} baseUnit={item.baseUnit ?? ''} packaging={item.displayPackaging} intent="equivalent" /></td>
               <td className="whitespace-nowrap px-3 py-3 text-right tabular-nums">{formatVnd(item.unitCostSnapshot)}</td>
               <td className="whitespace-nowrap px-3 py-3 text-right tabular-nums">{formatVnd(item.totalCostSnapshot)}</td>
             </tr>)}</tbody>

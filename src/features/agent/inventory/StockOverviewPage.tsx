@@ -4,7 +4,6 @@ import ListToolbar from '@/components/ui/ListToolbar'
 import PermissionAction from '@/components/auth/PermissionAction'
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { CalendarClock } from 'lucide-react'
 import { usePageHeader } from '@/context/PageHeaderContext';
 import { useToast } from '@/context/ToastContext';
 import { usePermission } from '@/context/PermissionContext';
@@ -20,17 +19,19 @@ import Pagination from '@/components/ui/Pagination'
 import EmptyTableRow from '@/components/ui/EmptyTableRow'
 import ConfirmModal from '@/components/ui/ConfirmModal'
 import { formatVnd } from '@/utils/money';
-import { formatDate, formatQtyUnit, unitLabel } from '@/utils/units';
+import { formatDate, unitLabel } from '@/utils/units';
 import StockAdjustmentModal, { type AdjustmentTarget } from './StockAdjustmentModal';
 import PlanningSettingsModal from './PlanningSettingsModal';
 import { catalogApi } from '@/api/catalogApi';
 import { ALERT_BADGE_CLASS, ALERT_LABEL, daysUntil, expiryLabel } from './stockLabels';
 import InventorySectionNav from './InventorySectionNav'
+import { inventoryPlanningPath } from './inventoryPlanningNavigation'
 import StockHistoryPage from './StockHistoryPage'
 import InventoryReportsPage from './InventoryReportsPage'
 import StockProductDetailModal, { type StockDetailLots } from './StockProductDetailModal'
 import { stockPhysical } from './stockDisplay'
 import QuantityDisplay from '@/components/ui/QuantityDisplay'
+import PackagingDescription from '@/components/ui/PackagingDescription'
 
 const PAGE_SIZE = 10
 const EXPIRING_DAYS_DEFAULT = 30
@@ -92,8 +93,6 @@ export default function StockOverviewPage({ reportEntry = false }: { reportEntry
 
   // ---- dialogs ----
   const [adjustment, setAdjustment] = useState<{ target: AdjustmentTarget; reason?: AdjustmentReason } | null>(null)
-  const [expireOpen, setExpireOpen] = useState(false)
-  const [expireBusy, setExpireBusy] = useState(false)
   const [lotToToggle, setLotToToggle] = useState<{ lot: StockLot; next: 'ACTIVE' | 'BLOCKED' } | null>(null)
   const [toggleBusy, setToggleBusy] = useState(false)
 
@@ -257,23 +256,6 @@ export default function StockOverviewPage({ reportEntry = false }: { reportEntry
     }
   }
 
-  const confirmExpireDue = async () => {
-    setExpireBusy(true)
-    try {
-      const res = await stockApi.expireDue()
-      showToast(
-        res.expiredLotCount === 0 ? 'Không có lô nào cần đánh dấu hết hạn' : `Đã đánh dấu ${res.expiredLotCount} lô hết hạn`,
-        res.expiredLotCount === 0 ? 'info' : 'success',
-      )
-      setExpireOpen(false)
-      refreshAll()
-    } catch (err) {
-      showToast(describeError(err, 'Không đánh dấu được lô hết hạn'), 'error')
-    } finally {
-      setExpireBusy(false)
-    }
-  }
-
   const confirmToggleLot = async () => {
     if (!lotToToggle) return
     setToggleBusy(true)
@@ -372,7 +354,7 @@ export default function StockOverviewPage({ reportEntry = false }: { reportEntry
                 <thead className="bg-surface-container-low text-xs text-on-surface-variant uppercase tracking-wider border-b border-outline-variant">
                   <tr>
 
-                    <th className="py-3 px-3 font-medium">Sản phẩm</th>
+                    <th className="min-w-60 py-3 px-3 font-medium">Sản phẩm</th>
                     <th className="py-3 px-3 font-medium text-right">Tồn thực tế</th>
                     <th className="py-3 px-3 font-medium text-right">Đã giữ</th>
                     <th className="py-3 px-3 font-medium text-right">Chưa giữ</th>
@@ -403,6 +385,7 @@ export default function StockOverviewPage({ reportEntry = false }: { reportEntry
                             <td className="py-3 px-3">
                               <div className="font-medium text-on-surface">{item.productName}</div>
                               <div className="font-mono text-xs text-on-surface-variant">{item.sku}</div>
+                              <PackagingDescription packaging={item.displayPackaging} baseUnit={item.baseUnit} />
                             </td>
                             <td className="py-3 px-3 text-right font-semibold"><QuantityDisplay value={item.onHandBaseQuantity} baseUnit={item.baseUnit} packaging={item.displayPackaging} intent="physical" physical={stockPhysical(item, 'onHand')} /></td>
                             <td className="py-3 px-3 text-right text-amber-700"><QuantityDisplay value={item.reservedBaseQuantity} baseUnit={item.baseUnit} packaging={item.displayPackaging} intent="physical" physical={stockPhysical(item, 'reserved')} /></td>
@@ -430,8 +413,10 @@ export default function StockOverviewPage({ reportEntry = false }: { reportEntry
                               ) : item.sellableAvailableBaseQuantity <= 0 ? (
                                 <span className="bg-slate-100 text-slate-600 text-[11px] font-bold px-2 py-0.5 rounded uppercase tracking-wide whitespace-nowrap">Hết hàng</span>
                               ) : item.isLowStock ? (
-                                <span className="inline-block max-w-56 bg-orange-100 text-orange-800 text-[11px] font-bold px-2 py-0.5 rounded uppercase tracking-wide">
-                                  Tổng tồn bán được thấp (tối thiểu {formatQtyUnit(item.minStockLevelBase ?? 0, item.baseUnit)})
+                                <span className="inline-block min-w-44 max-w-56 bg-orange-100 text-orange-800 text-[11px] font-bold px-2 py-1 rounded">
+                                  <span className="block">Tồn bán được thấp</span>
+                                  <span className="mt-1 block font-normal">Tối thiểu</span>
+                                  <QuantityDisplay value={item.minStockLevelBase ?? 0} baseUnit={item.baseUnit} packaging={item.displayPackaging} intent="threshold" />
                                 </span>
                               ) : (
                                 <span className="bg-emerald-100 text-emerald-800 text-[11px] font-bold px-2 py-0.5 rounded uppercase tracking-wide whitespace-nowrap">Còn hàng</span>
@@ -505,7 +490,7 @@ export default function StockOverviewPage({ reportEntry = false }: { reportEntry
                 <thead className="bg-surface-container-low text-xs text-on-surface-variant uppercase tracking-wider border-b border-outline-variant">
                   <tr>
                     <th className="py-3 px-4 font-medium">Cảnh báo</th>
-                    <th className="py-3 px-3 font-medium">Sản phẩm</th>
+                    <th className="min-w-60 py-3 px-3 font-medium">Sản phẩm</th>
                     <th className="py-3 px-3 font-medium">Số lô</th>
                     <th className="py-3 px-3 font-medium text-center">Hạn dùng</th>
                     <th className="py-3 px-3 font-medium text-right">Tồn thực tế</th>
@@ -522,8 +507,8 @@ export default function StockOverviewPage({ reportEntry = false }: { reportEntry
                   ) : (
                     alertItems.map((a, i) => (
                       <tr key={`${a.type}-${a.inventoryLotId ?? a.storeProductId}-${i}`} className="hover:bg-surface-container-low transition-colors">
-                        <td className="py-3 px-4">
-                          <span className={`text-[11px] font-bold px-2 py-0.5 rounded uppercase tracking-wide ${ALERT_BADGE_CLASS[a.type]}`}>
+                        <td className="py-3 px-4 whitespace-nowrap">
+                          <span className={`inline-flex items-center whitespace-nowrap text-[11px] font-bold px-2 py-0.5 rounded uppercase tracking-wide ${ALERT_BADGE_CLASS[a.type]}`}>
                             {ALERT_LABEL[a.type]}
                           </span>
                         </td>
@@ -531,6 +516,7 @@ export default function StockOverviewPage({ reportEntry = false }: { reportEntry
                           <div className="font-medium text-on-surface">{a.productName}</div>
                           <div className="font-mono text-xs text-on-surface-variant">{a.sku}</div>
                           <div className="text-xs text-on-surface-variant">{a.inventoryLotId ? 'Phạm vi: lô hàng' : 'Phạm vi: tổng sản phẩm'}</div>
+                          <PackagingDescription packaging={a.displayPackaging} baseUnit={a.baseUnit} />
                         </td>
                         <td className="py-3 px-3 font-mono">{a.lotNumber ?? '-'}</td>
                         <td className="py-3 px-3 text-center">
@@ -548,13 +534,19 @@ export default function StockOverviewPage({ reportEntry = false }: { reportEntry
                         <td className="py-3 px-3 text-right font-semibold"><QuantityDisplay value={a.onHandBaseQuantity} baseUnit={a.baseUnit} packaging={a.displayPackaging} intent="physical" physical={stockPhysical(a, 'onHand')} /></td>
                         <td className="py-3 px-3 text-right text-amber-700"><QuantityDisplay value={a.reservedBaseQuantity} baseUnit={a.baseUnit} packaging={a.displayPackaging} intent="physical" physical={stockPhysical(a, 'reserved')} /></td>
                         <td className="py-3 px-3 text-right">{a.type === 'OVERSTOCK' || a.type === 'LOW_STOCK' ? <>
-                          <QuantityDisplay value={a.type === 'OVERSTOCK' ? a.maxStockLevelBase : a.minStockLevelBase} baseUnit={a.baseUnit} packaging={a.displayPackaging} intent="demand" />
+                          <QuantityDisplay value={a.type === 'OVERSTOCK' ? a.maxStockLevelBase : a.minStockLevelBase} baseUnit={a.baseUnit} packaging={a.displayPackaging} intent="threshold" />
                           <span className="block text-xs text-on-surface-variant">{a.type === 'OVERSTOCK' ? 'Tồn thực tế tối đa' : 'Tổng bán được tối thiểu'}</span>
                         </> : a.type === 'OUT_OF_STOCK' ? <><QuantityDisplay value={0} baseUnit={a.baseUnit} /><span className="block text-xs text-on-surface-variant">Không còn tồn bán được</span></> : '—'}</td>
                         <td className="py-3 px-4 text-right whitespace-nowrap">
                           {a.inventoryLotId ? <RowActionsMenu triggerLabel={`Thao tác cảnh báo ${a.productName}`} actions={[
                             { label: a.type === 'EXPIRED' ? 'Xuất hủy' : 'Điều chỉnh kho', icon: 'inventory_2', permissionCodes: ['STOCK_ADJUSTMENTS.CREATE'], onClick: () => { void openAdjustmentForAlert(a) } },
-                          ]} /> : <span className="text-xs text-slate-500">{a.type === 'OVERSTOCK' ? 'Xem lại kế hoạch nhập' : 'Cần nhập thêm'}</span>}
+                          ]} /> : a.type === 'LOW_STOCK' || a.type === 'OUT_OF_STOCK' ? (
+                            has('REPLENISHMENT.READ') ? <Link
+                              to={`${inventoryPlanningPath}?section=suggestions&tab=suggestions`}
+                              aria-label={`Xem đề xuất nhập cho ${a.productName}`}
+                              className="agrisage-button inline-flex items-center rounded-lg border border-emerald-200 bg-white px-3 py-2 text-sm font-medium text-emerald-700 hover:bg-emerald-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600"
+                            >Xem đề xuất nhập</Link> : <span className="text-xs text-slate-500">—</span>
+                          ) : <span className="text-xs text-slate-500">{a.type === 'OVERSTOCK' ? 'Xem lại kế hoạch nhập' : 'Cần nhập thêm'}</span>}
                         </td>
                       </tr>
                     ))
@@ -602,16 +594,6 @@ export default function StockOverviewPage({ reportEntry = false }: { reportEntry
         }}
       />
 
-      <PermissionAction codes={["INVENTORY.EXPIRE_DUE_LOTS"]}><ConfirmModal
-        open={expireOpen}
-        title="Đánh dấu các lô đã quá hạn"
-        message="Mọi lô đang bán đã quá hạn dùng sẽ chuyển sang trạng thái Hết hạn trong một lần. Hệ thống vốn đã không bán lô quá hạn, thao tác này chỉ cập nhật trạng thái cho màn hình và báo cáo. Số tồn không thay đổi, hàng vẫn cần xuất hủy bằng phiếu điều chỉnh."
-        confirmLabel="Đánh dấu"
-        busy={expireBusy}
-        onConfirm={confirmExpireDue}
-        onClose={() => setExpireOpen(false)}
-      /></PermissionAction>
-
       <PermissionAction codes={["INVENTORY.CHANGE_LOT_STATUS"]}><ConfirmModal
         open={lotToToggle !== null}
         title={lotToToggle?.next === 'BLOCKED' ? 'Khóa lô hàng' : 'Mở khóa lô hàng'}
@@ -642,13 +624,7 @@ export default function StockOverviewPage({ reportEntry = false }: { reportEntry
         {(section === 'stock' || section === 'alerts') && (
           <div className="flex flex-wrap items-center gap-2">
             {has('REPLENISHMENT.READ') && <Link to="/agent/inventory/replenishment" className="px-3 py-2 rounded-lg border border-emerald-200 text-emerald-700 bg-white text-sm font-medium">Kế hoạch nhập hàng</Link>}
-            <PermissionAction codes={["INVENTORY.EXPIRE_DUE_LOTS"]}><button
-              type="button"
-              onClick={() => setExpireOpen(true)}
-              className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 text-sm font-medium shadow-sm"
-            >
-              <CalendarClock size={16} /> Đánh dấu lô hết hạn
-            </button></PermissionAction>
+
           </div>
         )}
       </div>

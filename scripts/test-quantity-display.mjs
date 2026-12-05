@@ -11,9 +11,34 @@ async function moduleSource(path, replacements = {}) {
 }
 const date = await moduleSource('../src/utils/date.ts')
 const units = await moduleSource('../src/utils/units.ts', { "'./date'": `'${date}'` })
-const helper = await moduleSource('../src/utils/quantityDisplay.ts', { "'./units.ts'": `'${units}'` })
+const hierarchy = await moduleSource('../src/utils/packagingHierarchy.ts', { "'./units.ts'": `'${units}'` })
+const helper = await moduleSource('../src/utils/quantityDisplay.ts', { "'./units.ts'": `'${units}'`, "'./packagingHierarchy.ts'": `'${hierarchy}'` })
 const { quantityDisplay: display } = await import(helper)
+const { packagingDescription, packagingContent } = await import(hierarchy)
+const bottle = { unitCode: 'CARTON', conversionToBase: 40, basePackagingName: 'Chai 100 ml', levels: [
+ { unitCode: 'BOTTLE', conversionToBase: 1, packagingName: 'Chai 100 ml' }, { unitCode: 'CARTON', conversionToBase: 40, packagingName: 'Thùng 40 chai' }] }
+const packet = { unitCode: 'BOX', conversionToBase: 50, basePackagingName: 'Gói 20 g', levels: [
+ { unitCode: 'PACK', conversionToBase: 1, packagingName: 'Gói 20 g' }, { unitCode: 'BOX', conversionToBase: 50, packagingName: 'Hộp 50 gói' }] }
+const threeLevels = { unitCode: 'CARTON', conversionToBase: 200, basePackagingName: 'Gói 1 g', levels: [
+ { unitCode: 'PACK', conversionToBase: 1, packagingName: 'Gói 1 g' }, { unitCode: 'BOX', conversionToBase: 20, packagingName: 'Hộp 20 gói' },
+ { unitCode: 'CARTON', conversionToBase: 200, packagingName: 'Thùng 10 hộp' }] }
+assert.deepEqual(display({ value: 396, baseUnit: 'BOTTLE', packaging: bottle, intent: 'physical' }), { primary: '≈ 9 thùng + 36 chai', secondary: 'Tổng 396 chai' })
+assert.equal(packagingDescription(bottle, 'BOTTLE'), '1 thùng = 40 chai · 1 chai = 100 ml')
+assert.equal(display({ value: 546, baseUnit: 'PACK', packaging: packet, intent: 'physical' }).primary, '≈ 10 hộp + 46 gói')
+assert.equal(packagingDescription(packet, 'PACK'), '1 hộp = 50 gói · 1 gói = 20 g')
+assert.equal(display({ value: 5638, baseUnit: 'PACK', packaging: threeLevels, intent: 'physical' }).primary, '≈ 28 thùng + 1 hộp + 18 gói')
+assert.equal(packagingDescription(threeLevels, 'PACK'), '1 thùng = 10 hộp · 1 hộp = 20 gói · 1 gói = 1 g')
+assert.equal(packagingContent({ ...threeLevels, basePackagingName: 'Gói' }), null)
+const historic = { ...threeLevels, conversionToBase: 400, isHistoricalSnapshot: true,
+ levels: [...threeLevels.levels.filter(l => l.unitCode !== 'CARTON'), { unitCode: 'CARTON', conversionToBase: 400, packagingName: null }] }
+assert.equal(packagingDescription(historic, 'PACK'), '1 thùng = 20 hộp · 1 hộp = 20 gói · 1 gói = 1 g (quy cách chứng từ)')
+assert.equal(display({ value: 0, baseUnit: 'BOTTLE', packaging: bottle, intent: 'physical' }).primary, '0 chai')
+assert.equal(display({ value: 12, baseUnit: 'BOTTLE', packaging: bottle, intent: 'physical' }).secondary, null)
+assert.equal(display({ value: -41, baseUnit: 'BOTTLE', packaging: bottle, intent: 'equivalent' }).primary, '≈ -(1 thùng + 1 chai)')
 const bag = { unitCode: 'BAG', conversionToBase: 50 }
+assert.deepEqual(display({ value: 1000, baseUnit: 'KG', packaging: { unitCode: 'BAG', conversionToBase: 20 }, intent: 'threshold' }), { primary: '50 bao', secondary: 'Tổng 1.000 kg' })
+assert.deepEqual(display({ value: 400, baseUnit: 'BOTTLE', packaging: bottle, intent: 'threshold' }), { primary: '10 thùng', secondary: 'Tổng 400 chai' })
+assert.deepEqual(display({ value: 420, baseUnit: 'PACK', packaging: threeLevels, intent: 'threshold' }), { primary: '2 thùng + 1 hộp', secondary: 'Tổng 420 gói' })
 const params = { value: 3559, baseUnit: 'KG', packaging: bag, intent: 'physical' }
 assert.deepEqual(display({ ...params, physical: { confirmed: true, whole: 70, loose: 59 } }), { primary: '70 bao + 59 kg lẻ', secondary: 'Tổng 3.559 kg' })
 assert.deepEqual(display({ ...params, physical: { confirmed: false, whole: null, loose: null } }), { primary: '3.559 kg', secondary: 'Chưa xác nhận đóng gói' })
@@ -27,6 +52,8 @@ assert.equal(display({ value: -2, baseUnit: 'BOTTLE' }).primary, '-2 chai')
 assert.equal(display({ value: 4750, baseUnit: 'ML', packaging: { unitCode: 'BOTTLE', conversionToBase: 500 }, intent: 'physical', physical: { confirmed: true, whole: 8, loose: 750 } }).primary, '8 chai + 750 ml lẻ')
 for (const unit of ['BOTTLE', 'PACK', 'CARTON', 'CAN', 'BOX']) assert.ok(display({ value: 10, baseUnit: unit }).primary.startsWith('10 '))
 console.log('PASS quantity semantics: physical counts, unknown state, original demand, intact purchases, historical equivalents and product units')
+console.log('PASS configured carton/box/packet hierarchy, bottle content, missing content, zero and signed equivalents')
+if (process.argv.includes('--unit-only')) process.exit(0)
 
 const { chromium } = await import(pathToFileURL(process.env.UI_PLAYWRIGHT_MODULE).href)
 const browser = await chromium.launch({ headless: true, channel: 'msedge' })
@@ -48,6 +75,7 @@ try {
   await context.addInitScript(() => localStorage.setItem('agrisage_token', 'quantity-test'))
   await context.route('**/api/**', async route => {
    const path = new URL(route.request().url()).pathname
+   if (!path.startsWith('/api/')) return route.continue()
    const json = value => route.fulfill({ json: value })
    if (path.includes('/realtime/')) return route.abort()
    if (path === '/api/auth/me') return json({ id: 'owner', role: 'STORE_OWNER', status: 'ACTIVE', fullName: 'Owner' })
@@ -76,6 +104,8 @@ try {
   const base = process.env.UI_TEST_URL || 'https://agrisage.test'
   await page.goto(base + '/agent/inventory')
   const row = page.getByRole('row').filter({ hasText: 'NPK thực tế' })
+  await row.getByText('86 bao', { exact: true }).waitFor()
+  await row.getByText('Tổng 4.300 kg', { exact: true }).waitFor()
   await row.getByText('70 bao + 59 kg lẻ', { exact: true }).waitFor()
   for (const text of ['2 bao + 7 kg lẻ', '68 bao + 52 kg lẻ', '60 bao + 9 kg lẻ']) assert.ok((await row.innerText()).includes(text))
   const old = page.getByRole('row').filter({ hasText: 'Lô cũ chưa đếm' })

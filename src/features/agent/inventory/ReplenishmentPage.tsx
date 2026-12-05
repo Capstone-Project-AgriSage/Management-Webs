@@ -21,6 +21,7 @@ import { usePermission } from '@/context/PermissionContext'
 import { formatVnd } from '@/utils/money'
 import { stockPhysical } from './stockDisplay'
 import QuantityDisplay from '@/components/ui/QuantityDisplay'
+import PackagingDescription from '@/components/ui/PackagingDescription'
 import type { QuantityIntent } from '@/utils/quantityDisplay'
 import { planningPackaging } from './replenishmentDisplay'
 import ReplenishmentDetailModal from './ReplenishmentDetailModal'
@@ -158,6 +159,7 @@ export default function ReplenishmentPage() {
             disabled={!checked[row.storeProductId] && (!eligible(row) || checkedRows.length >= 100)}
             onChange={() => toggleRows([row], !!checked[row.storeProductId])} /></td>}
           <td className="px-4 py-3"><div className="font-medium">{row.productName}</div><div className="text-xs text-slate-500 font-mono">{row.sku}</div>
+            <PackagingDescription packaging={row.displayPackaging} baseUnit={row.baseUnit} />
             {planningPackaging(row) && <div className="text-xs text-slate-500">{formatQtyUnit(row.purchaseConversionToBase, row.baseUnit)}/{unitLabel(planningPackaging(row)!.unitCode)}</div>}</td>
           <td className="px-4 py-3"><PlanningQuantity value={row.sellableBaseQuantity} row={row} intent="physical" /></td>
           {showTarget && <td className="px-4 py-3"><PlanningQuantity value={row.targetBaseQuantity} row={row} /></td>}
@@ -166,7 +168,7 @@ export default function ReplenishmentPage() {
             {row.daysOfStock != null && <div className="text-xs text-slate-500">Đủ bán {row.daysOfStock} ngày</div>}</td>
           <td className="px-4 py-3 whitespace-nowrap">{row.estimatedStockoutDate ? formatDate(row.estimatedStockoutDate) : 'Chưa xác định'}</td>
           <td className="px-4 py-3"><div>{row.reasonCodes.map(r => reasonLabels[r] ?? r).join(' · ') || 'Theo dõi'}</div><span className="text-xs text-slate-500">{dataLabels[row.dataStatus] ?? row.dataStatus}</span></td>
-          <td className="px-4 py-3"><span className={`px-2 py-1 rounded text-xs font-semibold ${priorityClass[row.priority]}`}>{priorityLabels[row.priority]}</span></td>
+          <td className="px-4 py-3 whitespace-nowrap"><span className={`inline-flex items-center whitespace-nowrap px-2 py-1 rounded text-xs font-semibold ${priorityClass[row.priority]}`}>{priorityLabels[row.priority]}</span></td>
           <td className="px-4 py-3 text-right whitespace-nowrap"><RowActionsMenu triggerLabel={`Thao tác kế hoạch ${row.productName}`} actions={[
             { label: 'Xem chi tiết', icon: 'visibility', onClick: () => setSelected(row) },
             ...(showTarget && eligible(row)

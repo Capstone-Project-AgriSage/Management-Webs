@@ -4,6 +4,7 @@ import { useDetailBusy } from '@/hooks/useDetailBusy'
 import PermissionAction from '@/components/auth/PermissionAction'
 import ModalLayout from '@/components/ui/ModalLayout'
 import QuantityDisplay from '@/components/ui/QuantityDisplay'
+import PackagingDescription from '@/components/ui/PackagingDescription'
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, CheckCircle2, Pencil, Plus, Trash2 } from 'lucide-react';
@@ -298,6 +299,7 @@ export default function GoodsReceiptDetailPage() {
                       <td className="py-2.5 px-4">
                         <div className="font-medium">{it.productName}</div>
                         <div className="font-mono text-xs text-slate-500">{it.sku}</div>
+                        <PackagingDescription packaging={it.displayPackaging} baseUnit={it.baseUnit ?? ''} />
                       </td>
                       <td className="py-2.5 px-3">
                         <div className="font-mono text-xs">{it.supplierLotNumber ?? 'Không có số lô'}</div>
@@ -305,9 +307,9 @@ export default function GoodsReceiptDetailPage() {
                       </td>
                       <td className="py-2.5 px-3 text-right tabular-nums whitespace-nowrap">
                         <QuantityDisplay value={it.baseQuantity} baseUnit={it.baseUnit ?? ''}
-                          packaging={{ unitCode: it.unitCode || it.unitName, conversionToBase: it.conversionToBaseSnapshot }} intent="purchase" />
+                          packaging={{ ...it.displayPackaging, unitCode: it.unitCode || it.unitName, conversionToBase: it.conversionToBaseSnapshot }} intent="purchase" />
                       </td>
-                      <td className="py-2.5 px-3 text-right text-slate-600"><QuantityDisplay value={it.baseQuantity} baseUnit={it.baseUnit ?? ''} /></td>
+                      <td className="py-2.5 px-3 text-right text-slate-600"><QuantityDisplay value={it.baseQuantity} baseUnit={it.baseUnit ?? ''} packaging={it.displayPackaging} intent="equivalent" /></td>
                       <td className="py-2.5 px-3 text-right tabular-nums whitespace-nowrap">{formatVnd(it.purchaseUnitCost)}</td>
                       <td className="py-2.5 px-3 text-right tabular-nums whitespace-nowrap font-semibold">{formatVnd(it.lineTotalAmount)}</td>
                       {editable ? (

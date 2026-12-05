@@ -8,6 +8,7 @@ import { formatDate, formatQtyUnit, unitLabel } from '@/utils/units'
 import { replenishmentPriorityLabels } from './replenishmentPriority'
 import { planningBaseLabel, planningPackaging, planningQuantityLabel } from './replenishmentDisplay'
 import QuantityDisplay from '@/components/ui/QuantityDisplay'
+import PackagingDescription from '@/components/ui/PackagingDescription'
 import { stockPhysical } from './stockDisplay'
 
 interface Props {
@@ -50,6 +51,7 @@ export default function ReplenishmentDetailModal({ row, onClose, onConfigure, on
     <ModalLayout header={<div className="space-y-1 pr-8">
       <h3 className="text-lg font-semibold">Chi tiết đề xuất nhập hàng</h3>
       <p className="font-semibold text-sm">{row.productName}</p>
+      <PackagingDescription packaging={row.displayPackaging} baseUnit={row.baseUnit} />
       <p className="text-xs text-on-surface-variant">{row.sku}{packaging && ` · ${formatQtyUnit(packaging.conversionToBase, row.baseUnit)}/${unitLabel(packaging.unitCode)}`}</p>
     </div>} footer={<div className="flex flex-wrap justify-end gap-2">
       <button type="button" onClick={onClose} className="rounded-lg border border-outline-variant px-4 py-2.5 text-sm font-medium">Đóng</button>

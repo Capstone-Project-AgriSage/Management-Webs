@@ -1,5 +1,6 @@
 import { api, toQuery } from './client'
 import type { Paged } from './types'
+import type { DisplayPackaging } from '@/utils/packagingHierarchy'
 
 export interface ApprovalEvent {
   action: string
@@ -37,6 +38,7 @@ export interface PurchasePlan extends Omit<PurchasePlanListItem, 'itemCount'> {
   orderedAt: string | null
   note: string | null
   lines: (PurchasePlanLineInput & {
+    displayPackaging?: DisplayPackaging | null
     productName: string
     conversionToBase: number
     orderedBaseQuantity: number

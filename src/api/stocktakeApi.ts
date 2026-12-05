@@ -1,6 +1,7 @@
 import { api } from './client'
 import { buildQuery } from './stockApi'
 import type { Paged, Uuid } from './types'
+import type { DisplayPackaging } from '@/utils/packagingHierarchy'
 
 /** Counts are submitted for owner/admin approval before any stock adjustment is posted. */
 
@@ -21,6 +22,7 @@ export interface StocktakeListItem {
 }
 
 export interface StocktakeItem {
+  displayPackaging?: DisplayPackaging | null
   id: Uuid
   inventoryLotId: Uuid
   sku: string

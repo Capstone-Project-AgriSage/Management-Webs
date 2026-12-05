@@ -13,6 +13,7 @@ import DateFilter from '@/components/ui/DateFilter'
 import { reportInputClass } from '@/features/agent/reports/reportFilters'
 import EmptyTableRow from '@/components/ui/EmptyTableRow'
 import QuantityDisplay from '@/components/ui/QuantityDisplay'
+import PackagingDescription from '@/components/ui/PackagingDescription'
 
 import { formatUnitCost } from '@/utils/money';
 import { formatDateTime, monthStartInput, rangeDays, todayInput, unitLabel } from '@/utils/units';
@@ -164,7 +165,8 @@ export default function StockCardPage({ navigation }: { navigation: ReactNode })
           onChange={(event) => { setPage(1); setTo(event.target.value) }} />
       </ListToolbar>
 
-      {card && <p className="text-xs text-slate-500">Kết quả theo bộ lọc: <strong className="font-medium">{card.totalCount ?? card.lines.length} dòng phát sinh</strong></p>}
+      {card && <><p className="text-xs text-slate-500">Kết quả theo bộ lọc: <strong className="font-medium">{card.totalCount ?? card.lines.length} dòng phát sinh</strong></p>
+        <PackagingDescription packaging={card.displayPackaging} baseUnit={card.baseUnit} /></>}
       {productId && <p className="text-xs text-slate-500">Số liệu của sản phẩm và lô đã chọn trong kỳ, gồm tất cả các trang. Tồn đầu kỳ + tổng nhập − tổng xuất = tồn cuối kỳ.</p>}
       {rangeProblem && <p className="text-sm text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2" role="alert">{rangeProblem}</p>}
 

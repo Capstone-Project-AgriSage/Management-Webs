@@ -2,6 +2,7 @@ import type { ApprovalEvent } from './purchasePlansApi'
 import { api, apiBlob, toQuery } from './client'
 import { buildQuery } from './stockApi'
 import type { Paged, Uuid } from './types'
+import type { DisplayPackaging } from '@/utils/packagingHierarchy'
 
 /** Goods receipts and the Excel import (flow L4, F4.3). Draft operations are available to Admin, Store Owner and Sales. */
 
@@ -20,6 +21,7 @@ export interface GoodsReceiptListItem {
 }
 
 export interface GoodsReceiptItem {
+  displayPackaging?: DisplayPackaging | null
   baseUnit?: string
   unitCode?: string
   returnedBaseQuantity?: number

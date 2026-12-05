@@ -9,13 +9,14 @@ import { vnDate } from '@/utils/date'
 import { formatVnd } from '@/utils/money'
 import { formatQtyUnit } from '@/utils/units'
 import QuantityDisplay from '@/components/ui/QuantityDisplay'
+import PackagingDescription from '@/components/ui/PackagingDescription'
 
 type PlanLine = PurchasePlan['lines'][number]
 const panel = 'space-y-3 rounded-xl border border-outline-variant bg-surface-container-lowest p-4'
 
 function quantity(line: PlanLine, baseQuantity: number) {
   return <QuantityDisplay value={baseQuantity} baseUnit={line.baseUnit}
-    packaging={line.purchaseUnit ? { unitCode: line.purchaseUnit, conversionToBase: line.conversionToBase } : null} intent="purchase" />
+    packaging={line.purchaseUnit ? { ...line.displayPackaging, unitCode: line.purchaseUnit, conversionToBase: line.conversionToBase } : null} intent="purchase" />
 }
 
 function receiptProgress(plan: PurchasePlan) {
@@ -42,7 +43,7 @@ export default function PurchasePlanReceiving({ plan }: { plan: PurchasePlan }) 
       <h4 className="font-semibold">Tiến độ theo sản phẩm</h4>
       <ul className="divide-y divide-outline-variant">
         {plan.lines.map(line => <li key={line.storeProductId} className="space-y-2 py-3 first:pt-0 last:pb-0">
-          <div><p className="font-medium">{line.productName}</p><p className="text-xs text-on-surface-variant">{line.sku}</p></div>
+          <div><p className="font-medium">{line.productName}</p><p className="text-xs text-on-surface-variant">{line.sku}</p><PackagingDescription packaging={line.displayPackaging} baseUnit={line.baseUnit} /></div>
           <dl className="grid grid-cols-3 gap-2 rounded-lg bg-surface-container-low p-3 text-sm">
             <div><dt className="text-on-surface-variant">Số lượng đặt</dt><dd className="font-semibold">{quantity(line, line.orderedBaseQuantity)}</dd></div>
             <div><dt className="text-on-surface-variant">Đã nhập</dt><dd className="font-semibold text-primary">{quantity(line, line.receivedBaseQuantity)}</dd></div>

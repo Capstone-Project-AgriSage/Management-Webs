@@ -9,13 +9,14 @@ export interface ReplenishmentSettings {
   method?: ReplenishmentMethod; preferredSupplierId?: string | null
   fallbackMinStockLevelBase?: number | null
   maxStockLevelBase?: number | null
+  autoSafetyStock?: boolean
   updateMaxStockLevel?: boolean
 }
 export interface StorePlanningProduct {
   id: string; name: string; sku: string; storeSku: string | null
   minStockLevelBase: number | null; replenishment: ReplenishmentSettings
   baseUnit: string
-  displayPackaging?: { unitCode: string; conversionToBase: number } | null
+  displayPackaging?: StockSummaryItem['displayPackaging']
 }
 export type ReplenishmentPriority = 'HIGH' | 'MEDIUM' | 'LOW'
 export interface SeasonalProduct {
@@ -65,6 +66,14 @@ export interface PlanningPage extends Paged<ReplenishmentItem> {
     insufficientHistory: number; seasonalProducts: number }
   generatedAt: string; fromDate: string; toDate: string; horizonDays: number
 }
+export interface ReplenishmentPreviewRequest {
+  leadTimeDays: number; safetyStockBase: number; targetCoverageDays: number; fallbackMinStockLevelBase: number | null; autoSafetyStock?: boolean
+}
+export interface ReplenishmentPreview {
+  effectiveSafetyStockBase?: number
+  item: ReplenishmentItem; orderThresholdBaseQuantity: number | null
+  generatedAt: string; fromDate: string; toDate: string
+}
 export interface SeasonalPage extends Paged<SeasonalRule> {
   summary: { total: number; active: number; upcoming: number; ended: number }
 }
@@ -77,6 +86,8 @@ export interface ExpiryRiskPage extends Paged<ExpiryRiskItem> {
   summary: { lots: number; knownRiskLots: number; unknownRiskLots: number; knownRiskValue: number }; withinDays: number
 }
 export const replenishmentApi = {
+  preview: (id: string, data: ReplenishmentPreviewRequest, signal?: AbortSignal) =>
+    api<ReplenishmentPreview>(`/api/inventory/replenishment/${id}/preview`, { method: 'POST', body: JSON.stringify(data), signal }),
   list: (view: PlanningView, query: PlanningQuery, signal?: AbortSignal) =>
     api<PlanningPage>(`/api/inventory/replenishment/${view}${toQuery({ ...query })}`, { signal }),
   product: (id: string, signal?: AbortSignal) => api<StorePlanningProduct>(`/api/store-products/${id}`, { signal }),

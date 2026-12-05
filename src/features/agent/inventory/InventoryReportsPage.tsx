@@ -18,6 +18,7 @@ import FilterSelect from '@/components/ui/FilterSelect'
 import DateFilter from '@/components/ui/DateFilter'
 import EmptyTableRow from '@/components/ui/EmptyTableRow'
 import QuantityDisplay from '@/components/ui/QuantityDisplay'
+import PackagingDescription from '@/components/ui/PackagingDescription'
 import type { DisplayPackaging } from '@/utils/quantityDisplay'
 import { stockPhysical } from './stockDisplay'
 
@@ -190,6 +191,7 @@ export default function InventoryReportsPage() {
                           <div className="font-mono text-xs text-slate-500">
                             {r.sku} · {unitLabel(r.baseUnit)}
                           </div>
+                          <PackagingDescription packaging={r.displayPackaging} baseUnit={r.baseUnit} />
                         </td>
                         <td className="py-2.5 px-3 text-right tabular-nums">
                           <QuantityDisplay value={r.openingQuantity} baseUnit={r.baseUnit} packaging={r.displayPackaging} intent="equivalent" />
@@ -252,6 +254,7 @@ export default function InventoryReportsPage() {
                           <td className="py-2.5 px-4">
                             <div className="font-medium">{r.productName}</div>
                             <div className="font-mono text-xs text-slate-500">{r.sku}</div>
+                            <PackagingDescription packaging={r.displayPackaging} baseUnit={r.baseUnit} />
                           </td>
                           <td className="py-2.5 px-3">{r.category ?? '-'}</td>
                           <td className="py-2.5 px-3 text-right"><QuantityDisplay value={r.onHandBaseQuantity} baseUnit={r.baseUnit} packaging={r.displayPackaging} intent="physical" physical={stockPhysical(r, 'onHand')} /></td>

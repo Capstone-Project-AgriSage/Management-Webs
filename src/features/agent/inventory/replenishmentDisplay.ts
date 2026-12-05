@@ -5,7 +5,7 @@ import { formatStockQuantity } from './stockDisplay'
 export function planningPackaging(row: ReplenishmentItem) {
   const conversion = row.purchaseConversionToBase
   if (!row.purchaseUnit || !Number.isSafeInteger(conversion) || conversion <= 0) return null
-  return { unitCode: row.purchaseUnit.trim().replace(/\s+\d.*$/, ''), conversionToBase: conversion }
+  return { ...row.displayPackaging, unitCode: row.purchaseUnit.trim().replace(/\s+\d.*$/, ''), conversionToBase: conversion }
 }
 
 export function planningQuantityLabel(value: number | null | undefined, row: ReplenishmentItem) {
