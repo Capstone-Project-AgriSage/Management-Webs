@@ -62,7 +62,7 @@ export const actionLabels: Record<string, string> = {
   DELIVERY_ATTEMPT_COMPLETED: 'Kết thúc lần giao hàng', DELIVERY_ATTEMPT_STARTED: 'Bắt đầu lần giao hàng',
   DELIVERY_CANCELLED: 'Hủy giao hàng', DELIVERY_CREATED: 'Tạo phiếu giao hàng', DELIVERY_DISPATCHED: 'Xuất hàng giao',
   DELIVERY_INCIDENT_REPORTED: 'Ghi nhận sự cố giao hàng', DELIVERY_LOTS_CHANGED: 'Đổi lô giao hàng',
-  DELIVERY_INCIDENT_RESOLVED: 'Xử lý sự cố giao hàng', RETURN_REQUESTED: 'Yêu cầu trả hàng',
+  DELIVERY_INCIDENT_RESOLVED: 'Xử lý sự cố giao hàng', DELIVERY_FOLLOW_UP_REQUIRED: 'Đơn cần xử lý sau khi hủy phiếu giao', RETURN_REQUESTED: 'Yêu cầu trả hàng',
   RETURN_APPROVED: 'Duyệt trả hàng', RETURN_REJECTED: 'Từ chối trả hàng', RETURN_CANCELLED: 'Hủy yêu cầu trả hàng',
   RETURN_INSPECTION_COMPLETED: 'Hoàn tất kiểm tra hàng trả', REFUND_COMPLETED: 'Hoàn tất hoàn tiền',
   REFUND_PENDING: 'Chờ hoàn tiền', AI_REVIEW_CONFIRMED: 'Duyệt kết quả AI', AI_REVIEW_CORRECTED: 'Sửa kết quả AI',
