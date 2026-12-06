@@ -384,10 +384,7 @@ export default function OrdersPage() {
       ? null
       : selectedOrder.items.reduce((sum, item) => sum + availableToPlan(item), 0),
   }) : null
-  const scheduleTime = deliveryScheduledAt ? new Date(deliveryScheduledAt).getTime() : null
-  const scheduleError = scheduleTime === null ? ''
-    : Number.isNaN(scheduleTime) ? 'Ngày giờ hẹn không hợp lệ'
-      : scheduleTime <= Date.now() ? 'Hẹn giao phải sau thời điểm hiện tại' : ''
+  const scheduleError = appointmentError(deliveryScheduledAt)
 
   const handleCancelSubmit = async () => {
     if (!selectedOrder) return
@@ -938,32 +935,17 @@ export default function OrdersPage() {
                 </tbody>
               </table>
             </div><div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="block text-sm">
-                <div className="flex items-center justify-between gap-2 mb-1">
-                  <span className="font-medium text-on-surface-variant">Hẹn giao lúc</span>
-                  <span className="flex gap-1.5" role="group" aria-label="Chọn nhanh ngày hẹn">
-                    {QUICK_DAYS.map(({ days, label }) => {
-                      const active = deliveryScheduledAt.slice(0, 10) === vnDayAfterToday(days)
-                      return <button
-                        key={days}
-                        type="button"
-                        aria-pressed={active}
-                        onClick={() => setDeliveryScheduledAt(quickSchedule(deliveryScheduledAt, days))}
-                        className={`px-2.5 py-0.5 rounded-full border text-xs font-semibold transition-colors ${active ? 'bg-blue-600 border-blue-600 text-white' : 'border-outline-variant text-blue-700 hover:bg-blue-50'}`}
-                      >{label}</button>
-                    })}
-                  </span>
-                </div>
-                <DateTimeInput
-                  aria-label="Hẹn giao lúc"
+              <div>
+                <AppointmentInput
+                  label="Hẹn giao lúc"
+                  labelClassName="font-medium text-on-surface-variant"
                   value={deliveryScheduledAt}
-                  min={todayIsoVn()}
-                  onChange={(e) => setDeliveryScheduledAt(e.target.value)}
-                  className="w-full h-9 px-2 rounded-lg border border-outline-variant focus:outline-none focus:border-blue-500"
+                  onChange={setDeliveryScheduledAt}
+                  inputClassName="h-9 px-2 rounded-lg border border-outline-variant focus:outline-none focus:border-blue-500"
                 />
                 {scheduleError
                   ? <span role="alert" data-testid="schedule-error" className="block mt-1 text-xs font-medium text-rose-700">{scheduleError}</span>
-                  : <span className="block mt-1 text-xs text-on-surface-variant">Không bắt buộc; nếu hẹn thì phải sau thời điểm hiện tại.</span>}
+                  : <span className="block mt-1 text-xs text-on-surface-variant">Không bắt buộc; chọn ngày rồi chọn giờ (07:00–19:00).</span>}
               </div>
               <label className="block text-sm">
                 <span className="font-medium text-on-surface-variant block mb-1">Ghi chú cho tài xế</span>
@@ -1031,26 +1013,5 @@ export default function OrdersPage() {
   )
 }
 
-import { DateTimeInput } from '@/components/ui/DateInput'
-import { todayIsoVn, vnDateTime } from '@/utils/date'
-
-const QUICK_DAYS = [{ days: 0, label: 'Hôm nay' }, { days: 1, label: 'Ngày mai' }] as const
-
-/** yyyy-MM-dd that is `days` after today on the Vietnam calendar. */
-function vnDayAfterToday(days: number): string {
-  const [y, m, d] = todayIsoVn().split('-').map(Number)
-  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10)
-}
-
-/**
- * Quick "Hôm nay" / "Ngày mai" pick for the delivery appointment. A time already typed is kept while it is still in the
- * future; otherwise today gets the next full hour (at the latest 23:59) and tomorrow 08:00.
- */
-function quickSchedule(current: string, days: number): string {
-  const day = vnDayAfterToday(days)
-  const typed = current.length >= 16 ? current.slice(11, 16) : ''
-  if (typed && typed !== '00:00' && new Date(`${day}T${typed}`).getTime() > Date.now()) return `${day}T${typed}`
-  if (days > 0) return `${day}T08:00`
-  const nextHour = new Date().getHours() + 1
-  return `${day}T${nextHour > 23 ? '23:59' : `${String(nextHour).padStart(2, '0')}:00`}`
-}
+import AppointmentInput, { appointmentError } from '@/components/ui/AppointmentInput'
+import { vnDateTime } from '@/utils/date'

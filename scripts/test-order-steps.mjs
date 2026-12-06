@@ -154,53 +154,73 @@ const dayText = offset => { const d = new Date(Date.now() + offset * 86400000); 
 
 {
   const { context, page, state } = await session([order('5', 'READY_FOR_FULFILLMENT')], { paid: { '5': 200000 } })
-  await check('a delivery appointment in the past is refused; a later one is sent', async () => {
+  await check('a past day offers no time and cannot be sent; a day without a time asks for one', async () => {
     await open(page, '5')
     await primary(page).click()
     const form = page.getByRole('dialog').filter({ hasText: 'Lập phiếu giao hàng #OD-5' })
     await form.getByLabel('Hẹn giao lúc', { exact: true }).fill(dayText(-1))
-    await form.getByLabel('Hẹn giao lúc (giờ)').fill('08:00')
-    await form.getByTestId('schedule-error').getByText('Hẹn giao phải sau thời điểm hiện tại').waitFor()
+    await form.getByTestId('schedule-error').getByText('Chọn giờ hẹn').waitFor()
     assert.equal(await form.getByRole('button', { name: 'Lập phiếu giao' }).isDisabled(), true)
-    await form.getByLabel('Hẹn giao lúc', { exact: true }).fill(dayText(1))
-    await form.getByLabel('Hẹn giao lúc (giờ)').fill('08:00')
-    assert.equal(await form.getByTestId('schedule-error').count(), 0)
-    await form.getByRole('button', { name: 'Lập phiếu giao' }).click()
-    await page.getByText('Đã lập phiếu giao DL-NEW', { exact: false }).waitFor()
-    const sent = state.requests.find(r => r.path === '/api/deliveries' && r.method === 'POST')
-    assert.ok(new Date(sent.body.scheduledAt).getTime() > Date.now(), 'the appointment sent is later than now')
+    const hours = form.getByLabel('Hẹn giao lúc (giờ)')
+    assert.equal(await hours.locator('option:not([value=""]):not([disabled])').count(), 0, 'no hour of a past day can be picked')
+    assert.equal(await form.getByLabel('Hẹn giao lúc (phút)').isDisabled(), true, 'minutes wait for an hour')
+    assert.equal(state.requests.some(r => r.path === '/api/deliveries' && r.method === 'POST'), false)
   })
   await context.close()
 }
 
 {
   const { context, page, state } = await session([order('10', 'READY_FOR_FULFILLMENT')], { paid: { '10': 200000 } })
-  await check('"Hôm nay" / "Ngày mai" fill the appointment day in one click; a typed time is kept', async () => {
+  await check('"Hôm nay" / "Ngày mai" pick only the day; hour 07–19 and minute 00/15/30/45 come from lists', async () => {
     await open(page, '10')
     await primary(page).click()
     const form = page.getByRole('dialog').filter({ hasText: 'Lập phiếu giao hàng #OD-10' })
     const day = form.getByLabel('Hẹn giao lúc', { exact: true })
-    const hour = form.getByLabel('Hẹn giao lúc (giờ)')
+    const hours = form.getByLabel('Hẹn giao lúc (giờ)')
+    const minutes = form.getByLabel('Hẹn giao lúc (phút)')
+    const submit = form.getByRole('button', { name: 'Lập phiếu giao' })
+
     await form.getByRole('button', { name: 'Ngày mai' }).click()
     assert.equal(await day.inputValue(), dayText(1))
-    assert.equal(await hour.inputValue(), '08:00')
     assert.equal(await form.getByRole('button', { name: 'Ngày mai' }).getAttribute('aria-pressed'), 'true')
-    await hour.fill('16:30')
-    await form.getByRole('button', { name: 'Hôm nay' }).click()
-    assert.equal(await day.inputValue(), dayText(0))
-    assert.equal(await form.getByRole('button', { name: 'Hôm nay' }).getAttribute('aria-pressed'), 'true')
-    const beforeHalfPastFour = new Date().getHours() * 60 + new Date().getMinutes() < 16 * 60 + 30
-    if (beforeHalfPastFour) assert.equal(await hour.inputValue(), '16:30')
-    assert.equal(await form.getByTestId('schedule-error').count(), 0, 'a quick pick for today is still in the future')
-    await hour.fill('16:30')
+    assert.equal(await hours.inputValue(), '', 'no time is filled in for the user')
+    await form.getByTestId('schedule-error').getByText('Chọn giờ hẹn').waitFor()
+    assert.equal(await submit.isDisabled(), true)
+    assert.deepEqual(await hours.locator('option:not([value=""])').evaluateAll(o => o.map(x => x.value)),
+      ['07', '08', '09', '10', '11', '12', '13', '14', '15', '16', '17', '18', '19'])
+    assert.deepEqual(await hours.locator('option[value="09"], option[value="14"], option[value="19"]').allTextContents(), ['09 sáng', '14 chiều', '19 tối'])
+
+    await hours.selectOption('14')
+    assert.equal(await minutes.inputValue(), '00', 'an hour starts on the full hour')
+    assert.deepEqual(await minutes.locator('option').evaluateAll(o => o.map(x => x.value)), ['00', '15', '30', '45'])
+    await minutes.selectOption('30')
+    assert.equal(await form.getByTestId('schedule-error').count(), 0)
+    await hours.selectOption('19')
+    assert.equal(await minutes.inputValue(), '00', '19:00 is the last slot')
+    assert.deepEqual(await minutes.locator('option:not([disabled])').evaluateAll(o => o.map(x => x.value)), ['00'])
+    await hours.selectOption('14')
+    await minutes.selectOption('30')
+
+    // Today: only the times still ahead can be picked.
+    const now = new Date()
+    const ahead = h => [0, 15, 30, 45].some(m => (h < 19 || m === 0) && new Date(now.getFullYear(), now.getMonth(), now.getDate(), h, m) > now)
+    const openHours = Array.from({ length: 13 }, (_, i) => 7 + i).filter(ahead).map(h => String(h).padStart(2, '0'))
+    if (openHours.length) {
+      await form.getByRole('button', { name: 'Hôm nay' }).click()
+      assert.equal(await day.inputValue(), dayText(0))
+      assert.deepEqual(await hours.locator('option:not([value=""]):not([disabled])').evaluateAll(o => o.map(x => x.value)), openHours)
+    } else {
+      assert.equal(await form.getByRole('button', { name: 'Hôm nay' }).isDisabled(), true, 'after 19:00 today has no slot left')
+    }
+
     await form.getByRole('button', { name: 'Ngày mai' }).click()
-    assert.equal(await day.inputValue(), dayText(1))
-    assert.equal(await hour.inputValue(), '16:30')
-    await form.getByRole('button', { name: 'Lập phiếu giao' }).click()
+    if (await hours.inputValue() === '') await hours.selectOption('14')
+    await minutes.selectOption('30')
+    await submit.click()
     await page.getByText('Đã lập phiếu giao DL-NEW', { exact: false }).waitFor()
     const sent = state.requests.find(r => r.path === '/api/deliveries' && r.method === 'POST')
     const tomorrow = new Date(Date.now() + 86400000)
-    tomorrow.setHours(16, 30, 0, 0)
+    tomorrow.setHours(14, 30, 0, 0)
     assert.equal(sent.body.scheduledAt, tomorrow.toISOString())
   })
   await context.close()
