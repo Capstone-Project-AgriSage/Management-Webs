@@ -174,6 +174,39 @@ const dayText = offset => { const d = new Date(Date.now() + offset * 86400000); 
 }
 
 {
+  const { context, page, state } = await session([order('10', 'READY_FOR_FULFILLMENT')], { paid: { '10': 200000 } })
+  await check('"Hôm nay" / "Ngày mai" fill the appointment day in one click; a typed time is kept', async () => {
+    await open(page, '10')
+    await primary(page).click()
+    const form = page.getByRole('dialog').filter({ hasText: 'Lập phiếu giao hàng #OD-10' })
+    const day = form.getByLabel('Hẹn giao lúc', { exact: true })
+    const hour = form.getByLabel('Hẹn giao lúc (giờ)')
+    await form.getByRole('button', { name: 'Ngày mai' }).click()
+    assert.equal(await day.inputValue(), dayText(1))
+    assert.equal(await hour.inputValue(), '08:00')
+    assert.equal(await form.getByRole('button', { name: 'Ngày mai' }).getAttribute('aria-pressed'), 'true')
+    await hour.fill('16:30')
+    await form.getByRole('button', { name: 'Hôm nay' }).click()
+    assert.equal(await day.inputValue(), dayText(0))
+    assert.equal(await form.getByRole('button', { name: 'Hôm nay' }).getAttribute('aria-pressed'), 'true')
+    const beforeHalfPastFour = new Date().getHours() * 60 + new Date().getMinutes() < 16 * 60 + 30
+    if (beforeHalfPastFour) assert.equal(await hour.inputValue(), '16:30')
+    assert.equal(await form.getByTestId('schedule-error').count(), 0, 'a quick pick for today is still in the future')
+    await hour.fill('16:30')
+    await form.getByRole('button', { name: 'Ngày mai' }).click()
+    assert.equal(await day.inputValue(), dayText(1))
+    assert.equal(await hour.inputValue(), '16:30')
+    await form.getByRole('button', { name: 'Lập phiếu giao' }).click()
+    await page.getByText('Đã lập phiếu giao DL-NEW', { exact: false }).waitFor()
+    const sent = state.requests.find(r => r.path === '/api/deliveries' && r.method === 'POST')
+    const tomorrow = new Date(Date.now() + 86400000)
+    tomorrow.setHours(16, 30, 0, 0)
+    assert.equal(sent.body.scheduledAt, tomorrow.toISOString())
+  })
+  await context.close()
+}
+
+{
   const planned = { id: 'dl-1', deliveryNumber: 'DL-1', status: 'ASSIGNED', orderId: '6', assignedTo: { userId: 'driver-1', fullName: 'Tài xế A' },
     scheduledAt: null, items: [{ orderItemId: 'item-6', plannedBaseQuantity: 100, remainingBaseQuantity: 100 }] }
   const { context, page } = await session([order('6', 'READY_FOR_FULFILLMENT')], { paid: { '6': 200000 }, deliveries: { '6': [planned] } })
