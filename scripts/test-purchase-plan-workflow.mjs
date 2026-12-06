@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict'
 import { pathToFileURL } from 'node:url'
+import { mkdir } from 'node:fs/promises'
 
 const playwright = process.env.UI_PLAYWRIGHT_MODULE
 const { chromium } = await import(playwright ? pathToFileURL(playwright).href : 'playwright')
 const browser = await chromium.launch({ headless: true, channel: process.env.UI_BROWSER_CHANNEL || 'msedge' })
 const base = process.env.UI_TEST_URL || 'http://127.0.0.1:55184'
 const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date())
-const permissions = ['INVENTORY.READ', 'REPLENISHMENT.READ', 'GOODS_RECEIPTS.READ', 'GOODS_RECEIPTS.ADD_ITEM', 'GOODS_RECEIPTS.CREATE', 'GOODS_RECEIPTS.UPDATE', 'GOODS_RECEIPTS.CONFIRM', 'GOODS_RECEIPTS.IMPORT', 'GOODS_RECEIPTS.PREVIEW_IMPORT']
+const permissions = ['INVENTORY.READ', 'REPLENISHMENT.READ', 'GOODS_RECEIPTS.READ', 'GOODS_RECEIPTS.ADD_ITEM', 'GOODS_RECEIPTS.CREATE', 'GOODS_RECEIPTS.UPDATE', 'GOODS_RECEIPTS.CONFIRM', 'GOODS_RECEIPTS.CANCEL', 'GOODS_RECEIPTS.IMPORT', 'GOODS_RECEIPTS.PREVIEW_IMPORT']
 const paged = items => ({ items, page: 1, pageSize: 10, totalCount: items.length, totalPages: 1 })
 const planRequests = []
 const receiptRequests = []
@@ -81,6 +82,21 @@ try {
       plan = { ...plan, status: 'ORDERED', expectedOn: request.postDataJSON().expectedOn }
       return json(plan)
     }
+    if (path === '/api/inventory/purchase-plans/plan-1/order-excel') {
+      assert.ok(['COMMITTED', 'ORDERED', 'PARTIALLY_RECEIVED'].includes(plan.status))
+      return route.fulfill({ status: 200, headers: {
+        'content-type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        'content-disposition': 'attachment; filename="Don-dat-hang-KH-20261203-0001.xlsx"',
+      }, body: 'mock order workbook' })
+    }
+    if (path === '/api/inventory/purchase-plans/plan-1/close-short' || path === '/api/inventory/purchase-plans/plan-1/cancel') {
+      const reason = request.postDataJSON().reason
+      assert.equal(reason, path.endsWith('/cancel') ? 'Nhà cung cấp ngừng giao hàng' : 'Không tiếp tục nhận phần còn thiếu')
+      plan = { ...plan, status: path.endsWith('/cancel') ? 'CANCELLED' : 'CLOSED_SHORT', approvalHistory: [{
+        action: path.endsWith('/cancel') ? 'PURCHASE_PLAN_CANCELLED' : 'PURCHASE_PLAN_CLOSED_SHORT', occurredAt: today, actorName: 'Chủ cửa hàng', reason,
+      }] }
+      return json(plan)
+    }
     if (path === '/api/goods-receipts/import-template') {
       assert.equal(new URL(request.url()).searchParams.get('purchasePlanId'), 'plan-1')
       return route.fulfill({ status: 200, headers: { 'content-type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }, body: 'mock workbook' })
@@ -93,7 +109,7 @@ try {
         assert.ok(body.includes('plan-1'))
       }
       importChecks++
-      return json({ fileName: 'workbook.xlsx', rowCount: 1, validRowCount: invalid ? 0 : 1, subtotalAmount: invalid ? 0 : 24000,
+      return json({ header: { supplierId: 'supplier-1', receivedAt: '2026-12-01T09:30:00+07:00', supplierInvoiceNumber: '000123', supplierInvoiceDate: '2026-12-01', supplierDeliveryReference: 'GH-0001', note: 'Ghi chú từ Excel' }, fileName: 'workbook.xlsx', rowCount: 1, validRowCount: invalid ? 0 : 1, subtotalAmount: invalid ? 0 : 24000,
         rows: [{ rowNumber: 6, sku: 'SKU', productName: 'Giống lúa', packaging: 'bao', quantity: 2,
           unitCost: 12000, lotNumber: 'LOT-EXCEL', expiryDate: '2028-12-04', manufactureDate: null, lineTotalAmount: 24000,
           errors: invalid ? [{ column: 'Quantity', message: 'Required.' }] : [],
@@ -165,13 +181,17 @@ try {
   await modal.getByRole('button', { name: 'Lưu nháp' }).click()
   await modal.getByRole('alert').waitFor()
   await modal.getByRole('button', { name: 'Lưu nháp' }).click()
-  await modal.getByText('Tiến độ theo sản phẩm').waitFor()
+  await modal.getByText('Tiến độ nhận hàng').waitFor()
   assert.equal(await modal.getByRole('button', { name: 'Duyệt kế hoạch', exact: true }).count(), 0)
+  assert.equal(await modal.getByRole('button', { name: 'Tải đơn đặt hàng', exact: true }).count(), 0)
   await modal.getByRole('button', { name: 'Gửi duyệt', exact: true }).click()
   await modal.getByText('Chờ duyệt', { exact: true }).waitFor()
   role = 'STORE_OWNER'
   await page.reload()
   await modal.getByRole('button', { name: 'Duyệt kế hoạch', exact: true }).click()
+  const downloaded = page.waitForEvent('download')
+  await modal.getByRole('button', { name: 'Tải đơn đặt hàng', exact: true }).click()
+  assert.equal((await downloaded).suggestedFilename(), 'Don-dat-hang-KH-20261203-0001.xlsx')
   await modal.getByRole('button', { name: 'Xác nhận đã đặt hàng' }).click()
   assert.equal(planRequests.length, 2)
   assert.equal(planRequests[0].operationKey, planRequests[1].operationKey)
@@ -179,7 +199,7 @@ try {
   assert.equal(planRequests[0].lines.length, 2)
   assert.equal(planRequests[0].lines[1].estimatedUnitCost, 4000)
   assert.equal(planRequests[0].note, 'Giao thành hai đợt')
-  await modal.getByRole('button', { name: 'Lập phiếu nhận đợt này' }).waitFor()
+  await modal.getByRole('button', { name: 'Lập phiếu nhận' }).waitFor()
   await modal.getByRole('button', { name: 'Đóng' }).click()
   const summary = page.getByLabel('Tổng hợp kế hoạch nhập')
   await summary.getByText('Chi phí nhập dự kiến còn lại đã có đơn giá').waitFor()
@@ -194,7 +214,7 @@ try {
   const planActions = planRow.getByRole('button', { name: 'Thao tác kế hoạch KH-20261203-0001' })
   await planActions.click()
   await page.getByRole('menuitem', { name: 'Xem chi tiết', exact: true }).click()
-  await modal.getByText('Tiến độ theo sản phẩm').waitFor()
+  await modal.getByText('Tiến độ nhận hàng').waitFor()
   await modal.getByRole('button', { name: 'Đóng' }).click()
   await planActions.click()
   await page.getByRole('menuitem', { name: 'Tạo phiếu nhập', exact: true }).click()
@@ -222,7 +242,7 @@ try {
   await page.getByText('Đã nhập kho thành công', { exact: true }).waitFor()
   await page.goto(base + '/agent/inventory/planning?section=purchase-plans&plan=plan-1')
   await page.getByText('Lần 1 · Phiếu nhập GR-01', { exact: true }).waitFor()
-  await page.getByText('Đã nhập 1 bao / 6 bao', { exact: true }).waitFor()
+  await page.getByText(/^Đã nhập/).filter({ hasText: /1 bao[\s\S]*6 bao/ }).waitFor()
   await page.getByRole('link', { name: 'Xem phiếu nhập GR-01' }).click()
   await page.waitForURL('**/receipts/receipt-1')
   await page.goto(base + '/agent/purchases/receipts')
@@ -243,27 +263,63 @@ try {
   assert.equal(receiptRequests[1].purchasePlanId, undefined)
   assert.equal(receiptRequests[1].supplierId, 'supplier-1')
   await page.goto(base + '/agent/purchases/receipts/import?plan=plan-1&supplier=untrusted')
-  await page.getByText('Sản phẩm kế hoạch', { exact: true }).waitFor()
-  assert.equal(await page.locator('#im-supplier').inputValue(), 'Nhà cung cấp thử nghiệm')
-  assert.equal(await page.locator('#im-supplier').getAttribute('readonly'), '')
+  await page.getByRole('button', { name: 'Tải mẫu theo kế hoạch' }).waitFor()
   const workbook = { mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: Buffer.from('mock workbook') }
   await page.getByRole('button', { name: 'Tải mẫu theo kế hoạch' }).click()
   await page.locator('#im-file').setInputFiles({ ...workbook, name: 'review.xlsx' })
   await page.getByText('Vượt số lượng còn lại', { exact: true }).waitFor()
-  assert.equal(await page.getByRole('button', { name: 'Tạo phiếu nhập hàng' }).isEnabled(), true)
+  await page.getByRole('heading', { name: 'Thông tin phiếu nhập', exact: true }).waitFor()
+  await page.getByText('Ghi chú từ Excel', { exact: true }).waitFor()
+  await page.getByText('GH-0001', { exact: true }).waitFor()
+  assert.equal(await page.getByRole('button', { name: /^Tạo phiếu/ }).isEnabled(), true)
   await page.goto(base + '/agent/purchases/receipts/import')
-  await page.getByRole('radio', { name: 'Nhập đột xuất', exact: true }).check()
-  await page.locator('#im-supplier').selectOption('supplier-1')
   await page.locator('#im-file').setInputFiles({ ...workbook, name: 'bad.xlsx' })
-  await page.getByText('Lỗi dữ liệu', { exact: true }).waitFor()
-  assert.equal(await page.getByRole('button', { name: 'Tạo phiếu nhập hàng' }).isEnabled(), false)
-  await page.locator('#im-supplier').selectOption('supplier-2')
+  await page.getByText('Lỗi dữ liệu · Dòng Excel 6', { exact: true }).waitFor()
+  assert.equal(await page.getByRole('button', { name: /^Tạo phiếu/ }).isEnabled(), false)
+  await page.getByRole('button', { name: 'Quay lại', exact: true }).click()
   assert.equal(await page.getByText('Xem trước dữ liệu nhập hàng', { exact: true }).count(), 0)
   await page.locator('#im-file').setInputFiles({ ...workbook, name: 'bad.xlsx' })
-  await page.getByText('Lỗi dữ liệu', { exact: true }).waitFor()
-  await page.getByRole('radio', { name: 'Theo kế hoạch', exact: true }).check()
-  assert.equal(await page.getByText('Xem trước dữ liệu nhập hàng', { exact: true }).count(), 0)
+  await page.getByText('Lỗi dữ liệu · Dòng Excel 6', { exact: true }).waitFor()
   assert.equal(importChecks, 3)
+  await mkdir('../outputs/purchase-plan-ui-review', { recursive: true })
+  await page.goto(base + '/agent/inventory/planning?section=purchase-plans&plan=plan-1')
+  await modal.getByRole('button', { name: 'Tải đơn đặt hàng', exact: true }).waitFor()
+  assert.equal(await modal.locator('.modal-footer').getByRole('button', { name: 'Tải đơn đặt hàng' }).count(), 0)
+  await modal.getByRole('button', { name: 'Sửa ngày dự kiến nhận' }).click()
+  await modal.getByLabel('Ngày dự kiến nhận', { exact: true }).waitFor()
+  await modal.getByRole('button', { name: 'Quay lại', exact: true }).click()
+  await modal.getByRole('button', { name: 'Thao tác khác', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Kết thúc thiếu hàng', exact: true }).waitFor()
+  await page.screenshot({ path: '../outputs/purchase-plan-ui-review/detail-desktop.png' })
+  await page.getByRole('menuitem', { name: 'Kết thúc thiếu hàng', exact: true }).click()
+  const closeDialog = page.getByRole('dialog', { name: 'Kết thúc thiếu hàng', exact: true })
+  assert.equal(await closeDialog.getByRole('button', { name: 'Xác nhận kết thúc', exact: true }).isEnabled(), false)
+  await closeDialog.getByLabel('Lý do kết thúc', { exact: false }).fill('   ')
+  assert.equal(await closeDialog.getByRole('button', { name: 'Xác nhận kết thúc', exact: true }).isEnabled(), false)
+  await closeDialog.getByLabel('Lý do kết thúc', { exact: false }).fill('Không tiếp tục nhận phần còn thiếu')
+  await page.screenshot({ path: '../outputs/purchase-plan-ui-review/close-short-desktop.png' })
+  await closeDialog.getByRole('button', { name: 'Quay lại', exact: true }).click()
+  await modal.getByRole('button', { name: 'Thao tác khác', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Kết thúc thiếu hàng', exact: true }).click()
+  await closeDialog.getByLabel('Lý do kết thúc', { exact: false }).fill('Không tiếp tục nhận phần còn thiếu')
+  await closeDialog.getByRole('button', { name: 'Xác nhận kết thúc', exact: true }).click()
+  await modal.getByText('Không tiếp tục nhận phần còn thiếu', { exact: true }).waitFor()
+  assert.equal(await modal.getByRole('button', { name: 'Thao tác khác', exact: true }).count(), 0)
+  plan = { ...plan, status: 'ORDERED', approvalHistory: [] }
+  await page.reload()
+  await modal.getByRole('button', { name: 'Thao tác khác', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Hủy kế hoạch', exact: true }).click()
+  const cancelDialog = page.getByRole('dialog', { name: 'Hủy kế hoạch nhập hàng', exact: true })
+  assert.equal(await cancelDialog.getByRole('button', { name: 'Xác nhận hủy', exact: true }).isEnabled(), false)
+  await cancelDialog.getByLabel('Lý do hủy', { exact: false }).fill('Nhà cung cấp ngừng giao hàng')
+  await page.screenshot({ path: '../outputs/purchase-plan-ui-review/cancel-desktop.png' })
+  await page.setViewportSize({ width: 390, height: 844 })
+  assert.equal(await cancelDialog.evaluate(el => el.scrollWidth <= el.clientWidth + 1), true)
+  await page.screenshot({ path: '../outputs/purchase-plan-ui-review/cancel-mobile.png' })
+  await cancelDialog.getByRole('button', { name: 'Xác nhận hủy', exact: true }).click()
+  await modal.getByText('Nhà cung cấp ngừng giao hàng', { exact: true }).waitFor()
+  await modal.getByText('Đã hủy', { exact: true }).waitFor()
+  assert.equal(await modal.getByRole('button', { name: 'Tải đơn đặt hàng', exact: true }).count(), 0)
   assert.deepEqual(errors, [])
   console.log('PASS chọn nhiều dòng, nhân viên lưu nháp, gửi lại cùng khóa, nhân viên gửi duyệt, chủ cửa hàng duyệt/đặt và duyệt phiếu nhận ngoại lệ')
 } finally {

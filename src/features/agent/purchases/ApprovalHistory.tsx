@@ -7,6 +7,7 @@ const labels: Record<string, string> = {
   PURCHASE_PLAN_APPROVED: 'Duyệt kế hoạch',
   PURCHASE_PLAN_REJECTED: 'Từ chối kế hoạch',
   PURCHASE_PLAN_CLOSED_SHORT: 'Kết thúc thiếu hàng',
+  PURCHASE_PLAN_CANCELLED: 'Hủy kế hoạch',
   GOODS_RECEIPT_SUBMITTED: 'Gửi phiếu chờ duyệt',
   GOODS_RECEIPT_CONFIRMED: 'Xác nhận ghi kho',
   GOODS_RECEIPT_REJECTED: 'Từ chối phiếu',

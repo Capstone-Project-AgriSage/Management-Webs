@@ -37,7 +37,7 @@ export default function PlanningSettingsModal({ id, onClose, onSaved }: { id: st
       setAutomaticSafety(p.replenishment.autoSafetyStock ?? false)
       const ratio = stockDisplayUnit(p).conversionToBase
       setValues({ minimum: planningQuantityInput(p.minStockLevelBase, ratio), target: planningQuantityInput(p.replenishment.targetStockLevelBase, ratio),
-        lead: String(p.replenishment.leadTimeDays), safety: String(p.replenishment.safetyStockBase),
+        lead: String(p.replenishment.leadTimeDays), safety: planningQuantityInput(p.replenishment.safetyStockBase, ratio),
         coverage: String(p.replenishment.targetCoverageDays), enabled: p.replenishment.enabled,
         fallbackMinimum: planningQuantityInput(p.replenishment.fallbackMinStockLevelBase, ratio),
         supplier: p.replenishment.preferredSupplierId ?? '', maximum: planningQuantityInput(p.replenishment.maxStockLevelBase, ratio) })
@@ -73,7 +73,7 @@ export default function PlanningSettingsModal({ id, onClose, onSaved }: { id: st
     if (value === planningQuantityInput(original, ratio)) return original ?? null
     return planningQuantityToBase(value, ratio)
   }
-  const previewSafety = automaticSafety ? 0 : planningQuantityToBase(values.safety, 1)
+  const previewSafety = automaticSafety ? 0 : baseValue(values.safety, product?.replenishment.safetyStockBase)
   const previewFallback = product ? baseValue(values.fallbackMinimum, product.replenishment.fallbackMinStockLevelBase) : null
   const previewValid = values.lead.trim() !== '' && Number.isInteger(Number(values.lead)) && Number(values.lead) >= 0 && Number(values.lead) <= 365
     && values.coverage.trim() !== '' && Number.isInteger(Number(values.coverage)) && Number(values.coverage) >= 1 && Number(values.coverage) <= 90
@@ -89,7 +89,7 @@ export default function PlanningSettingsModal({ id, onClose, onSaved }: { id: st
     }
     const minimum = baseValue(values.minimum, product.minStockLevelBase)
     const target = baseValue(values.target, product.replenishment.targetStockLevelBase)
-    const safety = automaticSafety ? product.replenishment.safetyStockBase : planningQuantityToBase(values.safety, 1)
+    const safety = automaticSafety ? product.replenishment.safetyStockBase : baseValue(values.safety, product.replenishment.safetyStockBase)
     const fallback = baseValue(values.fallbackMinimum, product.replenishment.fallbackMinStockLevelBase)
     const maximum = baseValue(values.maximum, product.replenishment.maxStockLevelBase)
     const quantities: [string, number | null][] = [[values.maximum, maximum]]
@@ -167,13 +167,13 @@ export default function PlanningSettingsModal({ id, onClose, onSaved }: { id: st
             <summary className="cursor-pointer text-sm font-semibold">Cấu hình nâng cao</summary>
             <div className="mt-4 space-y-4">
               <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={automaticSafety} onChange={e => setAutomaticSafety(e.target.checked)} />Tự động tính tồn an toàn</label>
-              <label className="block space-y-1 text-sm font-medium">Tồn an toàn ({unitLabel(product.baseUnit)})
-                <input className={input} type="number" min={0} step={1} required={!automaticSafety} disabled={automaticSafety}
+              <label className="block space-y-1 text-sm font-medium">Tồn an toàn ({quantityUnit})
+                <input className={input} type="number" min={0} step="any" required={!automaticSafety} disabled={automaticSafety}
                   placeholder={automaticSafety ? 'Tính từ lịch sử bán hàng' : undefined}
-                  value={automaticSafety ? computedSafety ?? '' : values.safety}
+                  value={automaticSafety ? planningQuantityInput(computedSafety, ratio) : values.safety}
                   onChange={e => setValues(v => ({ ...v, safety: e.target.value }))} />
               </label>
-              {automaticSafety && <p className="text-xs text-slate-500">Tốc độ bán trung bình × thời gian chờ nhập, làm tròn lên {unitLabel(product.baseUnit)}. Tự cập nhật theo lịch sử bán hàng.</p>}
+              {automaticSafety && <p className="text-xs text-slate-500">Tốc độ bán trung bình × thời gian chờ nhập, hiển thị theo {quantityUnit}. Tự cập nhật theo lịch sử bán hàng.</p>}
               {quantityField('fallbackMinimum', 'Tồn dự phòng khi thiếu lịch sử bán', 'Không bắt buộc')}
               {quantityField('maximum', 'Ngưỡng cảnh báo tồn tối đa', 'Không bắt buộc')}
             </div>

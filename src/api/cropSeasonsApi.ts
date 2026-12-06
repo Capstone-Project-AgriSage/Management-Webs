@@ -23,6 +23,9 @@ export interface CropSeason {
   code: string
   name: string
   cropType: string
+  startsOn: string
+  endsOn: string
+  region: string | null
   /** Opens the order window; the server fills it from the previous season's harvestStart (only the first season is typed in). */
   orderWindowStart: string
   /** From this day new orders go to the next season. */
@@ -42,8 +45,11 @@ export interface CropSeason {
 }
 
 export interface CropSeasonCreateRequest {
-  code: string
+  code?: string
   name: string
+  startsOn?: string
+  endsOn?: string
+  region?: string | null
   harvestStart: string
   harvestEnd: string
   graceDays?: number
@@ -54,6 +60,9 @@ export interface CropSeasonCreateRequest {
 
 export interface CropSeasonUpdateRequest {
   name: string
+  startsOn?: string
+  endsOn?: string
+  region?: string | null
   harvestStart: string
   harvestEnd: string
   graceDays: number

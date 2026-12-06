@@ -3,10 +3,10 @@ import { describeError } from '@/api/client'
 import { replenishmentApi, type ReplenishmentPreview, type ReplenishmentPreviewRequest } from '@/api/replenishmentApi'
 import QuantityDisplay from '@/components/ui/QuantityDisplay'
 import { formatDate, formatQtyUnit } from '@/utils/units'
-import { type DisplayPackaging } from '@/utils/packagingHierarchy'
+import { displayPackagingUnit, type DisplayPackaging } from '@/utils/packagingHierarchy'
 import { planningPackaging } from './replenishmentDisplay'
 
-export default function DemandPlanningPreview({ id, request, enabled, onResult }: {
+export default function DemandPlanningPreview({ id, request, packaging, enabled, onResult }: {
   id: string; request: ReplenishmentPreviewRequest | null; packaging: DisplayPackaging; enabled: boolean
   onResult?: (result: { requestKey: string; data: ReplenishmentPreview }) => void
 }) {
@@ -31,8 +31,17 @@ export default function DemandPlanningPreview({ id, request, enabled, onResult }
   const current = result?.key === key ? result : null
   const data = current?.data
   const item = data?.item
-  const rate = item?.averageDailySales == null ? null : formatQtyUnit(item.averageDailySales, item.baseUnit)
-  const quantity = (value: number | null | undefined) => item && (value == null ? 'Chưa xác định' : formatQtyUnit(value, item.baseUnit))
+  const quantity = (value: number | null | undefined, suffix = '') => {
+    if (!item || value == null) return 'Chưa xác định'
+    const conversion = packaging.conversionToBase
+    const validPackaging = Number.isSafeInteger(conversion) && conversion > 0
+    const unit = validPackaging ? displayPackagingUnit(packaging) : item.baseUnit
+    const converted = validPackaging && (conversion !== 1 || packaging.unitCode !== item.baseUnit)
+    return <span className="inline-block tabular-nums">
+      <span className="block whitespace-nowrap">{formatQtyUnit(value / (validPackaging ? conversion : 1), unit)}{suffix}</span>
+      {converted && <span className="mt-0.5 block text-xs font-normal text-on-surface-variant">{formatQtyUnit(value, item.baseUnit)}{suffix}</span>}
+    </span>
+  }
   return <section aria-label="Xem trước kết quả tính toán" className="rounded-xl border border-emerald-100 bg-emerald-50/50 p-4 space-y-3">
     <h4 className="font-semibold text-on-surface">Xem trước kết quả tính toán</h4>
     {!request ? <p role="status" className="text-sm text-slate-500">Nhập thời gian chờ từ 0–365 ngày, dự trữ thêm từ 1–90 ngày và số lượng tồn hợp lệ để xem kết quả.</p>
@@ -42,8 +51,8 @@ export default function DemandPlanningPreview({ id, request, enabled, onResult }
         <p className={`text-sm ${item.dataStatus === 'INSUFFICIENT_HISTORY' ? 'text-amber-700' : 'text-emerald-700'}`}>{item.dataStatus === 'INSUFFICIENT_HISTORY' ? 'Chưa đủ dữ liệu lịch sử bán hàng' : 'Đủ dữ liệu lịch sử bán hàng'}</p>
         <p className="text-xs text-slate-500">Lịch sử {formatDate(data.fromDate)} – {formatDate(data.toDate)}: {item.observedDays} ngày theo dõi, {item.saleDays} ngày có xuất bán. Chưa lưu cấu hình.</p>
         <dl className="space-y-3 text-sm">
-          <div className="flex justify-between gap-4"><dt>Tốc độ bán trung bình</dt><dd className="text-right font-semibold">{rate ? `${rate}/ngày` : 'Chưa đủ lịch sử bán'}</dd></div>
-          <div className="flex justify-between gap-4"><dt>Tồn an toàn</dt><dd className="text-right font-semibold">{formatQtyUnit(data.effectiveSafetyStockBase ?? request.safetyStockBase, item.baseUnit)}</dd></div>
+          <div className="flex justify-between gap-4"><dt>Tốc độ bán trung bình</dt><dd className="text-right font-semibold">{item.averageDailySales == null ? 'Chưa đủ lịch sử bán' : quantity(item.averageDailySales, '/ngày')}</dd></div>
+          <div className="flex justify-between gap-4"><dt>Tồn an toàn</dt><dd className="text-right font-semibold">{quantity(data.effectiveSafetyStockBase ?? request.safetyStockBase)}</dd></div>
           <div className="flex justify-between gap-4"><dt>Ngưỡng cần nhập</dt><dd className="text-right font-semibold">{quantity(data.orderThresholdBaseQuantity)}</dd></div>
           <div className="flex justify-between gap-4"><dt>Tồn mục tiêu</dt><dd className="text-right font-semibold">{quantity(item.targetBaseQuantity)}</dd></div>
           <div className="flex justify-between gap-4"><dt>Tồn có thể bán</dt><dd className="text-right font-semibold">{quantity(item.sellableBaseQuantity)}</dd></div>

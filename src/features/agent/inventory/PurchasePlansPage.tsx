@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react'
+import { ChevronDown, Download, MoreHorizontal, Pencil, Plus, Sheet } from 'lucide-react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { describeError } from '@/api/client'
+import { describeError, saveBlob } from '@/api/client'
 import { purchasePlansApi, type PurchasePlan, type PurchasePlanStatus } from '@/api/purchasePlansApi'
 import PermissionAction from '@/components/auth/PermissionAction'
 import DateFilter from '@/components/ui/DateFilter'
@@ -27,6 +28,7 @@ import { todayIsoVn, vnDate } from '@/utils/date'
 import { formatVnd } from '@/utils/money'
 import CreatePurchasePlanModal from './CreatePurchasePlanModal'
 import PurchasePlanReceiving from './PurchasePlanReceiving'
+import PurchasePlanDecisionModal, { type PlanDecision } from './PurchasePlanDecisionModal'
 
 const statusLabels: Record<PurchasePlanStatus, string> = {
   DRAFT: 'Bản nháp', PENDING_APPROVAL: 'Chờ duyệt', REJECTED: 'Từ chối', COMMITTED: 'Đã duyệt', ORDERED: 'Chờ nhận hàng', PARTIALLY_RECEIVED: 'Đã nhận một phần',
@@ -190,24 +192,39 @@ function PlanDetail({ plan, onClose, onReceive, onEdit, onChanged }: {
   const [date, setDate] = useState(plan.expectedOn)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [confirmCancel, setConfirmCancel] = useState(false)
+  const [editingDate, setEditingDate] = useState(false)
+  const { has } = usePermission()
   const open = receivingStatus(plan.status)
   const canOrder = plan.status === 'COMMITTED' || open
+  const canDownload = ['COMMITTED', 'ORDERED', 'PARTIALLY_RECEIVED', 'COMPLETED', 'CLOSED_SHORT'].includes(plan.status)
   const owner = currentRole === 'agent'
-  const [decision, setDecision] = useState<'reject' | 'closeShort' | null>(null)
+  const [decision, setDecision] = useState<PlanDecision | null>(null)
   const [reason, setReason] = useState('')
   const editable = plan.status === 'DRAFT' || plan.status === 'REJECTED'
   const pending = plan.status === 'PENDING_APPROVAL'
   const creator = plan.createdBy === user?.id
-  const title = plan.planNumber ? plan.planNumber + ' · ' + plan.supplierName : plan.supplierName
   const today = todayIsoVn()
+
+  async function downloadOrder() {
+    if (busy) return
+    setBusy(true)
+    setError('')
+    try {
+      const { blob, fileName } = await purchasePlansApi.downloadOrder(plan.id)
+      saveBlob(blob, fileName ?? `Don-dat-hang-${plan.planNumber}.xlsx`)
+    } catch (problem) {
+      setError(describeError(problem, 'Không tải được đơn đặt hàng'))
+    } finally {
+      setBusy(false)
+    }
+  }
 
   async function change(action: 'commit' | 'order' | 'cancel' | 'submit' | 'reject' | 'closeShort') {
     if (busy) return
     setBusy(true)
     setError('')
     try {
-      if (action === 'cancel') await purchasePlansApi.cancel(plan.id)
+      if (action === 'cancel') await purchasePlansApi.cancel(plan.id, reason.trim())
       else if (action === 'commit') await purchasePlansApi.commit(plan.id)
       else if (action === 'submit') await purchasePlansApi.submit(plan.id)
       else if (action === 'reject') await purchasePlansApi.reject(plan.id, reason.trim())
@@ -216,7 +233,7 @@ function PlanDetail({ plan, onClose, onReceive, onEdit, onChanged }: {
       setDecision(null)
       setReason('')
       onChanged()
-      setConfirmCancel(false)
+      setEditingDate(false)
     } catch (problem) {
       setError(describeError(problem, 'Không cập nhật được kế hoạch'))
     } finally {
@@ -224,72 +241,87 @@ function PlanDetail({ plan, onClose, onReceive, onEdit, onChanged }: {
     }
   }
 
-  return <DetailModal open title={'Kế hoạch ' + (plan.planNumber || plan.supplierName)} busy={busy} onClose={onClose} widthClassName="max-w-4xl">
-    <ModalLayout header={<div className="space-y-1">
-      <h3 className="text-lg font-semibold">{title}</h3><Status status={plan.status} />
-    </div>} footer={<div className="flex flex-wrap justify-end gap-2">
-      {open && <PermissionAction codes={['GOODS_RECEIPTS.CREATE']}>
-        <button type="button" className={primary} disabled={busy} onClick={onReceive}>Lập phiếu nhận đợt này</button>
-      </PermissionAction>}
-      {open && <PermissionAction codes={['GOODS_RECEIPTS.IMPORT', 'GOODS_RECEIPTS.PREVIEW_IMPORT']}>
-        <Link className={secondary} to={RECEIPTS_BASE + '/import?' + new URLSearchParams({ plan: plan.id })}>Nhận hàng từ Excel</Link>
-      </PermissionAction>}
-      {editable && (owner || creator) && <PermissionAction codes={['GOODS_RECEIPTS.UPDATE']}>
-        <button type="button" className={secondary} disabled={busy} onClick={onEdit}>Chỉnh sửa</button>
-      </PermissionAction>}
-      {editable && creator && !owner && <PermissionAction codes={['GOODS_RECEIPTS.UPDATE']}>
-        <button type="button" className={primary} disabled={busy || plan.expectedOn < today} onClick={() => void change('submit')}>
-          {plan.status === 'REJECTED' ? 'Gửi duyệt lại' : 'Gửi duyệt'}
-        </button>
-      </PermissionAction>}
-      {owner && (pending || (editable && creator)) && <PermissionAction codes={['GOODS_RECEIPTS.CONFIRM']}>
-        <button type="button" className={primary} disabled={busy || plan.expectedOn < today} onClick={() => void change('commit')}>Duyệt kế hoạch</button>
-      </PermissionAction>}
-      {owner && pending && <PermissionAction codes={['GOODS_RECEIPTS.CONFIRM']}>
-        <button type="button" className={secondary} disabled={busy} onClick={() => { setDecision('reject'); setReason('') }}>Từ chối</button>
-      </PermissionAction>}
-      {owner && open && <PermissionAction codes={['GOODS_RECEIPTS.CANCEL']}>
-        <button type="button" className={secondary} disabled={busy} onClick={() => { setDecision('closeShort'); setReason('') }}>Kết thúc thiếu hàng</button>
-      </PermissionAction>}
-      {owner && canOrder && <PermissionAction codes={['GOODS_RECEIPTS.CONFIRM']}>
-        <button type="button" className={plan.status === 'COMMITTED' ? primary : secondary} disabled={busy || !date || date < today || (open && date === plan.expectedOn)}
-          onClick={() => void change('order')}>{plan.status === 'COMMITTED' ? 'Xác nhận đã đặt hàng' : 'Lưu ngày dự kiến'}</button>
-      </PermissionAction>}
-      {owner && (canOrder || editable || pending) && <PermissionAction codes={['GOODS_RECEIPTS.CANCEL']}>
-        <button type="button" disabled={busy} className={secondary + ' text-rose-700'}
-          onClick={() => confirmCancel ? void change('cancel') : setConfirmCancel(true)}>{confirmCancel ? 'Xác nhận hủy kế hoạch' : 'Hủy kế hoạch'}</button>
-      </PermissionAction>}
-    </div>}>
-      {error && <p role="alert" className="text-rose-700">{error}</p>}
-      {decision && <div className={panel + ' space-y-2'}>
-        <label className="block text-sm font-medium" htmlFor="plan-decision-reason">
-          {decision === 'reject' ? 'Lý do từ chối' : 'Lý do kết thúc thiếu hàng'}
-        </label>
-        <textarea id="plan-decision-reason" className="w-full rounded-lg border border-outline-variant p-2" value={reason}
-          maxLength={1000} required onChange={event => setReason(event.target.value)} />
-        <div className="flex justify-end gap-2">
-          <button type="button" className={secondary} disabled={busy} onClick={() => setDecision(null)}>Quay lại</button>
-          <button type="button" className={primary} disabled={busy || !reason.trim()} onClick={() => void change(decision)}>Xác nhận</button>
-        </div>
-      </div>}
-      {confirmCancel && <p role="status">Sau khi hủy, phần còn thiếu sẽ được đưa trở lại vào đề xuất nhập. <button className="underline" onClick={() => setConfirmCancel(false)}>Quay lại</button></p>}
-      <section className={panel + ' space-y-3'}>
-        <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-3">
-          <div><dt className="text-on-surface-variant">Ngày lập</dt><dd>{plan.createdAt ? vnDate(plan.createdAt) : '—'}</dd></div>
-          <div><dt className="text-on-surface-variant">Người lập</dt><dd>{plan.createdByName ?? '—'}</dd></div>
-          <div><dt className="text-on-surface-variant">Tổng dự kiến</dt><dd className="font-semibold"><Estimate amount={plan.estimatedTotal} /></dd></div>
-        </dl>
-        <div className="grid w-full max-w-56 gap-1.5">
-          <label className="text-sm font-medium text-on-surface" htmlFor="plan-detail-date">Ngày dự kiến nhận</label>
-          <DateInput id="plan-detail-date" value={date} min={today} disabled={busy || !owner || !canOrder}
-            className="w-full min-h-10 rounded-lg border border-outline-variant bg-surface px-3 py-2 text-sm text-on-surface disabled:bg-surface-container-low"
-            onChange={event => setDate(event.target.value)} />
-        </div>
-        {plan.committedAt && <p className="text-sm text-on-surface-variant">Đã duyệt ngày {vnDate(plan.committedAt)}</p>}
-        {plan.note && <p className="whitespace-pre-wrap text-sm"><strong>Ghi chú</strong><br />{plan.note}</p>}
-      </section>
-      <PurchasePlanReceiving plan={plan} />
-      <ApprovalHistory events={plan.approvalHistory} />
-    </ModalLayout>
-  </DetailModal>
+  function askDecision(value: PlanDecision) {
+    setError('')
+    setReason('')
+    setDecision(value)
+  }
+
+  return <>
+    <DetailModal open={!decision} title={'Kế hoạch ' + (plan.planNumber || plan.supplierName)} busy={busy} onClose={onClose} panelClassName="purchase-plan-detail-panel" initialFocus="panel">
+      <ModalLayout header={<div className="space-y-1">
+        <h3 className="text-lg font-semibold">{plan.planNumber || 'Kế hoạch nhập hàng'}</h3>
+        <p className="text-sm font-medium">{plan.supplierName}</p>
+        <Status status={plan.status} />
+      </div>} footer={<div>
+        {owner && <RowActionsMenu triggerLabel="Thao tác khác" disabled={busy}
+          triggerContent={<><MoreHorizontal size={16} aria-hidden="true" />Thao tác khác<ChevronDown size={14} aria-hidden="true" /></>}
+          actions={[
+            ...(open ? [{ label: 'Kết thúc thiếu hàng', icon: 'inventory_2', permissionCodes: ['GOODS_RECEIPTS.CANCEL'], onClick: () => askDecision('closeShort') }] : []),
+            ...(canOrder || editable || pending ? [{ label: 'Hủy kế hoạch', icon: 'cancel', tone: 'danger' as const, permissionCodes: ['GOODS_RECEIPTS.CANCEL'], onClick: () => askDecision('cancel') }] : []),
+          ]} />}
+        {editable && (owner || creator) && <PermissionAction codes={['GOODS_RECEIPTS.UPDATE']}>
+          <button type="button" className={secondary} disabled={busy} onClick={onEdit}>Chỉnh sửa</button>
+        </PermissionAction>}
+        {owner && pending && <PermissionAction codes={['GOODS_RECEIPTS.CONFIRM']}>
+          <button type="button" className={secondary} disabled={busy} onClick={() => askDecision('reject')}>Từ chối</button>
+        </PermissionAction>}
+        {open && <PermissionAction codes={['GOODS_RECEIPTS.IMPORT', 'GOODS_RECEIPTS.PREVIEW_IMPORT']}>
+          <Link className={secondary + ' inline-flex items-center gap-2'} aria-disabled={busy}
+            onClick={event => { if (busy) event.preventDefault() }}
+            to={RECEIPTS_BASE + '/import?' + new URLSearchParams({ plan: plan.id })}><Sheet size={16} aria-hidden="true" />Nhận từ Excel</Link>
+        </PermissionAction>}
+        {open && <PermissionAction codes={['GOODS_RECEIPTS.CREATE']}>
+          <button type="button" className={primary + ' inline-flex items-center gap-2'} disabled={busy} onClick={onReceive}><Plus size={16} aria-hidden="true" />Lập phiếu nhận</button>
+        </PermissionAction>}
+        {editable && creator && !owner && <PermissionAction codes={['GOODS_RECEIPTS.UPDATE']}>
+          <button type="button" className={primary} disabled={busy || plan.expectedOn < today} onClick={() => void change('submit')}>
+            {plan.status === 'REJECTED' ? 'Gửi duyệt lại' : 'Gửi duyệt'}
+          </button>
+        </PermissionAction>}
+        {owner && (pending || (editable && creator)) && <PermissionAction codes={['GOODS_RECEIPTS.CONFIRM']}>
+          <button type="button" className={primary} disabled={busy || plan.expectedOn < today} onClick={() => void change('commit')}>Duyệt kế hoạch</button>
+        </PermissionAction>}
+        {owner && plan.status === 'COMMITTED' && <PermissionAction codes={['GOODS_RECEIPTS.CONFIRM']}>
+          <button type="button" className={primary} disabled={busy || !date || date < today} onClick={() => void change('order')}>Xác nhận đã đặt hàng</button>
+        </PermissionAction>}
+      </div>}>
+        {error && <p role="alert" className="text-rose-700">{error}</p>}
+        <section className={panel + ' space-y-4'}>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h4 className="font-semibold">Thông tin kế hoạch</h4>
+            {canDownload && <PermissionAction codes={['REPLENISHMENT.READ']}>
+              <button type="button" className={secondary + ' inline-flex items-center gap-2 text-primary'} disabled={busy} onClick={() => void downloadOrder()}><Download size={16} aria-hidden="true" />Tải đơn đặt hàng</button>
+            </PermissionAction>}
+          </div>
+          <dl className="grid grid-cols-1 gap-4 text-sm sm:grid-cols-3">
+            <div><dt className="text-on-surface-variant">Ngày lập</dt><dd className="mt-1">{plan.createdAt ? vnDate(plan.createdAt) : '—'}</dd></div>
+            <div><dt className="text-on-surface-variant">Người lập</dt><dd className="mt-1">{plan.createdByName ?? '—'}</dd></div>
+            <div><dt className="text-on-surface-variant">Tổng dự kiến</dt><dd className="mt-1 font-semibold"><Estimate amount={plan.estimatedTotal} /></dd></div>
+            <div className="sm:col-span-2">
+              <dt className="text-on-surface-variant">Ngày dự kiến nhận</dt>
+              <dd className="mt-1">
+                {editingDate ? <div className="flex flex-wrap items-center gap-2">
+                  <DateInput id="plan-detail-date" aria-label="Ngày dự kiến nhận" value={date} min={today} disabled={busy}
+                    className="min-h-10 rounded-lg border border-outline-variant bg-surface px-3 py-2 text-sm"
+                    onChange={event => setDate(event.target.value)} />
+                  {open && <button type="button" className={primary} disabled={busy || !date || date < today || date === plan.expectedOn} onClick={() => void change('order')}>Lưu ngày dự kiến</button>}
+                  <button type="button" className={secondary} disabled={busy} onClick={() => { setDate(plan.expectedOn); setEditingDate(false) }}>Quay lại</button>
+                </div> : <div className="flex items-center gap-2">
+                  <span className="font-semibold">{vnDate(plan.expectedOn)}</span>
+                  {owner && canOrder && has('GOODS_RECEIPTS.CONFIRM') && <button type="button" disabled={busy} className="rounded p-1 text-on-surface-variant hover:text-primary" aria-label="Sửa ngày dự kiến nhận" onClick={() => setEditingDate(true)}><Pencil size={15} aria-hidden="true" /></button>}
+                </div>}
+              </dd>
+            </div>
+            <div><dt className="text-on-surface-variant">Ngày duyệt</dt><dd className="mt-1">{plan.committedAt ? vnDate(plan.committedAt) : '—'}</dd></div>
+          </dl>
+          {plan.note && <p className="whitespace-pre-wrap text-sm"><strong>Ghi chú</strong><br />{plan.note}</p>}
+        </section>
+        <PurchasePlanReceiving plan={plan} />
+        <ApprovalHistory events={plan.approvalHistory} />
+      </ModalLayout>
+    </DetailModal>
+    {decision && <PurchasePlanDecisionModal plan={plan} decision={decision} reason={reason} onReasonChange={setReason}
+      busy={busy} error={error} onClose={() => { setDecision(null); setError('') }} onConfirm={() => void change(decision)} />}
+  </>
 }

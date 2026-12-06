@@ -1,4 +1,4 @@
-import { api, toQuery } from './client'
+import { api, apiBlob, toQuery } from './client'
 import type { Paged } from './types'
 import type { DisplayPackaging } from '@/utils/packagingHierarchy'
 
@@ -75,6 +75,7 @@ type PlanPage = Paged<PurchasePlanListItem> & {
 }
 const path = '/api/inventory/purchase-plans'
 export const purchasePlansApi = {
+  downloadOrder: (id: string) => apiBlob(`${path}/${id}/order-excel`),
   list: (query: PlanQuery, signal?: AbortSignal) => api<PlanPage>(path + toQuery({ pageSize: 10, ...query }), { signal }),
   get: (id: string, signal?: AbortSignal) => api<PurchasePlan>(`${path}/${id}`, { signal }),
   create: (body: PurchasePlanInput & { operationKey: string }) =>
@@ -87,7 +88,7 @@ export const purchasePlansApi = {
   commit: (id: string) => api<PurchasePlan>(`${path}/${id}/commit`, { method: 'POST' }),
   order: (id: string, expectedOn: string) =>
     api<PurchasePlan>(`${path}/${id}/order`, { method: 'POST', body: JSON.stringify({ expectedOn }) }),
-  cancel: (id: string) => api<PurchasePlan>(`${path}/${id}/cancel`, { method: 'POST' }),
+  cancel: (id: string, reason: string) => api<PurchasePlan>(`${path}/${id}/cancel`, { method: 'POST', body: JSON.stringify({ reason }) }),
 }
 
 

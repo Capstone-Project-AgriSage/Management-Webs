@@ -24,10 +24,12 @@ export interface SeasonalProduct {
   priority: ReplenishmentPriority
 }
 export interface SeasonalRule {
+  cropSeasonId?: string | null
   id: string; name: string; cropType: string; region: string | null; startsOn: string; endsOn: string
   prepareDays: number; isActive: boolean; version: number; items: SeasonalProduct[]
 }
 export interface SeasonalRuleInput {
+  cropSeasonId?: string | null
   name: string; cropType: string; region: string | null; startsOn: string; endsOn: string
   prepareDays: number; isActive: boolean; version?: number
   items: { storeProductId: string; targetStockLevelBase: number | null; priority: ReplenishmentPriority }[]

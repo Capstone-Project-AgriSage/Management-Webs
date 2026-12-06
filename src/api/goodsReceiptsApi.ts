@@ -127,6 +127,9 @@ export interface ReceiptImportRow {
 }
 
 export interface ReceiptImportPreview {
+  supplierName?: string | null
+  planNumber?: string | null
+  header?: ReceiptHeaderInput
   fileName: string | null
   rowCount: number
   validRowCount: number
@@ -138,7 +141,7 @@ export interface ReceiptImportPreview {
 function importForm(header: ReceiptHeaderInput, file: File): FormData {
   const form = new FormData()
   form.append('file', file)
-  form.append('supplierId', header.supplierId)
+  if (header.supplierId) form.append('supplierId', header.supplierId)
   if (header.receivedAt) form.append('receivedAt', header.receivedAt)
   if (header.supplierInvoiceNumber) form.append('supplierInvoiceNumber', header.supplierInvoiceNumber)
   if (header.supplierDeliveryReference) form.append('supplierDeliveryReference', header.supplierDeliveryReference)
@@ -188,7 +191,7 @@ export const goodsReceiptsApi = {
   /** Soft delete an editable receipt. */
   remove: (id: Uuid) => api<void>(`/api/goods-receipts/${id}`, { method: 'DELETE' }),
 
-  downloadTemplate: (params?: { purchasePlanId?: string; supplierId?: string }) =>
+  downloadTemplate: (params?: Omit<ReceiptHeaderInput, 'supplierId'> & { supplierId?: string }) =>
     apiBlob('/api/goods-receipts/import-template' + toQuery(params)),
 
   /** Nothing is saved: every row is checked like manual entry. */

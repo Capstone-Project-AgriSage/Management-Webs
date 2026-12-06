@@ -27,6 +27,10 @@ const EXACT: Record<string, string> = {
   'Payment does not cover the order total.': 'Số tiền thanh toán chưa đủ cho tổng giá trị đơn.',
   'Not enough sellable stock for the credit order.': 'Không đủ tồn kho có thể bán cho đơn chịu.',
 
+  'The harvest must fit inside the crop season calendar.': 'Thời gian thu hoạch phải nằm trong thời gian mùa vụ.',
+  'A closed crop season cannot change its seasonal rule.': 'Vụ mùa đã đóng, không thể thay đổi quy tắc nhập hàng.',
+  'This crop season already has a seasonal rule.': 'Vụ mùa này đã có quy tắc nhập hàng. Hãy mở quy tắc hiện có để chỉnh sửa.',
+  'This seasonal rule already belongs to another crop season.': 'Quy tắc nhập hàng này đã liên kết với một vụ mùa khác.',
   // Crop seasons
   'The crop season changed. Reload it before closing.': 'Vụ mùa vừa được thay đổi. Hãy tải lại rồi đóng vụ.',
   'The crop season changed. Reload it before saving.': 'Vụ mùa vừa được thay đổi. Hãy tải lại rồi lưu.',

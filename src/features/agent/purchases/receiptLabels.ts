@@ -102,8 +102,8 @@ export function translateImportMessage(message: string): string {
   if (prefixed) return `${importColumnLabel(prefixed[1])}: ${translateImportMessage(prefixed[2])}`
   const duplicateRow = message.match(/^Duplicate of Excel row (\d+)\.$/)
   if (duplicateRow) return `Trùng dữ liệu với dòng Excel ${duplicateRow[1]}.`
-  const duplicateInvoice = message.match(/^Supplier invoice is already used by receipt ([\w-]+)\.$/)
-  if (duplicateInvoice) return `Số hóa đơn đã được nhà cung cấp sử dụng trên phiếu ${duplicateInvoice[1]}.`
+  const duplicateInvoice = message.match(/^Supplier (?:invoice|invoice or delivery reference|invoice and delivery reference) (?:is|are) already used by receipt ([\w-]+)\.$/)
+  if (duplicateInvoice) return `Hóa đơn hoặc chứng từ giao hàng đã được sử dụng trên phiếu ${duplicateInvoice[1]}.`
   return IMPORT_MESSAGES.find(([re]) => re.test(message))?.[1] ?? message
 }
 
