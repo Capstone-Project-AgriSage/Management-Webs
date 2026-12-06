@@ -384,10 +384,7 @@ export default function OrdersPage() {
       ? null
       : selectedOrder.items.reduce((sum, item) => sum + availableToPlan(item), 0),
   }) : null
-  const scheduleTime = deliveryScheduledAt ? new Date(deliveryScheduledAt).getTime() : null
-  const scheduleError = scheduleTime === null ? ''
-    : Number.isNaN(scheduleTime) ? 'Ngày giờ hẹn không hợp lệ'
-      : scheduleTime <= Date.now() ? 'Hẹn giao phải sau thời điểm hiện tại' : ''
+  const scheduleError = appointmentError(deliveryScheduledAt)
 
   const handleCancelSubmit = async () => {
     if (!selectedOrder) return
@@ -938,19 +935,18 @@ export default function OrdersPage() {
                 </tbody>
               </table>
             </div><div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <label className="block text-sm">
-                <span className="font-medium text-on-surface-variant block mb-1">Hẹn giao lúc</span>
-                <DateTimeInput
-                  aria-label="Hẹn giao lúc"
+              <div>
+                <AppointmentInput
+                  label="Hẹn giao lúc"
+                  labelClassName="font-medium text-on-surface-variant"
                   value={deliveryScheduledAt}
-                  min={todayIsoVn()}
-                  onChange={(e) => setDeliveryScheduledAt(e.target.value)}
-                  className="w-full h-9 px-2 rounded-lg border border-outline-variant focus:outline-none focus:border-blue-500"
+                  onChange={setDeliveryScheduledAt}
+                  inputClassName="h-9 px-2 rounded-lg border border-outline-variant focus:outline-none focus:border-blue-500"
                 />
                 {scheduleError
                   ? <span role="alert" data-testid="schedule-error" className="block mt-1 text-xs font-medium text-rose-700">{scheduleError}</span>
-                  : <span className="block mt-1 text-xs text-on-surface-variant">Không bắt buộc; nếu hẹn thì phải sau thời điểm hiện tại.</span>}
-              </label>
+                  : <span className="block mt-1 text-xs text-on-surface-variant">Không bắt buộc; chọn ngày rồi chọn giờ (07:00–19:00).</span>}
+              </div>
               <label className="block text-sm">
                 <span className="font-medium text-on-surface-variant block mb-1">Ghi chú cho tài xế</span>
                 <input
@@ -1017,5 +1013,5 @@ export default function OrdersPage() {
   )
 }
 
-import { DateTimeInput } from '@/components/ui/DateInput'
-import { todayIsoVn, vnDateTime } from '@/utils/date'
+import AppointmentInput, { appointmentError } from '@/components/ui/AppointmentInput'
+import { vnDateTime } from '@/utils/date'

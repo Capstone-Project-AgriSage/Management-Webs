@@ -1,13 +1,12 @@
 import { useEffect, useState } from 'react'
 import Select from '@/components/ui/Select'
-import { DateTimeInput } from '@/components/ui/DateInput'
+import AppointmentInput, { appointmentError } from '@/components/ui/AppointmentInput'
 import ConfirmModal from '@/components/ui/ConfirmModal'
 import PermissionAction from '@/components/auth/PermissionAction'
 import { usePermission } from '@/context/PermissionContext'
 import { describeError } from '@/api/client'
 import { returnsApi, type PickupAddressInput, type ReturnPickupAttempt, type ReturnPickupStaff, type SalesReturn } from '@/api/returnsApi'
 import { formatDateTime } from '@/utils/units'
-import { todayIsoVn } from '@/utils/date'
 import { PICKUP_STATUS_BADGE_CLASS, PICKUP_STATUS_LABEL } from './returnLabels'
 import { returnCollectionActions, type CollectionActions } from './collectionActions'
 
@@ -26,17 +25,6 @@ function toIso(local: string): string | null {
   if (!local) return null
   const at = new Date(local)
   return Number.isNaN(at.getTime()) ? null : at.toISOString()
-}
-
-/**
- * An appointment is for later (FLOW_4 §6: the API refuses a past one), so a kept appointment that has gone by must be
- * moved or cleared before the assignment is saved again. '' when the local "YYYY-MM-DDTHH:mm" value is empty or later.
- */
-function appointmentError(local: string): string {
-  if (!local) return ''
-  const at = new Date(local).getTime()
-  if (Number.isNaN(at)) return 'Ngày giờ hẹn không hợp lệ'
-  return at <= Date.now() ? 'Giờ hẹn phải sau thời điểm hiện tại' : ''
 }
 
 function toLocalInput(iso: string | null | undefined): string {
@@ -139,10 +127,10 @@ export default function ReturnCollectionPanel<T = SalesReturn>({ ret, busy, run,
               {staff.map((m) => <option key={m.storeMemberId} value={m.storeMemberId}>{m.fullName}{m.phoneNumber ? ` · ${m.phoneNumber}` : ''}</option>)}
             </Select>
           </label>
-          <label className="space-y-1 text-sm"><span className="block">Giờ hẹn (tùy chọn)</span>
-            <DateTimeInput aria-label="Giờ hẹn lấy hàng" className={`${input} w-[260px]`} value={scheduledAt} min={todayIsoVn()} disabled={busy} onChange={(e) => setScheduledAt(e.target.value)} />
+          <div className="space-y-1 w-[420px] max-w-full">
+            <AppointmentInput label="Giờ hẹn (tùy chọn)" name="Giờ hẹn lấy hàng" accent="emerald" inputClassName={input} value={scheduledAt} disabled={busy} onChange={setScheduledAt} />
             {scheduleError && <span role="alert" data-testid="pickup-schedule-error" className="block text-xs font-medium text-rose-700">{scheduleError}</span>}
-          </label>
+          </div>
           <label className="space-y-1 text-sm"><span className="block">Ghi chú cho nhân viên</span>
             <input aria-label="Ghi chú cho nhân viên" className={`${input} min-w-[220px]`} maxLength={1000} value={note} disabled={busy} onChange={(e) => setNote(e.target.value)} />
           </label>

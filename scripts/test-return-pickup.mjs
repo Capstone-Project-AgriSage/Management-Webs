@@ -81,21 +81,29 @@ try {
   assert.deepEqual(f.state.errors, [])
   pass('approved pickup shows address, assigns the correct store member and keeps receive locked')
 
-  // A past appointment is refused on the form (the API answers 400 too): error shown, button locked, nothing sent.
+  // A past day offers no time (the API refuses a past appointment too): error shown, button locked, nothing sent.
   const pad = n => String(n).padStart(2, '0')
   const day = offset => new Date(Date.now() + offset * 86400000)
   const dayText = d => `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`
+  const hours = f.region.getByLabel('Giờ hẹn lấy hàng (giờ)', { exact: true })
   await f.region.getByLabel('Giờ hẹn lấy hàng', { exact: true }).fill(dayText(day(-3)))
-  await f.region.getByLabel('Giờ hẹn lấy hàng (giờ)', { exact: true }).fill('10:20')
-  await f.region.getByTestId('pickup-schedule-error').filter({ hasText: 'Giờ hẹn phải sau thời điểm hiện tại' }).waitFor()
+  await f.region.getByTestId('pickup-schedule-error').filter({ hasText: 'Chọn giờ hẹn' }).waitFor()
+  assert.equal(await hours.locator('option:not([value=""]):not([disabled])').count(), 0, 'no hour of a past day can be picked')
   assert.equal(await f.region.getByRole('button', { name: 'Cập nhật lịch hẹn', exact: true }).isDisabled(), true)
   assert.equal(f.state.writes.length, 1)
-  pass('a past appointment shows an error and cannot be sent')
+  pass('a past day offers no time and cannot be sent')
+
+  // "Ngày mai" fills only the day; the time comes from the hour and minute lists.
+  await f.region.getByRole('button', { name: 'Ngày mai', exact: true }).click()
+  assert.equal(await f.region.getByLabel('Giờ hẹn lấy hàng', { exact: true }).inputValue(), dayText(day(1)))
+  assert.equal(await hours.inputValue(), '')
+  pass('"Ngày mai" picks the day and leaves the time to the user')
 
   // Same staff member: only the appointment and note move; the history shows the attempt.
   const later = day(2)
   await f.region.getByLabel('Giờ hẹn lấy hàng', { exact: true }).fill(dayText(later))
-  await f.region.getByLabel('Giờ hẹn lấy hàng (giờ)', { exact: true }).fill('09:30')
+  await hours.selectOption('09')
+  await f.region.getByLabel('Giờ hẹn lấy hàng (phút)', { exact: true }).selectOption('30')
   assert.equal(await f.region.getByTestId('pickup-schedule-error').count(), 0)
   await f.region.getByLabel('Ghi chú cho nhân viên', { exact: true }).fill('Gọi trước khi đến')
   await f.region.getByRole('button', { name: 'Cập nhật lịch hẹn', exact: true }).click()
