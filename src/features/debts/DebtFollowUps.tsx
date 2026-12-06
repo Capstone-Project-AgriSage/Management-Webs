@@ -114,14 +114,15 @@ export function DebtFollowUpModal({ open, farmerProfileId, customerName, outstan
   }
 
   return (
-    <Modal open={open} onClose={onClose} busy={busy} title={`Ghi nhận nhắc nợ — ${customerName}`}
-      description="Ghi lại việc cửa hàng đã tự nhắc khách (gọi, đến nhà, nhắn tin…). Hệ thống chỉ lưu lại: không gửi tin nhắn, không đổi khoản nợ.">
+    <Modal open={open} onClose={onClose} busy={busy} widthClassName="max-w-xl" title={`Ghi nhận nhắc nợ — ${customerName}`}
+      description="Ghi lại lần cửa hàng đã liên hệ với khách. Thao tác này chỉ lưu lịch sử liên hệ.">
       <form className="flex min-h-0 flex-1 flex-col" onSubmit={event => { event.preventDefault(); void submit() }}>
         <ModalLayout bodyClassName="grid grid-cols-1 gap-5 sm:grid-cols-2" footer={<div className="flex flex-wrap items-center justify-end gap-3">
           {problem && channel && outcome && <p role="status" className="mr-auto text-xs text-rose-700">{problem}</p>}
           <button type="button" className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50" onClick={onClose}>Hủy</button>
           <button type="submit" disabled={!!problem || busy} className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50">{busy ? 'Đang lưu...' : 'Ghi nhận'}</button>
         </div>}>
+          <p className="text-sm text-slate-600 sm:col-span-2">Dư nợ hiện tại: <strong className="text-slate-900">{formatVnd(outstanding)}</strong></p>
           <div className="space-y-1">
             <label htmlFor="follow-up-channel" className="text-sm font-medium text-slate-700">Hình thức<span className="ml-0.5 text-rose-600">*</span></label>
             <Select id="follow-up-channel" value={channel} onChange={event => setChannel(event.target.value as DebtFollowUpChannel)} className={`${inputClassName} h-10`}>
@@ -169,7 +170,8 @@ export function DebtFollowUpModal({ open, farmerProfileId, customerName, outstan
 
 /** The customer's reminder history, latest contact first, with the promise label the server works out. */
 export function DebtFollowUpList({ items, loading }: { items: DebtFollowUp[] | null; loading: boolean }) {
-  if (!items) return <p className="px-4 py-6 text-center text-sm text-slate-500">{loading ? 'Đang tải...' : 'Không tải được lịch sử nhắc nợ.'}</p>
+  if (loading) return <p className="px-4 py-6 text-center text-sm text-slate-500" role="status">Đang tải lịch sử liên hệ...</p>
+  if (!items) return <p className="px-4 py-6 text-center text-sm text-rose-700" role="alert">Không tải được lịch sử liên hệ. Vui lòng thử lại.</p>
   if (items.length === 0) return <p className="px-4 py-6 text-center text-sm text-slate-500">Chưa ghi nhận lần nhắc nợ nào.</p>
   return (
     <ol aria-label="Lịch sử nhắc nợ" className="divide-y divide-slate-100">

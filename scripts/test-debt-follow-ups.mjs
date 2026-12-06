@@ -88,7 +88,8 @@ try {
   await record.click()
   const dialog = page.getByRole('dialog').filter({ hasText: 'Ghi nhận nhắc nợ — Nguyễn Văn An' })
   await dialog.getByText('Ghi nhận nhắc nợ — Nguyễn Văn An').waitFor()
-  assert.match(await dialog.innerText(), /không gửi tin nhắn, không đổi khoản nợ/)
+  assert.match(await dialog.innerText(), /Thao tác này chỉ lưu lịch sử liên hệ/)
+  assert.match(await dialog.innerText(), /Dư nợ hiện tại: 3\.000\.000 đ/)
   const submit = dialog.getByRole('button', { name: 'Ghi nhận', exact: true })
   assert.equal(await submit.isDisabled(), true, 'Channel and outcome are required')
   await dialog.getByRole('combobox', { name: 'Hình thức' }).selectOption('OTHER')
@@ -124,6 +125,10 @@ try {
 
   // After saving, the "Nhắc nợ" tab shows the history with the promise labels from the server.
   assert.equal(await page.getByRole('tab', { name: 'Nhắc nợ' }).getAttribute('aria-selected'), 'true')
+  await page.getByRole('heading', { name: 'Lịch sử liên hệ nhắc nợ' }).waitFor()
+  await page.getByRole('button', { name: 'Ghi nhận liên hệ', exact: true }).click()
+  await dialog.waitFor()
+  await dialog.getByRole('button', { name: 'Hủy', exact: true }).click()
   const history = page.getByRole('list', { name: 'Lịch sử nhắc nợ' })
   await history.getByText('Ra ruộng gặp, hẹn cuối tuần').waitFor()
   const items = history.getByRole('listitem')
@@ -161,6 +166,7 @@ try {
   await staff.page.getByRole('tab', { name: 'Nhắc nợ' }).click()
   await staff.page.getByText('Hẹn bán lúa xong trả').waitFor()
   assert.equal(await staff.page.getByRole('button', { name: 'Ghi nhận nhắc nợ' }).count(), 0)
+  assert.equal(await staff.page.getByRole('button', { name: 'Ghi nhận liên hệ' }).count(), 0)
   assert.equal(staff.state.posts.length, 0)
   pass('Without DEBT.FOLLOW_UP the history is readable and there is no way to log')
   await staff.context.close()

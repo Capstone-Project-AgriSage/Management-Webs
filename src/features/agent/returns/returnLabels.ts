@@ -1,6 +1,10 @@
 import type { CollectionMethod, ReturnCondition, ReturnPickupStatus, ReturnReason, ReturnStatus } from '@/api/returnsApi'
 import type { RefundMethod, RefundStatus } from '@/api/refundsApi'
 
+export function requiresCompensationReview(item: { conditionStatus: string; inventoryDisposition: string }): boolean {
+  return item.inventoryDisposition === 'WRITE_OFF' && ['DAMAGED', 'EXPIRED', 'UNUSABLE'].includes(item.conditionStatus)
+}
+
 export const RETURN_STATUS_LABEL: Record<ReturnStatus, string> = {
   REQUESTED: 'Chờ duyệt',
   APPROVED: 'Đã duyệt, chờ nhận hàng',
@@ -36,14 +40,16 @@ export const RETURN_REASONS: { value: ReturnReason; label: string }[] = [
 
 export const RETURN_CONDITIONS: { value: Exclude<ReturnCondition, 'PENDING_INSPECTION'>; label: string; hint: string }[] = [
   { value: 'RESELLABLE', label: 'Còn bán được', hint: 'nhập lại vào đúng lô cũ' },
-  { value: 'DAMAGED', label: 'Hư hỏng', hint: 'không nhập lại kho' },
-  { value: 'EXPIRED', label: 'Hết hạn', hint: 'không nhập lại kho' },
-  { value: 'UNUSABLE', label: 'Không dùng được', hint: 'không nhập lại kho' },
+  { value: 'STORE_FAULT', label: 'Không bán được — lỗi cửa hàng', hint: 'được bù trừ/hoàn tiền, không nhập kho' },
+  { value: 'DAMAGED', label: 'Hư hỏng do khách', hint: 'không nhận trả/đổi, không hoàn tiền' },
+  { value: 'EXPIRED', label: 'Hết hạn, không do cửa hàng', hint: 'không nhận trả/đổi, không hoàn tiền' },
+  { value: 'UNUSABLE', label: 'Không dùng được, không do cửa hàng', hint: 'không nhận trả/đổi, không hoàn tiền' },
 ]
 
 export const CONDITION_LABEL: Record<ReturnCondition, string> = {
   PENDING_INSPECTION: 'Chưa kiểm tra',
   RESELLABLE: 'Còn bán được',
+  STORE_FAULT: 'Không bán được — lỗi cửa hàng',
   DAMAGED: 'Hư hỏng',
   EXPIRED: 'Hết hạn',
   UNUSABLE: 'Không dùng được',

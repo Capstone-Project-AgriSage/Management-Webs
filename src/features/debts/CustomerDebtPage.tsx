@@ -290,7 +290,14 @@ export default function CustomerDebtPage() {
           </>
         ) : tab === 'followUps' ? (
           <>
-            <p className="px-4 pt-3 text-xs text-slate-500">Những lần cửa hàng tự nhắc khách (gọi, đến nhà, nhắn tin…). Chỉ là ghi chép nội bộ: khách không thấy, hệ thống không tự làm gì.</p>
+            <div className="flex flex-wrap items-center justify-between gap-3 px-4 pt-4">
+              <div><h3 className="text-sm font-semibold text-slate-900">Lịch sử liên hệ nhắc nợ</h3>
+                <p className="mt-1 text-xs text-slate-500">Các lần cửa hàng đã gọi điện, gặp hoặc nhắn tin cho khách. SMS tự động được xử lý riêng.</p></div>
+              <PermissionAction codes={["DEBT.FOLLOW_UP"]}><button type="button" disabled={noAccount || balance <= 0}
+                className="flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                onClick={() => setModal('followUp')}><MessageSquarePlus size={16} /> Ghi nhận liên hệ</button></PermissionAction>
+            </div>
+            {!followUps && !followUpsLoading && <button type="button" onClick={() => void loadFollowUps()} className="mx-4 mt-3 w-fit text-sm font-medium text-emerald-700 hover:underline">Thử tải lại</button>}
             <DebtFollowUpList items={followUps?.items ?? null} loading={followUpsLoading} />
             {followUps && followUps.totalCount > 0 && (
               <ServerPagination page={followUpsPage} pageSize={PAGE_SIZE} totalCount={followUps.totalCount} totalPages={followUps.totalPages} unitLabel="lần nhắc" onPageChange={setFollowUpsPage} />

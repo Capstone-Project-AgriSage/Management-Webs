@@ -17,7 +17,8 @@ import ConfirmModal from '@/components/ui/ConfirmModal'
 import ReturnCollectionPanel from '@/features/agent/returns/ReturnCollectionPanel'
 import type { CollectionActions } from '@/features/agent/returns/collectionActions'
 import { formatVnd } from '@/utils/money'
-const conditions: Record<string, string> = { RESELLABLE: 'Còn bán được — nhập kho', DAMAGED: 'Hư hỏng — loại bỏ', EXPIRED: 'Hết hạn — loại bỏ', UNUSABLE: 'Không sử dụng được — loại bỏ' }
+import { requiresCompensationReview } from '@/features/agent/returns/returnLabels'
+const conditions: Record<string, string> = { RESELLABLE: 'Còn bán được — nhập kho', STORE_FAULT: 'Không bán được — lỗi cửa hàng, được bù trừ', DAMAGED: 'Hư hỏng — không nhận đổi nếu không do cửa hàng', EXPIRED: 'Hết hạn — không nhận đổi nếu không do cửa hàng', UNUSABLE: 'Không dùng được — không nhận đổi nếu không do cửa hàng' }
 const actions: Record<string, string> = { approve: 'Duyệt yêu cầu', reject: 'Từ chối', cancel: 'Hủy yêu cầu', receive: 'Xác nhận đã thu hồi', 'complete-inspection': 'Chốt kiểm tra và nhập kho', complete: 'Quyết toán và giao hàng mới', refund: 'Đổi cách hoàn tiền' }
 const historyLabels: Record<string, string> = { EXCHANGE_REQUESTED: 'Tạo yêu cầu', EXCHANGE_APPROVE: 'Duyệt yêu cầu', EXCHANGE_REJECT: 'Từ chối', EXCHANGE_CANCEL: 'Hủy yêu cầu', EXCHANGE_RECEIVE: 'Nhận hàng thu hồi', EXCHANGE_INSPECT: 'Ghi nhận kiểm tra', EXCHANGE_COMPLETE_INSPECTION: 'Chốt kiểm tra', EXCHANGE_COMPLETE: 'Hoàn tất đổi hàng', EXCHANGE_ASSIGN_PICKUP: 'Phân công lấy hàng', EXCHANGE_CANCEL_PICKUP: 'Hủy lượt lấy hàng', EXCHANGE_CHANGE_METHOD: 'Đổi cách đổi hàng' }
 const refundLabel = (method: string, status: string) => method === 'EXCHANGE_CREDIT' ? 'Bù trừ đổi hàng' : method === 'BANK_TRANSFER' ? 'Hoàn chuyển khoản' : status === 'PENDING' ? 'Tiền mặt qua tài xế — chờ giao khách' : 'Hoàn tiền mặt'
@@ -102,7 +103,7 @@ export default function ExchangeDetailPage() {
  return <ExchangeDialog title={`Đổi hàng ${data.return.returnNumber}`} subtitle={atHome ? 'Đổi tại nhà: thu hồi, kiểm tra tại cửa hàng rồi giao hàng mới' : 'Thu hồi và kiểm tra trước khi xuất sản phẩm thay thế'} busy={busy}
   footer={<div className="flex flex-wrap items-center justify-between gap-3">
    <div className="flex flex-wrap gap-2"><button type="button" className={exchangeSecondary} disabled={busy} onClick={close}>Đóng</button><button type="button" className={exchangeSecondary} disabled={busy} onClick={load}><RefreshCw size={15} aria-hidden="true" /> Làm mới</button></div>
-   <div className="flex flex-wrap gap-2">{available.filter(can).map(action => <button type="button" key={action} disabled={busy || (action === 'complete-inspection' && data.return.items.some(item => item.conditionStatus === 'PENDING_INSPECTION'))} onClick={() => setDialog(action)} className={action === 'reject' || action === 'cancel' ? exchangeDanger : exchangePrimary}>{actions[action]}</button>)}</div>
+   <div className="flex flex-wrap gap-2">{available.filter(can).map(action => <button type="button" key={action} disabled={busy || (action === 'complete-inspection' && data.return.items.some(item => item.conditionStatus === 'PENDING_INSPECTION' || requiresCompensationReview(item)))} onClick={() => setDialog(action)} className={action === 'reject' || action === 'cancel' ? exchangeDanger : exchangePrimary}>{actions[action]}</button>)}</div>
   </div>}>
   {error && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
   <section className={exchangeSection}>
@@ -126,10 +127,13 @@ export default function ExchangeDetailPage() {
    {data.return.items.map((item, index) => <div key={item.id} className="space-y-3 rounded-lg border border-outline-variant p-4">
     <div className="flex flex-wrap justify-between gap-2 text-sm"><p className="font-semibold">{data.originalItems.find(original => original.orderItemId === item.orderItemId)?.productName ?? `Dòng ${index + 1}`}</p><p className="tabular-nums">{item.returnedBaseQuantity} đơn vị cơ sở · {formatVnd(item.returnValue)}</p></div>
     <p className="text-sm text-on-surface-variant">{conditions[item.conditionStatus] ?? 'Chưa kiểm tra'}{item.inspectionNote && ` · ${item.inspectionNote}`}</p>
+    {item.conditionStatus !== 'PENDING_INSPECTION' && item.inventoryDisposition === 'NONE' && <p className="text-sm text-rose-700">Dòng bị từ chối: không giảm nợ, hoàn tiền hoặc bù trừ hàng mới.</p>}
     {data.status === 'RECEIVED' && can('inspect') && <fieldset disabled={busy} className="grid gap-3 sm:grid-cols-2">
+     {requiresCompensationReview(item) && <p className="text-xs text-amber-700 sm:col-span-2">Cần kiểm tra lại theo chính sách mới trước khi chốt.</p>}
      <label className="space-y-1.5 text-sm font-medium">Tình trạng hàng<Select aria-label={`Tình trạng hàng thu hồi dòng ${index + 1}`} className={input} value={inspections[item.id]?.condition ?? ''} onChange={event => setInspections({ ...inspections, [item.id]: { condition: event.target.value, note: inspections[item.id]?.note ?? '' } })}><option value="">Chọn tình trạng</option>{Object.entries(conditions).map(([value,label]) => <option key={value} value={value}>{label}</option>)}</Select></label>
      <label className="space-y-1.5 text-sm font-medium">Ghi chú kiểm tra<input aria-label={`Ghi chú kiểm tra dòng ${index + 1}`} className={input} placeholder="Ghi nhận tình trạng thực tế" maxLength={1000} value={inspections[item.id]?.note ?? ''} onChange={event => setInspections({ ...inspections, [item.id]: { condition: inspections[item.id]?.condition ?? '', note: event.target.value } })} /></label>
-     <div className="flex justify-end sm:col-span-2"><button type="button" className={exchangeSecondary} disabled={!inspections[item.id]?.condition} onClick={() => run(() => exchangesApi.inspect(id, item.id, inspections[item.id].condition, inspections[item.id].note))}><Check size={16} aria-hidden="true" /> Lưu kiểm tra</button></div>
+     {inspections[item.id]?.condition === 'STORE_FAULT' && !inspections[item.id].note.trim() && <p className="text-xs text-amber-700 sm:col-span-2">Bắt buộc ghi rõ lỗi thuộc cửa hàng.</p>}
+     <div className="flex justify-end sm:col-span-2"><button type="button" className={exchangeSecondary} disabled={!inspections[item.id]?.condition || (inspections[item.id]?.condition === 'STORE_FAULT' && !inspections[item.id].note.trim())} onClick={() => run(() => exchangesApi.inspect(id, item.id, inspections[item.id].condition, inspections[item.id].note))}><Check size={16} aria-hidden="true" /> Lưu kiểm tra</button></div>
     </fieldset>}
    </div>)}
   </section>
@@ -186,7 +190,7 @@ export default function ExchangeDetailPage() {
      <label className="block space-y-1.5 font-medium">Chủ tài khoản<input className={input} maxLength={150} value={bank.accountHolder} onChange={event => setBank({ ...bank, accountHolder: event.target.value })} /></label>
     </div>}
    </div>}
-   {dialog === 'complete-inspection' && <p className="text-sm text-on-surface-variant">Hàng còn bán được sẽ nhập kho theo giá vốn gốc; hàng hỏng sẽ được ghi nhận loại bỏ. Công nợ và tiền bù trừ được chốt trong bước này.</p>}
+   {dialog === 'complete-inspection' && <p className="text-sm text-on-surface-variant">Chỉ hàng còn bán được hoặc lỗi cửa hàng được giảm nợ và bù trừ tiền đổi hàng. Hàng còn bán được nhập lại lô cũ; các dòng bị từ chối không nhập kho, không bù trừ hay hoàn tiền. Nếu tất cả dòng bị từ chối, yêu cầu đổi kết thúc và không giao hàng mới.</p>}
   </ConfirmModal>
  </ExchangeDialog>
 }

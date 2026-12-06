@@ -9,7 +9,7 @@ export type ReturnStatus = 'REQUESTED' | 'APPROVED' | 'REJECTED' | 'RECEIVED' | 
 
 export type ReturnReason = 'WRONG_PRODUCT' | 'DAMAGED_PRODUCT' | 'QUALITY_ISSUE' | 'EXPIRED_PRODUCT' | 'DELIVERY_DAMAGE' | 'CUSTOMER_REJECTION' | 'OTHER'
 
-export type ReturnCondition = 'PENDING_INSPECTION' | 'RESELLABLE' | 'DAMAGED' | 'EXPIRED' | 'UNUSABLE'
+export type ReturnCondition = 'PENDING_INSPECTION' | 'RESELLABLE' | 'STORE_FAULT' | 'DAMAGED' | 'EXPIRED' | 'UNUSABLE'
 
 export interface ReturnListItem {
   id: Uuid
@@ -64,7 +64,7 @@ export interface ReturnItem {
   returnInventoryCostValue: number | null
   reasonCode: ReturnReason
   conditionStatus: ReturnCondition
-  /** NONE until inspected, then RESTOCK (resellable, back into the original lot) or WRITE_OFF. */
+  /** After inspection NONE means refused; accepted goods are RESTOCK or WRITE_OFF. */
   inventoryDisposition: 'NONE' | 'RESTOCK' | 'WRITE_OFF'
   inspectionNote: string | null
   returnStockMovementId: Uuid | null

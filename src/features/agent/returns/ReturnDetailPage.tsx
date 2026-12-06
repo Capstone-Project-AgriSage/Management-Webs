@@ -14,7 +14,7 @@ import { stockApi } from '@/api/stockApi';
 import ConfirmModal from '@/components/ui/ConfirmModal'
 import { formatVnd } from '@/utils/money';
 import { formatDate, formatDateTime, formatQty, unitLabel } from '@/utils/units';
-import { CONDITION_LABEL, DISPOSITION_LABEL, RETURN_CONDITIONS, RETURN_REASONS, RETURN_STATUS_BADGE_CLASS, returnStatusText } from './returnLabels';
+import { CONDITION_LABEL, DISPOSITION_LABEL, RETURN_CONDITIONS, RETURN_REASONS, RETURN_STATUS_BADGE_CLASS, returnStatusText, requiresCompensationReview } from './returnLabels';
 import RefundsPanel from '../refunds/RefundsPanel'
 import { loadOrderInfo, type OrderItemInfo } from './returnContext';
 import { useReturnsBase } from './returnPaths';
@@ -90,11 +90,12 @@ export default function ReturnDetailPage() {
     setReason('')
   }
 
-  const run = async (action: () => Promise<SalesReturn>, success: string, failure: string): Promise<boolean> => {
+  const run = async (action: () => Promise<SalesReturn>, success: string | ((result: SalesReturn) => string), failure: string): Promise<boolean> => {
     setBusy(true)
     try {
-      apply(await action())
-      showToast(success, 'success')
+      const result = await action()
+      apply(result)
+      showToast(typeof success === 'function' ? success(result) : success, 'success')
       setDialog(null)
       setReason('')
       return true
@@ -108,7 +109,7 @@ export default function ReturnDetailPage() {
 
   const saveInspection = async (item: ReturnItem) => {
     const edit = inspection[item.id]
-    if (!edit?.condition) return
+    if (!edit?.condition || (edit.condition === 'STORE_FAULT' && !edit.note.trim())) return
     setSavingItem(item.id)
     try {
       apply(await returnsApi.inspectItem(id, item.id, { conditionStatus: edit.condition, inspectionNote: edit.note.trim() || null }))
@@ -117,7 +118,7 @@ export default function ReturnDetailPage() {
         delete next[item.id]
         return next
       })
-      showToast('Đã ghi kết quả kiểm tra', 'success')
+      showToast('Đã ghi kết quả kiểm tra và giá trị được nhận trả', 'success')
     } catch (err) {
       showToast(describeError(err, 'Không ghi được kết quả kiểm tra'), 'error')
     } finally {
@@ -139,7 +140,7 @@ export default function ReturnDetailPage() {
     }
   }
 
-  const uninspected = useMemo(() => (ret?.items ?? []).filter((i) => i.conditionStatus === 'PENDING_INSPECTION').length, [ret])
+  const uninspected = useMemo(() => (ret?.items ?? []).filter((i) => i.conditionStatus === 'PENDING_INSPECTION' || requiresCompensationReview(i)).length, [ret])
 
   if (loading && !ret) return <div className="max-w-[1600px] mx-auto p-space-md text-on-surface-variant animate-pulse">Đang tải phiếu trả hàng...</div>
   if (!ret) {
@@ -338,7 +339,7 @@ export default function ReturnDetailPage() {
                           <Select
                             className={`${cellInput} min-w-[150px]`}
                             aria-label="Tình trạng hàng trả"
-                            value={edit?.condition ?? (inspected ? (it.conditionStatus as Inspectable) : '')}
+                            value={edit?.condition ?? (inspected && !requiresCompensationReview(it) ? (it.conditionStatus as Inspectable) : '')}
                             onChange={(e) => setInspection((prev) => ({ ...prev, [it.id]: { condition: e.target.value as Inspectable | '', note: prev[it.id]?.note ?? it.inspectionNote ?? '' } }))}
                           >
                             <option value="">Chọn tình trạng...</option>
@@ -359,16 +360,20 @@ export default function ReturnDetailPage() {
                           <PermissionAction codes={["RETURNS.UPDATE"]}><button
                             type="button"
                             className="h-9 px-3 rounded-md bg-sky-600 hover:bg-sky-700 text-white text-sm font-medium disabled:opacity-50"
-                            disabled={!edit?.condition || savingItem === it.id}
+                            disabled={!edit?.condition || (edit.condition === 'STORE_FAULT' && !edit.note.trim()) || savingItem === it.id}
                             onClick={() => saveInspection(it)}
                           >
                             {savingItem === it.id ? '...' : 'Lưu'}
                           </button></PermissionAction>
+                          {edit?.condition === 'STORE_FAULT' && !edit.note.trim() && <span className="text-xs text-amber-700">Bắt buộc ghi rõ lỗi thuộc cửa hàng.</span>}
                           {inspected && !edit ? <span className="text-xs text-emerald-700 font-medium">Đã kiểm tra</span> : null}
+                          {inspected && it.inventoryDisposition === 'NONE' && <span className="text-xs font-medium text-rose-700">Từ chối nhận trả — không giảm nợ/hoàn tiền.</span>}
+                          {requiresCompensationReview(it) && <span className="text-xs font-medium text-amber-700">Cần kiểm tra lại theo chính sách mới trước khi chốt.</span>}
                         </div>
                       ) : inspected ? (
                         <div>
                           <div className="font-medium">{CONDITION_LABEL[it.conditionStatus]}</div>
+                          {it.inventoryDisposition === 'NONE' && <p className="text-xs font-medium text-rose-700">Từ chối nhận trả — không giảm nợ/hoàn tiền.</p>}
                           <div className="text-xs text-slate-500">
                             {DISPOSITION_LABEL[it.inventoryDisposition] ?? it.inventoryDisposition}
                             {it.inspectionNote ? ` · ${it.inspectionNote}` : ''}
@@ -455,14 +460,15 @@ export default function ReturnDetailPage() {
         message={
           <>
             <p>
-              Hệ thống sẽ nhập lại kho <strong>{restockCount} dòng “Còn bán được”</strong> vào đúng lô cũ (giá vốn cũ), các dòng còn lại không nhập lại kho. Sau đó trừ vào công nợ chưa trả của đơn trước, phần còn lại là số tiền cần hoàn cho khách.
+              Hệ thống sẽ nhập lại kho <strong>{restockCount} dòng “Còn bán được”</strong> vào đúng lô cũ. Chỉ dòng còn bán được hoặc được xác nhận lỗi cửa hàng mới được giảm nợ trước và hoàn phần còn lại. Các dòng khác bị từ chối, không nhập kho và không được hoàn tiền. Nếu tất cả dòng bị từ chối, phiếu kết thúc ở trạng thái “Đã từ chối”.
             </p>
             <p className="mt-2 text-slate-500">Bước này không hoàn tác được.</p>
           </>
         }
         confirmLabel="Chốt kiểm tra"
         busy={busy}
-        onConfirm={() => run(() => returnsApi.completeInspection(id), 'Đã chốt kiểm tra và nhập lại kho các dòng còn bán được', 'Không chốt được kết quả kiểm tra')}
+        onConfirm={() => run(() => returnsApi.completeInspection(id), result => result.status === 'REJECTED'
+          ? 'Không có dòng đủ điều kiện: đã từ chối phiếu trả hàng.' : 'Đã chốt kiểm tra các dòng được nhận trả.', 'Không chốt được kết quả kiểm tra')}
         onClose={closeDialog}
       /></PermissionAction>
       <PermissionAction codes={["RETURNS.DELETE"]}><ConfirmModal
