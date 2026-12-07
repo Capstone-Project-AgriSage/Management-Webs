@@ -4,6 +4,7 @@ import ModalLayout from '@/components/ui/ModalLayout'
 import { useEffect, useRef, useState } from 'react'
 import Modal from '@/components/ui/Modal'
 import { useToast } from '@/context/ToastContext'
+import { usePermission } from '@/context/PermissionContext'
 import { ApiError, describeError } from '@/api/client'
 import {
   productsApi,
@@ -17,6 +18,7 @@ import {
 import ImageUploader from './ImageUploader'
 import PackagingEditor, { firstPackagingRow, toPackagingInputs, validatePackagings, type PackagingDraft } from './PackagingEditor'
 import IngredientEditor from './IngredientEditor'
+import AddUnitModal from './AddUnitModal'
 
 interface ProductFormModalProps {
   open: boolean
@@ -25,6 +27,8 @@ interface ProductFormModalProps {
   categories: CategoryOption[]
   brands: BrandOption[]
   units: UnitOption[]
+  /** A unit added from the packaging table; the page adds it to its own list. */
+  onUnitCreated?: (unit: UnitOption) => void
   onClose: () => void
   onSaved: (product: ProductResponse) => void
 }
@@ -59,8 +63,9 @@ const EMPTY = {
 }
 
 /** Create a product (with its packagings and picture) or edit its details and picture. Packagings of an existing product are shown, not edited. */
-export default function ProductFormModal({ open, product, categories, brands, units, onClose, onSaved }: ProductFormModalProps) {
+export default function ProductFormModal({ open, product, categories, brands, units, onUnitCreated, onClose, onSaved }: ProductFormModalProps) {
   const { showToast } = useToast()
+  const { has } = usePermission()
   const isCreate = product === null
   const [v, setV] = useState(EMPTY)
   const [rows, setRows] = useState<PackagingDraft[]>([])
@@ -69,6 +74,8 @@ export default function ProductFormModal({ open, product, categories, brands, un
   const [rowErrors, setRowErrors] = useState<Record<number, string>>({})
   const [tableError, setTableError] = useState<string | undefined>()
   const [saving, setSaving] = useState(false)
+  // Row of the packaging table whose "Thêm đơn vị…" option opened the add-unit dialog.
+  const [addingUnitFor, setAddingUnitFor] = useState<number | null>(null)
   // Storage keys uploaded in this dialog and still in use: deleted when replaced, removed or when the dialog is dismissed.
   const uploaded = useRef<string[]>([])
 
@@ -79,6 +86,7 @@ export default function ProductFormModal({ open, product, categories, brands, un
     setRowErrors({})
     setTableError(undefined)
     setSaving(false)
+    setAddingUnitFor(null)
     setImageUrl(product?.imageUrl ?? null)
     setRows(product ? [] : [firstPackagingRow()])
     setV(
@@ -198,6 +206,7 @@ export default function ProductFormModal({ open, product, categories, brands, un
   const brandOptions = product?.brandId && !brands.some((b) => b.id === product.brandId) ? [{ id: product.brandId, name: product.brandName ?? '' }, ...brands] : brands
 
   return (
+    <>
     <Modal open={open} onClose={dismiss} title={isCreate ? 'Thêm sản phẩm' : `Sửa sản phẩm: ${product.name}`} widthClassName="max-w-3xl">
       <form
         className="flex min-h-0 flex-1 flex-col"
@@ -254,7 +263,14 @@ export default function ProductFormModal({ open, product, categories, brands, un
             <>
               <section className="space-y-2">
                 <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">Quy cách</h4>
-                <PackagingEditor rows={rows} units={units.filter((u) => u.isActive)} rowErrors={rowErrors} tableError={tableError} onChange={setRows} />
+                <PackagingEditor
+                  rows={rows}
+                  units={units.filter((u) => u.isActive)}
+                  rowErrors={rowErrors}
+                  tableError={tableError}
+                  onChange={setRows}
+                  onAddUnit={has('PRODUCTS.CREATE') ? setAddingUnitFor : undefined}
+                />
               </section>
 
               <section className="space-y-2 rounded-lg border border-slate-200 p-3">
@@ -322,5 +338,17 @@ export default function ProductFormModal({ open, product, categories, brands, un
         </ModalLayout>
       </form>
     </Modal>
+    {/* A sibling of the product dialog, not inside its <form>: React would pass this dialog's submit events up to it. */}
+    <AddUnitModal
+      open={open && addingUnitFor !== null}
+      onClose={() => setAddingUnitFor(null)}
+      onCreated={(unit) => {
+        onUnitCreated?.(unit)
+        // The row the option was picked in takes the new unit.
+        if (addingUnitFor !== null) setRows((prev) => prev.map((r, i) => (i === addingUnitFor ? { ...r, unitId: unit.id } : r)))
+        setAddingUnitFor(null)
+      }}
+    />
+    </>
   )
 }

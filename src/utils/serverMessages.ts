@@ -89,6 +89,8 @@ const PATTERNS: [RegExp, (...m: string[]) => string][] = [
   [/^Season '(.+)' is closed; debt cannot move into it\.$/, (_, c) => `Vụ '${c}' đã đóng, không thể chuyển nợ vào.`],
   [/^Season '(.+)' is closed; debt cannot be recorded in it\.$/, (_, c) => `Vụ '${c}' đã đóng, không thể ghi nợ vào.`],
   [/^Season '(.+)' is closed and can no longer change\.$/, (_, c) => `Vụ '${c}' đã đóng, không thể chỉnh sửa nữa.`],
+  [/^A unit named '(.+)' already exists\.$/, (_, n) => `Đơn vị '${n}' đã có trong danh sách.`],
+  [/^A unit with the same code already exists; try again\.$/, () => 'Đơn vị vừa được thêm bởi người khác, hãy thử lại.'],
   [/^Season code '(.+)' already exists in this store\.$/, (_, c) => `Mã vụ '${c}' đã tồn tại trong cửa hàng này.`],
   [/^The due date of season '(.+)' has passed; give a dueDate\.$/, (_, c) => `Hạn trả của vụ '${c}' đã qua, hãy nhập hạn trả cụ thể.`],
   [/^The harvest must start before the next season '(.+)' starts its harvest\.$/, (_, c) => `Ngày bắt đầu thu hoạch phải trước ngày bắt đầu thu hoạch của vụ kế tiếp '${c}'.`],
