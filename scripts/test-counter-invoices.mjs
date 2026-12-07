@@ -13,6 +13,13 @@ const time = '2026-11-23T03:15:00Z'
 const product = { id: 'product-1', storeProductId: 'store-product-1', sku: 'SP-001', name: 'Phân bón kiểm thử', imageUrl: null, categoryId: 'category-1', categoryName: 'Phân bón', brandName: null, fromPrice: 100000 }
 const packaging = { id: 'pack-1', unitName: 'Bao', symbol: 'bao', packagingName: 'Bao 25 kg', conversionToBase: 25, isBaseUnit: false, barcode: null, price: 100000 }
 const paged = items => ({ items, page: 1, pageSize: 10, totalCount: items.length, totalPages: 1 })
+// The counter mock sells to a walk-in; invoices for email tests belong to a registered customer.
+const asRegistered = invoice => {
+  const copy = structuredClone(invoice)
+  copy.snapshot.order.customerType = 'REGISTERED'
+  copy.snapshot.order.farmerProfileId = 'farmer-1'
+  return copy
+}
 const makeOrder = (id, body, status = 'COMPLETED') => ({
   id, orderNumber: `DH-${id}`, source: 'COUNTER', customerType: 'WALK_IN', farmerProfileId: null,
   customerName: body.customerName || 'Khách lẻ', customerPhone: body.customerPhone || null,
@@ -184,17 +191,13 @@ try {
   const downloaded = sale.page.waitForEvent('download')
   await dialog.getByRole('button', { name: 'Tải PDF', exact: true }).click()
   assert.equal((await downloaded).suggestedFilename(), 'INV-1.pdf')
-  await dialog.getByRole('textbox', { name: 'Email nhận hóa đơn', exact: true }).fill('receiver@example.test')
-  await dialog.getByRole('button', { name: 'Gửi email', exact: true }).click()
-  await dialog.getByText('Đã gửi hóa đơn tới receiver@example.test.', { exact: true }).waitFor()
-  assert.equal(sale.state.emails.length, 1)
-  assert.match(sale.state.emails[0].requestId, /^[0-9a-f-]{36}$/)
-  sale.state.failEmail = true
-  await dialog.getByRole('button', { name: 'Gửi email', exact: true }).click()
-  await dialog.getByRole('alert').filter({ hasText: 'Không gửi được email kiểm thử.' }).waitFor()
-  assert.equal(sale.state.emails.length, 2)
-  sale.state.failEmail = false
-  console.log('PASS Saved PDF download, email recipient, send history and honest email failure')
+  // A walk-in customer gets a printed or downloaded invoice only: no email form and no empty send history.
+  await dialog.getByText('Khách lẻ không nhận hóa đơn qua email.').waitFor()
+  assert.equal(await dialog.getByRole('textbox', { name: 'Email nhận hóa đơn', exact: true }).count(), 0)
+  assert.equal(await dialog.getByRole('button', { name: 'Gửi email', exact: true }).count(), 0)
+  assert.equal(await dialog.getByText('Lịch sử gửi email', { exact: true }).count(), 0)
+  assert.equal(sale.state.emails.length, 0)
+  console.log('PASS Saved PDF download; a walk-in invoice offers no email')
   await dialog.getByRole('button', { name: 'In hóa đơn', exact: true }).click()
   assert.equal(await prints(sale.page), 1)
   assert.equal(saleCount(sale.state), 1, 'Printing does not repeat the sale')
@@ -302,7 +305,7 @@ try {
 
   const history = await session('STORE_OWNER')
   history.state.invoices = Array.from({ length: 12 }, (_, index) => ({
-    ...structuredClone(sale.state.invoices[0]), id: `grid-${index + 1}`, invoiceNumber: `INV-GRID-${index + 1}`,
+    ...asRegistered(sale.state.invoices[0]), id: `grid-${index + 1}`, invoiceNumber: `INV-GRID-${index + 1}`,
     customerName: `Khách hàng số ${index + 1}`, customerEmail: index % 2 ? 'customer@example.test' : null, totalAmount: (index + 1) * 1000,
   }))
   await history.page.goto(`${base}/agent/invoices`)
@@ -341,6 +344,18 @@ try {
   history.state.releaseEmail()
   history.state.holdEmail = false
   await dialog.getByText('Đã gửi hóa đơn tới receiver@example.test.', { exact: true }).waitFor()
+  assert.equal(history.state.emails.length, 1)
+  assert.match(history.state.emails[0].requestId, /^[0-9a-f-]{36}$/)
+  history.state.failEmail = true
+  await dialog.getByRole('button', { name: 'Gửi email', exact: true }).click()
+  await dialog.getByRole('alert').filter({ hasText: 'Không gửi được email kiểm thử.' }).waitFor()
+  assert.equal(history.state.emails.length, 2)
+  history.state.failEmail = false
+  // Retry after a known failure: a new request id, and the latest status is SENT again (the filters below rely on it).
+  await dialog.getByRole('button', { name: 'Gửi email', exact: true }).click()
+  await dialog.getByText('Đã gửi hóa đơn tới receiver@example.test.', { exact: true }).waitFor()
+  assert.equal(history.state.emails.length, 3)
+  console.log('PASS Email recipient, send history, honest email failure and retry for a registered customer')
   await dialog.locator('.modal-footer').getByRole('button', { name: 'Đóng', exact: true }).click()
   assert.equal(await search.inputValue(), 'INV-GRID-12', 'Closing the invoice preserves list filters')
   await history.page.getByRole('button', { name: 'Xóa lọc', exact: true }).click()
@@ -406,7 +421,7 @@ try {
   if (process.env.UI_SCREENSHOT_DIR) await history.page.screenshot({ path: join(process.env.UI_SCREENSHOT_DIR, 'invoices-filters-mobile.png'), fullPage: true })
   console.log('PASS Invoice filters: dates, inclusive amounts, latest email status, missing email, combined API query, reset, validation and mobile width')
   const readonly = await session('SALES_STAFF', ['INVOICES.READ'])
-  readonly.state.invoices = [structuredClone(sale.state.invoices[0])]
+  readonly.state.invoices = [asRegistered(sale.state.invoices[0])]
   await readonly.page.goto(`${base}/sales/invoices`)
   await readonly.page.getByRole('button', { name: 'Thao tác hóa đơn INV-1', exact: true }).click()
   assert.equal(await readonly.page.getByRole('menuitem', { name: 'Gửi email', exact: true }).count(), 0)
