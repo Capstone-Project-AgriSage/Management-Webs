@@ -29,6 +29,7 @@ import AiPolicyConfigsPage from '@/features/admin/ai-models/AiPolicyConfigsPage'
 import AiProviderPage from '@/features/admin/ai-models/AiProviderPage'
 import AuditLogsPage from '@/features/admin/system/AuditLogsPage'
 import SystemMessagesPage from '@/features/admin/system/SystemMessagesPage'
+import StorePage from '@/features/admin/store/StorePage'
 import CreditConfigPage from '@/features/admin/credit-config/CreditConfigPage'
 import ArticlesPage from '@/features/admin/content/ArticlesPage'
 import ContactRequestsPage from '@/features/content/ContactRequestsPage'
@@ -170,6 +171,10 @@ export const router = createBrowserRouter([
           {
             path: 'admin/notifications',
             element: <RequireRole role="admin"><NotificationsPage /></RequireRole>,
+          },
+          {
+            path: 'admin/store',
+            element: <RequireRole role="admin"><RequirePermission module="store"><StorePage /></RequirePermission></RequireRole>,
           },
           {
             path: 'admin/system-messages',

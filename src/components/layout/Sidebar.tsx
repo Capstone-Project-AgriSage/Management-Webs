@@ -58,6 +58,7 @@ function useNavConfig() {
       { label: 'Bài viết & Tin tức', to: '/admin/articles', icon: 'article' },
       { label: 'Yêu cầu liên hệ', to: '/admin/contact-requests', icon: 'support_agent' },
       { label: 'Nhật ký', to: '/admin/audit-logs', icon: 'manage_search' },
+      { label: 'Thông tin cửa hàng', to: '/admin/store', icon: 'storefront' },
       { label: 'Tin nhắn hệ thống', to: '/admin/system-messages', icon: 'sms' },
     ]
     return { groups: [{ title: '', items }], brandIcon: 'shield_person', brandLabel: 'ADMIN', hubLabel: undefined }
