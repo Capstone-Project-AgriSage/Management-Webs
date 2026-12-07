@@ -184,6 +184,10 @@ export const productsApi = {
 
   units: () => api<Paged<UnitOption>>(`/api/units${toQuery({ PageSize: MAX_LOOKUP })}`),
 
+  /** A unit the nine seeded ones do not cover (can, lon...); the server makes its code from the name. 409 when the name exists. */
+  createUnit: (data: { name: string; symbol: string | null }) =>
+    api<UnitOption>('/api/units', { method: 'POST', body: JSON.stringify(data) }),
+
   /** Every store product (a store has a few dozen): lets the product list show which ones are on sale. */
   async storeProducts(): Promise<StoreProductRow[]> {
     const all: StoreProductRow[] = []

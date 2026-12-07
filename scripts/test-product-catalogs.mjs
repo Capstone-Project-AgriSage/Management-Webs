@@ -115,8 +115,11 @@ try {
     await dialog.getByRole('button', { name: 'Lưu', exact: true }).click()
     assert.equal(state.writes.filter(write => write.path === `/api/${kind}`).length, 0)
     await dialog.getByRole('textbox', { name: /^Tên/ }).fill('  Bản ghi mới  ')
+    // Categories and brands have no code field: the server makes the code from the name.
+    assert.equal(await dialog.getByRole('textbox', { name: /^Mã/ }).count(), 0)
+    await dialog.getByText(`Mã ${unit} được tạo tự động từ tên khi lưu.`).waitFor()
+    if (process.env.UI_SCREENSHOT_DIR) { await mkdir(process.env.UI_SCREENSHOT_DIR, { recursive: true }); await page.screenshot({ path: `${process.env.UI_SCREENSHOT_DIR}/${kind}-form.png` }) }
     if (kind === 'categories') {
-      await dialog.getByRole('textbox', { name: /^Mã/ }).fill('NEW-CODE')
       await dialog.getByRole('spinbutton', { name: 'Vị trí' }).fill('-1')
       await dialog.getByRole('button', { name: 'Lưu', exact: true }).click()
       assert.equal(state.writes.filter(write => write.path === `/api/${kind}`).length, 0)
@@ -142,7 +145,8 @@ try {
     assert(createWrite)
     assert.equal(createWrite.body.name, 'Bản ghi mới')
     assert.equal(createWrite.body.description, null)
-    assert.equal(createWrite.body.code, kind === 'categories' ? 'NEW-CODE' : null)
+    if (kind === 'categories') assert.equal('code' in createWrite.body, false)
+    else assert.equal(createWrite.body.code, null)
     if (kind === 'brands') assert.equal(createWrite.body.logoUrl, 'https://example.test/storage/v1/object/public/product-images/2026/11/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.png')
     pass(`${kind}: create validation, API payload and busy controls`)
 
@@ -155,7 +159,7 @@ try {
     await page.getByRole('cell', { name: 'Tên đã sửa', exact: true }).waitFor()
     const update = state.writes.find(write => write.method === 'PUT').body
     if (kind === 'categories') { assert.equal(update.parentId, 'parent-category'); assert.equal('code' in update, false) }
-    else assert.equal(update.logoUrl, 'https://example.test/logo.png')
+    else { assert.equal(update.logoUrl, 'https://example.test/logo.png'); assert.equal(update.code, 'CODE-1') }
     await rowAction(page, 'Bản ghi mới', 'Ngừng hoạt động')
     await page.getByRole('row').filter({ has: page.getByRole('cell', { name: 'Bản ghi mới', exact: true }) }).getByText('Ngừng hoạt động', { exact: true }).waitFor()
     await page.getByRole('combobox', { name: 'Lọc trạng thái' }).selectOption('false')
