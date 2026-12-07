@@ -286,6 +286,7 @@ export default function ProductManagementPage() {
         categories={categories}
         brands={brands}
         units={units}
+        onUnitCreated={(unit) => setUnits((prev) => [...prev, unit])}
         onClose={() => setForm(null)}
         onSaved={() => {
           setForm(null)

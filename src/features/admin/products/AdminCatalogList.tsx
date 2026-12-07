@@ -72,7 +72,6 @@ export default function AdminCatalogList({ kind }: { kind: CatalogKind }) {
   const save = () => {
     if (!editing || busy) return
     if (!form.values.name.trim()) { showToast(`Nhập tên ${unit}.`, 'warning'); return }
-    if (category && editing === 'new' && !form.values.code.trim()) { showToast('Nhập mã danh mục.', 'warning'); return }
     if (form.values.name.trim().length > (category || brand ? 150 : 200) || form.values.code.trim().length > 50 || form.values.description.trim().length > 500) { showToast('Tên, mã hoặc mô tả vượt quá độ dài cho phép.', 'warning'); return }
     if (!has(`${permission}.${editing === 'new' ? 'CREATE' : 'UPDATE'}`)) return
     const data: CatalogInput = { name: form.values.name.trim(), description: form.values.description.trim() || null }
@@ -86,7 +85,10 @@ export default function AdminCatalogList({ kind }: { kind: CatalogKind }) {
         data.displayOrder = null
       }
       data.parentId = editing === 'new' ? null : editing.parentId ?? null
-      if (editing === 'new') data.code = form.values.code.trim()
+      // No code is sent: the server makes it from the name on create and never changes it.
+    } else if (brand) {
+      // New brand: no code, the server makes one. Edit: send the current code back unchanged.
+      data.code = editing === 'new' ? null : form.values.code.trim() || null
     } else data.code = form.values.code.trim() || null
     if (brand) {
       data.logoUrl = form.values.logoUrl.trim() || null
@@ -142,7 +144,9 @@ export default function AdminCatalogList({ kind }: { kind: CatalogKind }) {
     </div>
     <FormModal open={editing !== null} busy={busy} onClose={() => { if (!busy) { cleanupUploadedLogos(); deferredLogoDeletes.current = []; setEditing(null) } }} title={`${editing === 'new' ? 'Thêm' : 'Sửa'} ${unit}`} values={form.values} onChange={form.update} onSubmit={save} submitLabel={busy ? 'Đang lưu...' : 'Lưu'} fields={[
       { key: 'name', label: 'Tên', required: true },
-      ...(!category || editing === 'new' ? [{ key: 'code', label: 'Mã', required: category }] : []),
+      ...(category || brand
+        ? [{ key: 'codeNote', type: 'note' as const, content: <p className="text-xs text-slate-500">{editing === 'new' || !form.values.code ? <>Mã {unit} được tạo tự động từ tên khi lưu.</> : <>Mã {unit}: <span className="font-mono text-slate-700">{form.values.code}</span></>}</p> }]
+        : [{ key: 'code', label: 'Mã' }]),
       { key: 'description', label: 'Mô tả' },
       ...(brand ? [{ key: 'logo', type: 'note' as const, content: <ImageUploader alt="Logo thương hiệu" url={form.values.logoUrl || null} onUploaded={handleUploadedLogo} onRemove={handleRemoveLogo} disabled={busy} /> }] : []),
       ...(category ? [{ key: 'displayOrder', label: 'Vị trí', type: 'number' as const, min: '1', placeholder: 'Để trống để xếp cuối' }] : []),
