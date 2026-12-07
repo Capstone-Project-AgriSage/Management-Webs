@@ -18,9 +18,36 @@ export interface GoodsReceiptListItem {
   status: ReceiptStatus
   totalAmount: number
   itemCount: number
+  pendingRejected?: {unitCode: string; quantity: number}[]
+  replacementStatus?: ReturnProgress | null
+  replacementRemaining?: {unitCode: string; quantity: number}[]
+}
+
+export type ReturnProgress = 'WAITING' | 'PARTIAL' | 'COMPLETED' | 'RETURNED'
+export interface ReceiptReturnLine {
+  receiptItemId: string; storeProductId: string; productName: string; lotNumber: string | null
+  unitCode: string; conversionToBase: number; returnedBaseQuantity: number
+  requestedBaseQuantity: number; deliveredBaseQuantity: number; remainingBaseQuantity: number
+}
+export interface ReceiptReturn {
+  id: string; returnNumber: string; receiptId: string; receiptNumber: string; supplierId: string; supplierName: string
+  source: 'REJECTED_GOODS' | 'STOCK'; resolution: string; status: ReturnProgress; returnedAt: string
+  expectedOn: string | null; reason: string | null; lines: ReceiptReturnLine[]
+  deliveries: {receiptId: string; receiptNumber: string}[]
+}
+export interface ReceiptReturnsPage {
+  data: Paged<ReceiptReturn>
+  summary: {waiting: number; partial: number; completed: number}
 }
 
 export interface GoodsReceiptItem {
+  replacementAllocatedBaseQuantity?: number
+  returnedRejectedQuantity?: number
+  replacementRequestedQuantity?: number
+  pendingRejectedQuantity?: number
+  rejectedQuantity?: number
+  acceptedQuantity?: number
+  qualityNote?: string | null
   displayPackaging?: DisplayPackaging | null
   baseUnit?: string
   unitCode?: string
@@ -60,6 +87,9 @@ export interface PlannedReceiptItem {
 }
 
 export interface GoodsReceipt {
+  replacementReturnId?: string | null
+  originalReceiptId?: string | null
+  originalReceiptNumber?: string | null
   corrections?: { id: string; movementNumber: string; reasonCode: string; postedAt: string }[]
   supplierDeliveryReference?: string | null
   approvalHistory?: ApprovalEvent[]
@@ -91,6 +121,7 @@ export interface GoodsReceipt {
 }
 
 export interface ReceiptHeaderInput {
+  replacementReturnId?: string
   supplierId: Uuid
   receivedAt?: string | null
   supplierInvoiceNumber?: string | null
@@ -101,6 +132,8 @@ export interface ReceiptHeaderInput {
 }
 
 export interface ReceiptItemInput {
+  rejectedQuantity?: number
+  qualityNote?: string | null
   receivedQuantity: number
   purchaseUnitCost: number
   supplierLotNumber?: string | null
@@ -110,6 +143,9 @@ export interface ReceiptItemInput {
 }
 
 export interface ReceiptImportRow {
+  rejectedQuantity?: number | null
+  acceptedQuantity?: number | null
+  qualityNote?: string | null
   rowNumber: number
   sku: string | null
   packaging: string | null
@@ -127,6 +163,8 @@ export interface ReceiptImportRow {
 }
 
 export interface ReceiptImportPreview {
+  replacementReturnNumber?: string | null
+  originalReceiptNumber?: string | null
   supplierName?: string | null
   planNumber?: string | null
   header?: ReceiptHeaderInput
@@ -146,12 +184,21 @@ function importForm(header: ReceiptHeaderInput, file: File): FormData {
   if (header.supplierInvoiceNumber) form.append('supplierInvoiceNumber', header.supplierInvoiceNumber)
   if (header.supplierDeliveryReference) form.append('supplierDeliveryReference', header.supplierDeliveryReference)
   if (header.purchasePlanId) form.append('purchasePlanId', header.purchasePlanId)
+  if (header.replacementReturnId) form.append('replacementReturnId', header.replacementReturnId)
   if (header.supplierInvoiceDate) form.append('supplierInvoiceDate', header.supplierInvoiceDate)
   if (header.note) form.append('note', header.note)
   return form
 }
 
 export const goodsReceiptsApi = {
+  downloadReplacementExcel: (returnId: string) => apiBlob(`/api/goods-receipts/returns/${returnId}/order-excel`),
+  createReplacement: (returnId: string, body: {operationKey: string}) =>
+    api<GoodsReceipt>(`/api/goods-receipts/returns/${returnId}/receipts`, {method: 'POST', body: JSON.stringify(body)}),
+  returns: (params: {status?: ReturnProgress; supplierId?: string; search?: string; page?: number; pageSize?: number}) =>
+    api<ReceiptReturnsPage>(`/api/goods-receipts/returns${buildQuery(params)}`),
+  linkReplacement: (returnId: string, body: {receiptId: string; operationKey: string;
+    lines: {returnReceiptItemId: string; receiptItemId: string; baseQuantity: number}[]}) =>
+    api<ReceiptReturn>(`/api/goods-receipts/returns/${returnId}/link-receipt`, {method: 'POST', body: JSON.stringify(body)}),
   list: (params: { status?: ReceiptStatus; supplierId?: Uuid; fromDate?: string; toDate?: string; search?: string; page?: number; pageSize?: number }) =>
     api<Paged<GoodsReceiptListItem>>(`/api/goods-receipts${buildQuery(params)}`),
 
@@ -180,10 +227,14 @@ export const goodsReceiptsApi = {
   /** Store Owner approval posts the pending receipt to inventory. */
   confirm: (id: Uuid) => api<GoodsReceipt>(`/api/goods-receipts/${id}/confirm`, { method: 'POST' }),
   correct: (id: Uuid, reverse: boolean, body: { reason: string; operationKey: string;
-    resolution?: 'REFUND' | 'REPLACEMENT';
+    resolution?: 'REFUND' | 'REPLACEMENT'; expectedOn?: string;
     lines?: { receiptItemId: string; baseQuantity: number }[] }) =>
     api<{ id: Uuid; movementNumber: string }>(`/api/goods-receipts/${id}/${reverse ? 'reverse' : 'supplier-returns'}`,
       { method: 'POST', body: JSON.stringify(body) }),
+
+  returnRejected: (id: Uuid, body: { reason: string; operationKey: string; resolution: 'RETURN' | 'REPLACEMENT'; expectedOn?: string;
+    lines: { receiptItemId: string; quantity: number }[] }) =>
+    api<GoodsReceipt>(`/api/goods-receipts/${id}/rejected-returns`, { method: 'POST', body: JSON.stringify(body) }),
 
   /** Cancel an editable receipt. */
   cancel: (id: Uuid, reason?: string) => api<GoodsReceipt>(`/api/goods-receipts/${id}/cancel`, { method: 'POST', body: JSON.stringify({ reason: reason || null }) }),

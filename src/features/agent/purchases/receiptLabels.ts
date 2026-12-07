@@ -1,4 +1,8 @@
-import type { ReceiptStatus } from '@/api/goodsReceiptsApi'
+import type { ReceiptStatus, ReturnProgress } from '@/api/goodsReceiptsApi'
+
+export const RETURN_PROGRESS_LABEL: Record<ReturnProgress, string> = {
+  WAITING: 'Chờ giao bù', PARTIAL: 'Giao bù một phần', COMPLETED: 'Hoàn thành', RETURNED: 'Đã trả, không giao bù',
+}
 
 export const RECEIPT_STATUS_LABEL: Record<ReceiptStatus, string> = {
   DRAFT: 'Nháp',
@@ -57,6 +61,8 @@ const IMPORT_COLUMN_LABEL: Record<string, string> = {
   LotNumber: 'Số lô nhà sản xuất',
   ExpiryDate: 'Hạn dùng',
   ManufactureDate: 'Ngày sản xuất',
+  RejectedQuantity: 'Số lượng lỗi / hỏng',
+  QualityNote: 'Ghi chú chất lượng',
 }
 
 /** Known server messages of the Excel check (and of manual receiving) in Vietnamese; unknown ones stay as the server wrote them. */

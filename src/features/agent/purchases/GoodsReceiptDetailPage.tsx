@@ -7,7 +7,7 @@ import QuantityDisplay from '@/components/ui/QuantityDisplay'
 import PackagingDescription from '@/components/ui/PackagingDescription'
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, CheckCircle2, Pencil, Plus, Trash2 } from 'lucide-react';
+import { CheckCircle2, PackageMinus, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { usePageHeader } from '@/context/PageHeaderContext';
 import { useToast } from '@/context/ToastContext';
 import { describeError } from '@/api/client';
@@ -25,6 +25,8 @@ import { RECEIPTS_BASE, RECEIPT_SOURCE_LABEL, RECEIPT_STATUS_BADGE_CLASS, RECEIP
 import DateInput, { DateTimeInput } from '@/components/ui/DateInput'
 
 import ApprovalHistory from './ApprovalHistory'
+import ReceiptQualityView from './ReceiptQualityView'
+import RejectedGoodsModal from './RejectedGoodsModal'
 
 type Dialog = null | 'confirm' | 'reject' | 'cancel' | 'delete'
 
@@ -39,6 +41,7 @@ export default function GoodsReceiptDetailPage() {
   const { has } = usePermission()
   const canApproveReceipt = currentRole === 'agent'
   const [correction, setCorrection] = useState<'return' | 'reverse' | null>(null)
+  const [handlingItemId, setHandlingItemId] = useState<string | null>(null)
 
   const [receipt, setReceipt] = useState<GoodsReceipt | null>(null)
   const [loading, setLoading] = useState(true)
@@ -113,6 +116,8 @@ export default function GoodsReceiptDetailPage() {
   const rejected = receipt.status === 'REJECTED'
   const editable = receipt.status === 'DRAFT' || rejected
   const plannedItems = editable ? receipt.plannedItems ?? [] : []
+  const hasReceivedItems = receipt.items.length > 0
+  const pendingRejectedItems = receipt.items.filter(item => (item.rejectedQuantity ?? 0) > (item.returnedRejectedQuantity ?? 0))
   const pendingApproval = receipt.status === 'PENDING_APPROVAL'
   const mayPostDirectly = has('GOODS_RECEIPTS.CONFIRM') && (receipt.purchasePlanId
     ? currentRole === 'agent' || currentRole === 'sales_staff'
@@ -121,11 +126,6 @@ export default function GoodsReceiptDetailPage() {
 
   return (
     <div className="max-w-[1600px] mx-auto flex flex-col gap-space-lg p-space-md">
-      {receipt.status === 'CONFIRMED' && (currentRole === 'agent' || currentRole === 'admin') &&
-        <PermissionAction codes={['GOODS_RECEIPTS.CONFIRM']}><div className="flex flex-wrap justify-end gap-3">
-          <button type="button" className="rounded-lg border px-3 py-2" onClick={() => setCorrection('return')}>Trả hàng nhà cung cấp</button>
-          {!receipt.corrections?.length && <button type="button" className="rounded-lg border px-3 py-2 text-rose-700" onClick={() => setCorrection('reverse')}>Đảo phiếu nhập</button>}
-        </div></PermissionAction>}
       {!!receipt.corrections?.length && <ul className="flex flex-wrap gap-3 text-sm">
         {receipt.corrections.map(move => <li key={move.id}>
           <Link className="text-emerald-700 underline" to={`/agent/inventory/history?movementId=${move.id}`}>
@@ -136,15 +136,29 @@ export default function GoodsReceiptDetailPage() {
       </ul>}
       {correction && <ReceiptCorrectionModal receipt={receipt} reverse={correction === 'reverse'} onClose={() => setCorrection(null)}
         onSaved={number => { setCorrection(null); showToast(`Đã ghi biến động ${number}`, 'success'); void load() }} />}
+      {handlingItemId && <RejectedGoodsModal receipt={receipt} onClose={() => setHandlingItemId(null)}
+        onSaved={updated => {setReceipt(updated);setHandlingItemId(null);showToast('Đã ghi nhận xử lý hàng lỗi.', 'success')}} />}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3 flex-wrap">
-          <Link to={RECEIPTS_BASE} className="inline-flex items-center gap-1 text-sm font-medium text-slate-600 hover:text-slate-900">
-            <ArrowLeft size={16} /> Danh sách phiếu nhập
-          </Link>
           <span className="font-mono font-bold text-slate-900">{receipt.receiptNumber}</span>
           <span className={`text-[11px] font-bold px-2 py-0.5 rounded uppercase tracking-wide ${RECEIPT_STATUS_BADGE_CLASS[receipt.status]}`}>{RECEIPT_STATUS_LABEL[receipt.status]}</span>
           <span className="text-xs text-slate-500">{RECEIPT_SOURCE_LABEL[receipt.sourceType] ?? receipt.sourceType}</span>
         </div>
+        {receipt.status === 'CONFIRMED' && (currentRole === 'agent' || currentRole === 'admin') &&
+          <PermissionAction codes={['GOODS_RECEIPTS.CONFIRM']}>
+            <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
+              {pendingRejectedItems.length > 0 && <button type="button" disabled={busy} onClick={() => setHandlingItemId('all')}
+                className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 text-sm font-semibold text-amber-800"><PackageMinus size={16} /> Xử lý hàng lỗi</button>}
+              {receipt.items.some(item => item.baseQuantity > 0) && <button type="button" disabled={busy} onClick={() => setCorrection('return')}
+                className="inline-flex h-10 items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-emerald-200 bg-emerald-50 px-4 text-sm font-semibold text-emerald-700 shadow-sm transition-colors hover:border-emerald-300 hover:bg-emerald-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50">
+                <PackageMinus size={16} aria-hidden="true" /> Trả hàng đã nhập kho
+              </button>}
+              {!receipt.corrections?.length && !receipt.items.some(item => (item.returnedRejectedQuantity ?? 0) > 0) && <button type="button" disabled={busy} onClick={() => setCorrection('reverse')}
+                className="inline-flex h-10 items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-rose-200 bg-white px-4 text-sm font-semibold text-rose-700 shadow-sm transition-colors hover:border-rose-300 hover:bg-rose-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50">
+                <RotateCcw size={16} aria-hidden="true" /> Đảo phiếu nhập
+              </button>}
+            </div>
+          </PermissionAction>}
         {editable && (
           <div className="flex flex-wrap items-center gap-2">
             <PermissionAction codes={["GOODS_RECEIPTS.DELETE"]}><button type="button" onClick={() => setDialog('delete')} className="h-10 px-3 rounded-lg border border-rose-200 bg-white text-rose-700 hover:bg-rose-50 text-sm font-medium shadow-sm">
@@ -253,6 +267,10 @@ export default function GoodsReceiptDetailPage() {
         </div>
       </div>
 
+      {receipt.originalReceiptId && <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900">
+        Phiếu nhập giao bù · Phiếu nhập gốc: <Link className="font-mono underline" to={`${RECEIPTS_BASE}/${receipt.originalReceiptId}`}>{receipt.originalReceiptNumber}</Link>.
+        {' '}Hàng đạt sẽ tự cập nhật vào yêu cầu giao bù khi xác nhận.
+      </div>}
       {receipt.status === 'CONFIRMED' ? (
         <div className="text-sm text-emerald-900 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2">
           Phiếu đã nhập kho: các lô được tạo hoặc cộng thêm và một phiếu kho nhập đã ghi sổ. Phiếu đã xác nhận không sửa hay hủy được; nếu nhập sai, dùng{' '}
@@ -267,7 +285,23 @@ export default function GoodsReceiptDetailPage() {
         </div>
       ) : null}
 
-      <div className="bg-surface-container-lowest rounded-xl border border-outline-variant shadow-sm overflow-hidden">
+      {hasReceivedItems && <ReceiptQualityView posted={receipt.status === 'CONFIRMED'} lines={receipt.items.map(item => ({
+        id: item.id, productId: item.storeProductId, productName: item.productName, sku: item.sku,
+        packaging: item.packagingName || item.unitName, received: item.receivedQuantity, rejected: item.rejectedQuantity ?? 0,
+        returnedRejected: item.returnedRejectedQuantity ?? 0, replacementRequested: item.replacementRequestedQuantity ?? 0,
+        lot: item.supplierLotNumber, expiry: item.expiryDate, manufacture: item.manufacturingDate,
+        qualityNote: item.qualityNote, amount: item.lineTotalAmount,
+      }))} headerAction={editable && <PermissionAction codes={['GOODS_RECEIPTS.ADD_ITEM']}><button type="button" onClick={() => setLineEditor('new')} className="inline-flex h-9 items-center gap-2 rounded-lg bg-emerald-600 px-3 text-sm font-medium text-white"><Plus size={16} /> Thêm lô / dòng hàng</button></PermissionAction>}
+        actions={editable ? line => {
+          const item = receipt.items.find(entry => entry.id === line.id)!
+          return <>
+            <PermissionAction codes={['GOODS_RECEIPTS.UPDATE']}><button type="button" aria-label={`Sửa lô ${line.lot || line.productName}`} className="rounded-lg border border-outline-variant px-3 py-2 text-sm" onClick={() => setLineEditor(item)}>Sửa lô</button></PermissionAction>
+            <PermissionAction codes={['GOODS_RECEIPTS.DELETE']}><button type="button" aria-label={`Xóa lô ${line.lot || line.productName}`} className="rounded-lg border border-rose-200 px-3 py-2 text-sm text-rose-700" onClick={() => setItemToRemove(item)}>Xóa lô</button></PermissionAction>
+          </>
+        } : receipt.status === 'CONFIRMED' ? line => (line.rejected - (line.returnedRejected ?? 0) > 0 &&
+          <PermissionAction codes={['GOODS_RECEIPTS.CONFIRM']}><button type="button" onClick={() => setHandlingItemId('all')}
+            className="rounded-lg border border-amber-200 px-3 py-2 text-sm font-medium text-amber-800">Xử lý hàng lỗi lô {line.lot || 'không có số lô'}</button></PermissionAction>) : undefined} />}
+      {(!hasReceivedItems || plannedItems.length > 0) && <div className="bg-surface-container-lowest rounded-xl border border-outline-variant shadow-sm overflow-hidden">
         <div className="flex items-center justify-between px-4 py-3 border-b border-outline-variant">
           <h3 className="font-semibold text-on-surface">Các dòng hàng ({receipt.items.length + plannedItems.length})</h3>
           {editable ? (
@@ -294,7 +328,7 @@ export default function GoodsReceiptDetailPage() {
                 <EmptyTableRow colSpan={editable ? 7 : 6} message={editable ? 'Chưa có dòng hàng. Bấm "Thêm dòng hàng" để nhập sản phẩm.' : 'Phiếu không có dòng hàng.'} />
               ) : (
                 <>
-                  {receipt.items.map((it) => (
+                  {(hasReceivedItems ? [] : receipt.items).map((it) => (
                     <tr key={it.id}>
                       <td className="py-2.5 px-4">
                         <div className="font-medium">{it.productName}</div>
@@ -357,7 +391,7 @@ export default function GoodsReceiptDetailPage() {
             </tbody>
           </table>
         </div>
-      </div>
+      </div>}
 
       {lineEditor !== null ? (
         <ReceiptLineModal

@@ -31,6 +31,7 @@
 
 .modal-panel.receipt-create-panel { max-width: 620px; }
 .modal-panel:has(.receipt-import) { max-width: 680px; }
+.modal-panel:has(.receipt-import-preview) { max-width: 1024px; }
 .modal-body:has(> .route-detail-content > .receipt-import) { display: flex; padding: 0; overflow: hidden; }
 .route-detail-content:has(> .receipt-import) { display: flex; flex: 1; min-height: 0; min-width: 0; }
 

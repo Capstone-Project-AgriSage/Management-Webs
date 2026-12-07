@@ -41,6 +41,8 @@ export default function ReceiptLineModal({ receiptId, purchasePlanId, item, plan
   const [productError, setProductError] = useState('')
   const [packagingId, setPackagingId] = useState(item?.productPackagingId ?? plannedItem?.productPackagingId ?? '')
   const [quantity, setQuantity] = useState(item ? String(item.receivedQuantity) : plannedItem?.suggestedPurchaseQuantity ? String(plannedItem.suggestedPurchaseQuantity) : '')
+  const [rejectedQuantity, setRejectedQuantity] = useState(String(item?.rejectedQuantity ?? 0))
+  const [qualityNote, setQualityNote] = useState(item?.qualityNote ?? '')
   const [cost, setCost] = useState(item ? String(item.purchaseUnitCost) : plannedItem?.estimatedUnitCost == null ? '' : String(plannedItem.estimatedUnitCost))
   const [lot, setLot] = useState(item?.supplierLotNumber ?? '')
   const [lotMode, setLotMode] = useState<'manufacturer' | 'existing'>('manufacturer')
@@ -123,6 +125,9 @@ export default function ReceiptLineModal({ receiptId, purchasePlanId, item, plan
   const qty = Number(quantity)
   const unitCost = Number(cost)
   const qtyOk = Number.isInteger(qty) && qty >= 1
+  const rejected = Number(rejectedQuantity)
+  const qualityOk = rejectedQuantity.trim() !== '' && Number.isInteger(rejected) && rejected >= 0 && rejected <= qty
+  const accepted = qty - rejected
   const costOk = /^\d+(\.\d{1,2})?$/.test(cost.trim())
   const needLot = product?.requiresLotTracking ?? false
   const needExpiry = product?.requiresExpiryDate ?? false
@@ -133,6 +138,7 @@ export default function ReceiptLineModal({ receiptId, purchasePlanId, item, plan
   else if (productLoading || !product) problem = 'Đang tải quy định số lô và hạn dùng của sản phẩm...'
   else if (!editing && (!packagingId || !purchasePackagings.some(packaging => packaging.id === packagingId))) problem = 'Chọn quy cách nhập.'
   else if (quantity !== '' && !qtyOk) problem = 'Số lượng phải là số nguyên từ 1 trở lên.'
+  else if (!qualityOk) problem = 'Số lượng lỗi phải là số nguyên từ 0 đến số lượng thực nhận.'
   else if (cost.trim() !== '' && !costOk) problem = 'Đơn giá nhập tối đa 2 chữ số thập phân, không âm.'
   else if (needLot && lotMode === 'existing' && !selectedLotId) problem = 'Chọn lô trùng với số lô và hạn dùng trên hàng thực nhận.'
   else if (needLot && lot.trim() === '') problem = 'Nhập LOT / Batch / Số lô in trên bao bì. Nếu không đọc được, cần xác minh với nhà cung cấp.'
@@ -148,6 +154,8 @@ export default function ReceiptLineModal({ receiptId, purchasePlanId, item, plan
     setBusy(true)
     const body = {
       receivedQuantity: qty,
+      rejectedQuantity: rejected,
+      qualityNote: qualityNote.trim() || null,
       purchaseUnitCost: unitCost,
       supplierLotNumber: lot.trim() || null,
       manufacturingDate: mfg || null,
@@ -302,10 +310,18 @@ export default function ReceiptLineModal({ receiptId, purchasePlanId, item, plan
             </label>
             <input id="rl-note" className={inputClassName} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
           </div>
-        </div>{qtyOk && costOk && conversion > 0 ? (
+        </div>
+        <fieldset className="space-y-3 rounded-xl border border-outline-variant p-4" disabled={busy}>
+          <legend className="px-1 text-sm font-semibold">Kiểm nhận chất lượng lô</legend>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-1"><label htmlFor="rl-rejected" className="text-sm font-medium">Số lượng lỗi / hỏng</label><input id="rl-rejected" type="number" min={0} max={qtyOk ? qty : undefined} step={1} className={inputClassName} value={rejectedQuantity} onChange={event => setRejectedQuantity(event.target.value)} /></div>
+            <div className="space-y-1"><label htmlFor="rl-quality-note" className="text-sm font-medium">Ghi chú chất lượng</label><input id="rl-quality-note" className={inputClassName} maxLength={500} value={qualityNote} onChange={event => setQualityNote(event.target.value)} placeholder="Ví dụ: rách bao, ẩm mốc; giữ riêng chờ xử lý" /></div>
+          </div>
+          {qtyOk && qualityOk && <p className="text-sm"><span className="font-semibold text-emerald-600">{formatQty(accepted)} quy cách đạt</span> sẽ nhập kho. <span className="font-semibold text-rose-600">{formatQty(rejected)} quy cách lỗi</span> ghi nhận riêng, chờ xử lý.</p>}
+        </fieldset>{qtyOk && qualityOk && costOk && conversion > 0 ? (
           <p className="text-sm text-slate-700 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
-            Nhập <strong>{formatQty(qty * conversion)}</strong> {unitLabel(baseUnit ?? '')} vào kho
-            {' · '}thành tiền <strong>{formatVnd(qty * unitCost)}</strong>
+            Nhập <strong>{formatQty(accepted * conversion)}</strong> {unitLabel(baseUnit ?? '')} hàng đạt vào kho
+            {' · '}thành tiền <strong>{formatVnd(accepted * unitCost)}</strong>
             {' · '}giá vốn <strong>{formatVnd(unitCost / conversion)}</strong>/{unitLabel(baseUnit ?? '') || 'đơn vị cơ sở'}
           </p>
         ) : null}{problem ? (
