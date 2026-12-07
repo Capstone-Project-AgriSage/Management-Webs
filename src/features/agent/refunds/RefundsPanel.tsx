@@ -8,7 +8,6 @@ import { useToast } from '@/context/ToastContext'
 import { describeError } from '@/api/client'
 import { paymentsApi } from '@/api/paymentsApi'
 import { refundsApi, type Refund, type RefundMethod } from '@/api/refundsApi'
-import type { PaymentListItem } from '@/api/customersApi'
 import ConfirmModal from '@/components/ui/ConfirmModal'
 import DetailModal from '@/components/ui/DetailModal'
 import { formatVnd } from '@/utils/money'
@@ -38,8 +37,8 @@ const MAX_PROOF_BYTES = 3 * 1024 * 1024
 
 /**
  * Refunds of a return or of a cancelled order. Staff pay the customer back outside the system (cash or bank
- * transfer) and record it here: a refund is PENDING until it is completed (with an optional bank reference and
- * proof image), failed (then a new one is created) or cancelled.
+ * transfer) and record it here: a refund is PENDING until completed, failed or cancelled.
+ * Bank-transfer refunds of returned goods require a transaction reference and proof image.
  */
 export default function RefundsPanel({ scope, refunds, refundable, canManage, onChanged, title = 'Các khoản hoàn tiền' }: RefundsPanelProps) {
   const { showToast } = useToast()
@@ -204,16 +203,18 @@ function NoteDialog({
 
 function CompleteRefundModal({ scope, refund, onClose, onDone }: { scope: RefundScope; refund: Refund; onClose: () => void; onDone: () => void }) {
   const { showToast } = useToast()
-  const [reference, setReference] = useState('')
+  const [reference, setReference] = useState(refund.externalReference ?? '')
   const [note, setNote] = useState('')
   const [proofUrl, setProofUrl] = useState<string | null>(null)
   const [proofName, setProofName] = useState<string | null>(null)
   const [uploading, setUploading] = useState(false)
   const [busy, setBusy] = useState(false)
   const fileInput = useRef<HTMLInputElement>(null)
+  const needsBankProof = scope.kind === 'return' && refund.refundMethod === 'BANK_TRANSFER'
 
   const upload = async (file: File | null) => {
     if (!file) return
+    setProofUrl(null)
     if (!file.type.startsWith('image/') || file.size > MAX_PROOF_BYTES) {
       showToast('Chứng từ phải là ảnh (jpg, png, webp) tối đa 3 MB', 'warning')
       return
@@ -224,13 +225,14 @@ function CompleteRefundModal({ scope, refund, onClose, onDone }: { scope: Refund
       setProofUrl(res.url)
       setProofName(file.name)
     } catch (err) {
-      showToast(describeError(err, 'Không tải được ảnh chứng từ; bạn vẫn có thể ghi nhận hoàn tiền không kèm ảnh'), 'error')
+      showToast(describeError(err, 'Không tải được ảnh chứng từ. Vui lòng thử lại.'), 'error')
     } finally {
       setUploading(false)
     }
   }
 
   const submit = async () => {
+    if (busy || uploading || (needsBankProof && (!reference.trim() || !proofUrl))) return
     setBusy(true)
     const body = { externalReference: reference.trim() || null, proofFileUrl: proofUrl, note: note.trim() || null }
     try {
@@ -254,16 +256,16 @@ function CompleteRefundModal({ scope, refund, onClose, onDone }: { scope: Refund
         <button type="button" className="px-4 py-2 rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50 font-medium text-sm shadow-sm disabled:opacity-50" onClick={onClose} disabled={busy}>
           Hủy
         </button>
-        <PermissionAction codes={[scope.kind === 'return' ? 'REFUNDS.COMPLETE_RETURN' : 'REFUNDS.COMPLETE_ORDER']}><button type="button" className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-medium text-sm shadow-sm disabled:opacity-50" onClick={submit} disabled={busy || uploading}>
+        <PermissionAction codes={[scope.kind === 'return' ? 'REFUNDS.COMPLETE_RETURN' : 'REFUNDS.COMPLETE_ORDER']}><button type="button" className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-medium text-sm shadow-sm disabled:opacity-50" onClick={submit} disabled={busy || uploading || (needsBankProof && (!reference.trim() || !proofUrl))}>
           {busy ? 'Đang ghi...' : 'Đã hoàn tiền'}
         </button></PermissionAction>
       </div>} bodyClassName="space-y-4"><div className="space-y-1">
           <label className="text-sm font-medium text-slate-700" htmlFor="rf-ref">
-            Mã giao dịch / số chứng từ (không bắt buộc)
+            Mã giao dịch / số chứng từ {needsBankProof ? '*' : '(không bắt buộc)'}
           </label>
           <input id="rf-ref" className={inputClassName} maxLength={200} value={reference} onChange={(e) => setReference(e.target.value)} placeholder="Ví dụ: mã chuyển khoản ngân hàng" />
         </div><div className="space-y-1">
-          <label className="text-sm font-medium text-slate-700">Ảnh chứng từ (không bắt buộc)</label>
+          <label htmlFor="rf-proof" className="text-sm font-medium text-slate-700">Ảnh chứng từ {needsBankProof ? '*' : '(không bắt buộc)'}</label>
           <div className="flex items-center gap-3">
             <input ref={fileInput} id="rf-proof" type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={(e) => upload(e.target.files?.[0] ?? null)} />
             <button type="button" className="h-9 px-3 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-sm font-medium shadow-sm disabled:opacity-50" onClick={() => fileInput.current?.click()} disabled={uploading || busy}>
@@ -284,7 +286,8 @@ function CompleteRefundModal({ scope, refund, onClose, onDone }: { scope: Refund
 
 function RequestRefundModal({ scope, remaining, onClose, onDone }: { scope: RefundScope; remaining: number | null; onClose: () => void; onDone: () => void }) {
   const { showToast } = useToast()
-  const [payments, setPayments] = useState<PaymentListItem[]>([])
+  const [payments, setPayments] = useState<{ id: string; paymentNumber: string; paymentMethod: string; amount: number; refundMethod?: RefundMethod }[]>([])
+  const [paymentError, setPaymentError] = useState('')
   const [paymentId, setPaymentId] = useState('')
   const [method, setMethod] = useState<RefundMethod>('CASH')
   const [amount, setAmount] = useState(remaining !== null ? String(remaining) : '')
@@ -294,15 +297,19 @@ function RequestRefundModal({ scope, remaining, onClose, onDone }: { scope: Refu
 
   useEffect(() => {
     let cancelled = false
-    paymentsApi
-      .getOrderPayments(scope.orderId)
-      .then((summary) => {
+    const load = scope.kind === 'return'
+      ? refundsApi.returnPayments(scope.returnId).then(rows => rows.map(p => ({ id: p.paymentId, paymentNumber: p.paymentNumber, paymentMethod: p.paymentMethod, amount: p.availableAmount, refundMethod: p.refundMethod })))
+      : paymentsApi.getOrderPayments(scope.orderId).then(summary => summary.payments.filter(p => p.status === 'PAID' || p.status === 'PARTIALLY_REFUNDED'))
+    load.then((paid) => {
         if (cancelled) return
-        const paid = summary.payments.filter((p) => p.status === 'PAID' || p.status === 'PARTIALLY_REFUNDED')
         setPayments(paid)
-        if (scope.kind === 'order' && paid.length > 0) setPaymentId(paid[0].id)
+        if (paid.length > 0) {
+          setPaymentId(paid[0].id)
+          if (scope.kind === 'return') setAmount(String(Math.min(remaining ?? paid[0].amount, paid[0].amount)))
+        }
+        else setPaymentError('Không có giao dịch gốc còn tiền được hoàn. Kiểm tra lại thanh toán của đơn hàng.')
       })
-      .catch(() => undefined)
+      .catch(error => { if (!cancelled) setPaymentError(describeError(error, 'Không tải được giao dịch gốc. Vui lòng đóng và mở lại.')) })
     return () => {
       cancelled = true
     }
@@ -310,14 +317,17 @@ function RequestRefundModal({ scope, remaining, onClose, onDone }: { scope: Refu
   }, [scope.orderId, scope.kind])
 
   const value = Number(amount)
+  const selected = payments.find(p => p.id === paymentId)
+  const effectiveMethod = scope.kind === 'return' ? selected?.refundMethod ?? 'CASH' : method
   const amountOk = /^\d+(\.\d{1,2})?$/.test(amount.trim()) && value > 0 && (remaining === null || value <= remaining)
-  const paymentOk = scope.kind === 'return' || paymentId !== ''
+    && (scope.kind !== 'return' || value <= (selected?.amount ?? 0))
+  const paymentOk = paymentId !== ''
   const canSubmit = !busy && amountOk && paymentOk
 
   const submit = async () => {
     if (!canSubmit) return
     setBusy(true)
-    const body = { refundMethod: method, amount: value, originalPaymentId: paymentId || null, externalReference: reference.trim() || null, note: note.trim() || null }
+    const body = { refundMethod: effectiveMethod, amount: value, originalPaymentId: paymentId || null, externalReference: reference.trim() || null, note: note.trim() || null }
     try {
       if (scope.kind === 'return') await refundsApi.requestForReturn(scope.returnId, body)
       else await refundsApi.requestForOrder(scope.orderId, { ...body, originalPaymentId: paymentId })
@@ -347,7 +357,7 @@ function RequestRefundModal({ scope, remaining, onClose, onDone }: { scope: Refu
             <label className="text-sm font-medium text-slate-700" htmlFor="rq-method">
               Hình thức hoàn
             </label>
-            <Select id="rq-method" className={inputClassName} value={method} onChange={(e) => setMethod(e.target.value as RefundMethod)}>
+            <Select id="rq-method" className={inputClassName} value={effectiveMethod} disabled={scope.kind === 'return'} onChange={(e) => setMethod(e.target.value as RefundMethod)}>
               {(Object.keys(REFUND_METHOD_LABEL) as RefundMethod[]).map((m) => (
                 <option key={m} value={m}>
                   {REFUND_METHOD_LABEL[m]}
@@ -363,19 +373,22 @@ function RequestRefundModal({ scope, remaining, onClose, onDone }: { scope: Refu
           </div>
         </div><div className="space-y-1">
           <label className="text-sm font-medium text-slate-700" htmlFor="rq-pay">
-            Hoàn cho khoản thanh toán {scope.kind === 'order' ? '*' : '(không bắt buộc)'}
+            Hoàn cho giao dịch thanh toán gốc *
           </label>
-          <Select id="rq-pay" className={inputClassName} value={paymentId} onChange={(e) => setPaymentId(e.target.value)}>
-            {scope.kind === 'return' ? <option value="">Không chọn</option> : payments.length === 0 ? <option value="">Đang tải...</option> : null}
+          <Select id="rq-pay" className={inputClassName} value={paymentId} onChange={(e) => {
+            setPaymentId(e.target.value)
+            if (scope.kind === 'return') { const cap = payments.find(p => p.id === e.target.value)?.amount ?? 0; setAmount(String(Math.min(remaining ?? cap, cap))) }
+          }}>
+            {payments.length === 0 ? <option value="">Chưa có giao dịch để chọn</option> : null}
             {payments.map((p) => (
               <option key={p.id} value={p.id}>
-                {p.paymentNumber} · {p.paymentMethod === 'CASH' ? 'Tiền mặt' : 'payOS'} · {formatVnd(p.amount)}
+                {p.paymentNumber} · {p.paymentMethod === 'CASH' ? 'Tiền mặt' : p.paymentMethod === 'PAYOS' ? 'payOS' : 'Chuyển khoản'} · tối đa {formatVnd(p.amount)}
               </option>
             ))}
           </Select>
-        </div>{amount !== '' && !amountOk ? (
+        </div>{paymentError && <p role="alert" className="text-sm text-rose-700">{paymentError}</p>}{scope.kind === 'return' && <p className="text-sm text-slate-600">Giảm công nợ trước, chỉ hoàn phần đã thanh toán. Hình thức hoàn theo giao dịch gốc; hoàn chuyển khoản cần ảnh chứng từ và mã giao dịch.</p>}{amount !== '' && !amountOk ? (
           <p className="text-sm text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2" role="alert">
-            {remaining !== null && value > remaining ? `Tối đa ${formatVnd(remaining)}.` : 'Số tiền phải lớn hơn 0, tối đa 2 chữ số thập phân.'}
+            {remaining !== null && value > remaining ? `Tối đa ${formatVnd(remaining)}.` : scope.kind === 'return' && selected && value > selected.amount ? `Giao dịch đã chọn chỉ còn được hoàn tối đa ${formatVnd(selected.amount)}.` : 'Số tiền phải lớn hơn 0, tối đa 2 chữ số thập phân.'}
           </p>
         ) : null}<div className="grid grid-cols-2 gap-3">
           <div className="space-y-1">

@@ -163,6 +163,7 @@ function useNavConfig() {
   const items: NavItem[] = [
     { label: 'Tổng quan', to: '/delivery', icon: 'dashboard' },
     { label: 'Danh sách giao hàng', to: '/delivery/deliveries', icon: 'local_shipping' },
+      { label: 'Lấy hàng trả/đổi', to: '/delivery/pickups', icon: 'assignment_return' },
   ]
   return { groups: [{ title: '', items }], brandIcon: 'eco', brandLabel: 'Delivery', hubLabel: user.hubName }
 }

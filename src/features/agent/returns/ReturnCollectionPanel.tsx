@@ -93,7 +93,7 @@ export default function ReturnCollectionPanel<T = SalesReturn>({ ret, busy, run,
     <section className="space-y-3 rounded-xl border border-outline-variant bg-surface-container-lowest p-4" aria-label={act.text.region}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="font-semibold">{act.text.title}: {act.text.methodLabel[method]}</h3>
-        {changeable && (
+        {changeable && (actions || method === 'STORE_DROP_OFF') && (
           <PermissionAction codes={[act.changeCode]}>
             {method === 'STAFF_PICKUP'
               ? <button type="button" disabled={busy} onClick={() => setDialog('drop-off')} className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50">{act.text.dropOff}</button>

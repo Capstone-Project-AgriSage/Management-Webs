@@ -83,6 +83,8 @@ import SalesSettingsPage from '@/features/sales/settings/SettingsPage'
 import DeliveryDashboardPage from '@/features/delivery/dashboard/DashboardPage'
 import DeliveriesPage from '@/features/delivery/deliveries/DeliveriesPage'
 import DeliveryDetailPage from '@/features/delivery/deliveries/DeliveryDetailPage'
+import ReturnPickupsPage from '@/features/delivery/pickups/ReturnPickupsPage'
+import ReturnPickupDetailPage from '@/features/delivery/pickups/ReturnPickupDetailPage'
 
 // Load chart libraries only when a detailed report is opened.
 const AgentDeliveryReportsPage = lazy(() => import('@/features/agent/deliveries/DeliveryReportsPage'))
@@ -440,6 +442,11 @@ export const router = createBrowserRouter([
           },
 
           // --- DELIVERY ROUTES ---
+          {
+            path: 'delivery/pickups',
+            element: <RequireRole role="delivery_staff"><DetailListLayout><ReturnPickupsPage /></DetailListLayout></RequireRole>,
+            children: [{ path: ':id', element: <DetailRoute><ReturnPickupDetailPage /></DetailRoute> }],
+          },
           {
             path: 'delivery',
             element: <RequireRole role="delivery_staff"><DeliveryDashboardPage /></RequireRole>,

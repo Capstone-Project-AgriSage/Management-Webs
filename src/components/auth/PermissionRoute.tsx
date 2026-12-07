@@ -44,6 +44,7 @@ const routes: [RegExp, string[]][] = [
   [/\/inventory\/replenishment/, ['REPLENISHMENT.READ']],
   [/\/inventory\/seasonal-rules/, ['SEASONAL_RULES.READ']],
   [/\/inventory/, ['INVENTORY.READ']],
+  [/^\/delivery\/pickups(?:\/|$)/, ['RETURN_PICKUPS.READ']],
   [/\/deliveries/, ['DELIVERIES.READ']],
   [/\/purchases\/suppliers/, ['SUPPLIERS.READ']],
   [/\/purchases\/receipts/, ['GOODS_RECEIPTS.READ']],
