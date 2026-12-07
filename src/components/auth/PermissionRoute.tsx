@@ -19,6 +19,8 @@ const routes: [RegExp, string[]][] = [
   [/^\/admin\/audit-logs|\/activity-log$/, ['AUDIT.READ']],
   // Simulated SMS with their codes ("Tin nhắn hệ thống"): Admin only, not delegable.
   [/^\/admin\/system-messages/, ['SYSTEM_MESSAGES.READ']],
+  // The store's details: Admin page; the Store Owner and Sales Staff see the same panel inside "Cài đặt".
+  [/^\/admin\/store(?:\/|$)/, ['STORE.READ']],
   [/^\/admin\/credit-config/, ['CUSTOMER_GROUPS.READ', 'CREDIT_TIERS.READ']],
   [/\/(admin|agent)\/articles(?:\/|$)/, ['ARTICLES.READ']],
   [/\/contact-requests(?:\/|$)/, ['CONTACT_REQUESTS.READ']],
