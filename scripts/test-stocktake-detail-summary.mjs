@@ -317,5 +317,3 @@ try {
   await readOnly.context.close()
   console.log('PASS Quick match: individual/product/page selection, cross-page batch save, partial bags, manual-count protection, stale exclusion and read-only/blind permissions')
 } finally { await browser.close() }
-
-
