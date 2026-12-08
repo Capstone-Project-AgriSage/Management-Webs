@@ -58,16 +58,19 @@ export const exchangesApi = {
  completeRefund: (id: string, data: { settlementReference: string; refundProofUrl: string }) => post<Exchange>(`${base}/${id}/complete-refund`, data),
 }
 export const isOneTrip = (e: Exchange) => e.settlement?.oneTrip === true
+// A CREDIT original: what the replacement order still lacks becomes debt when it is delivered, nothing is paid by payOS.
+export const isCreditOriginal = (e: Exchange) => e.settlement?.originalSettlement === 'CREDIT'
+export const payOsDue = (e: Exchange) => (isCreditOriginal(e) ? 0 : e.replacement?.remainingToPay ?? 0)
 // The label of a COMPLETED exchange at home follows its replacement order (EXCHANGES.md: derived, no extra status).
 export function exchangeProgress(e: Exchange): string {
  if (isOneTrip(e)) {
-  if (e.status === 'APPROVED' && e.replacement) return e.replacement.remainingToPay > 0 ? 'Chờ khách thanh toán chênh lệch' : 'Chờ giao đổi tại nhà'
+  if (e.status === 'APPROVED' && e.replacement) return payOsDue(e) > 0 ? 'Chờ khách thanh toán chênh lệch' : 'Chờ giao đổi tại nhà'
   if (e.status === 'REJECTED' && e.settlement?.doorFailureReason) return 'Không đổi được tại nhà'
   if (e.status === 'COMPLETED' && (e.settlement?.transferDue ?? 0) > 0) return 'Hoàn thành – chờ chuyển khoản hoàn'
   return exchangeStatus[e.status]
  }
  if (e.status !== 'COMPLETED' || e.method !== 'AT_HOME' || !e.replacement) return exchangeStatus[e.status]
- if (e.replacement.remainingToPay > 0) return 'Chờ khách thanh toán chênh lệch'
+ if (payOsDue(e) > 0) return 'Chờ khách thanh toán chênh lệch'
  if (e.replacement.orderStatus !== 'COMPLETED') return 'Đã quyết toán – đang giao hàng mới'
  return exchangeStatus.COMPLETED
 }
