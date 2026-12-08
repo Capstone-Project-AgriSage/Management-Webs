@@ -162,23 +162,43 @@ export interface ReceiptImportRow {
   approvalReasons?: string[]
 }
 
+export interface ReceiptImportHeader extends ReceiptHeaderInput {
+  idempotencyKey?: string
+  overrideDeliveryReference?: boolean
+  confirmNewDelivery?: boolean
+  newDeliveryReason?: string | null
+}
+export interface ReceiptImportPreviousReceipt {
+  id: string
+  receiptNumber: string
+  status: ReceiptStatus
+  receivedAt: string
+  lines: { productName: string; receivedQuantity: number; acceptedQuantity: number; unitName: string }[]
+}
+
 export interface ReceiptImportPreview {
   replacementReturnNumber?: string | null
   originalReceiptNumber?: string | null
   supplierName?: string | null
   planNumber?: string | null
-  header?: ReceiptHeaderInput
+  header?: ReceiptImportHeader
   fileName: string | null
   rowCount: number
   validRowCount: number
   subtotalAmount: number
   rows: ReceiptImportRow[]
   duplicateInvoiceReceiptNumber?: string | null
+  duplicateDeliveryReceipt?: ReceiptImportPreviousReceipt | null
+  similarContentReceipt?: ReceiptImportPreviousReceipt | null
 }
 
-function importForm(header: ReceiptHeaderInput, file: File): FormData {
+function importForm(header: ReceiptImportHeader, file: File): FormData {
   const form = new FormData()
   form.append('file', file)
+  if (header.idempotencyKey) form.append('idempotencyKey', header.idempotencyKey)
+  if (header.overrideDeliveryReference) form.append('overrideDeliveryReference', 'true')
+  if (header.confirmNewDelivery) form.append('confirmNewDelivery', 'true')
+  if (header.newDeliveryReason) form.append('newDeliveryReason', header.newDeliveryReason)
   if (header.supplierId) form.append('supplierId', header.supplierId)
   if (header.receivedAt) form.append('receivedAt', header.receivedAt)
   if (header.supplierInvoiceNumber) form.append('supplierInvoiceNumber', header.supplierInvoiceNumber)
@@ -246,10 +266,10 @@ export const goodsReceiptsApi = {
     apiBlob('/api/goods-receipts/import-template' + toQuery(params)),
 
   /** Nothing is saved: every row is checked like manual entry. */
-  previewImport: (header: ReceiptHeaderInput, file: File, signal?: AbortSignal) =>
+  previewImport: (header: ReceiptImportHeader, file: File, signal?: AbortSignal) =>
     api<ReceiptImportPreview>('/api/goods-receipts/import/preview', { method: 'POST', body: importForm(header, file), signal }),
 
   /** Creates one DRAFT receipt (source EXCEL_TEMPLATE) when every row is valid; 422 with per-row errors otherwise. */
-  importFile: (header: ReceiptHeaderInput, file: File) =>
+  importFile: (header: ReceiptImportHeader & { idempotencyKey: string }, file: File) =>
     api<GoodsReceipt>('/api/goods-receipts/import', { method: 'POST', body: importForm(header, file) }),
 }

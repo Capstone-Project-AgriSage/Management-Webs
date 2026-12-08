@@ -291,7 +291,7 @@ function PlanDetail({ plan, onClose, onReceive, onEdit, onChanged }: {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h4 className="font-semibold">Thông tin kế hoạch</h4>
             {canDownload && <PermissionAction codes={['REPLENISHMENT.READ']}>
-              <button type="button" className={secondary + ' inline-flex items-center gap-2 text-primary'} disabled={busy} onClick={() => void downloadOrder()}><Download size={16} aria-hidden="true" />Tải đơn đặt hàng</button>
+              <button type="button" className={secondary + ' inline-flex items-center gap-2 text-primary'} disabled={busy} onClick={() => void downloadOrder()}><Download size={16} aria-hidden="true" />{plan.status === 'PARTIALLY_RECEIVED' ? 'Tải Excel đợt tiếp theo' : 'Tải đơn đặt hàng'}</button>
             </PermissionAction>}
           </div>
           <dl className="grid grid-cols-1 gap-4 text-sm sm:grid-cols-3">

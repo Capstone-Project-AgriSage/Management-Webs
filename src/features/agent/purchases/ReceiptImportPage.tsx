@@ -13,6 +13,7 @@ import { useDetailBusy } from '@/hooks/useDetailBusy'
 import { formatDate, formatQty } from '@/utils/units'
 import { RECEIPTS_BASE, importColumnLabel, receiptApprovalReasonLabel, translateImportMessage } from './receiptLabels'
 import ReceiptQualityView from './ReceiptQualityView'
+import ReceiptImportDeliveryGuard from './ReceiptImportDeliveryGuard'
 
 const MAX_BYTES = 2 * 1024 * 1024
 const secondaryButton = 'inline-flex items-center justify-center gap-2 rounded-lg border border-outline-variant px-3 py-2 text-sm font-medium text-on-surface hover:bg-surface-container-low disabled:opacity-50'
@@ -69,6 +70,13 @@ function ReceiptImportForm({ pinnedPlan, pinnedReplacement }: { pinnedPlan: stri
   const navigate = useNavigate()
   const fileInput = useRef<HTMLInputElement>(null)
   const submitting = useRef(false)
+  // Freeze the key once submitted; network retries keep the same delivery identity.
+  const importSessionKey = useRef<string | null>(null)
+  const [deliveryOverride, setDeliveryOverride] = useState<string | undefined>()
+  const [deliveryReferenceDirty, setDeliveryReferenceDirty] = useState(false)
+  const [previewRevision, setPreviewRevision] = useState(0)
+  const [confirmNewDelivery, setConfirmNewDelivery] = useState(false)
+  const [newDeliveryReason, setNewDeliveryReason] = useState('')
   const [file, setFile] = useState<File | null>(null)
   const [fileProblem, setFileProblem] = useState('')
   const [checkingEnabled, setCheckingEnabled] = useState(false)
@@ -77,11 +85,13 @@ function ReceiptImportForm({ pinnedPlan, pinnedReplacement }: { pinnedPlan: stri
   useDetailBusy(creating)
 
   // The workbook owns the receipt header. A plan link only constrains the expected plan.
-  const header = useMemo(() => ({ supplierId: '', purchasePlanId: pinnedPlan || undefined, replacementReturnId: pinnedReplacement || undefined }), [pinnedPlan, pinnedReplacement])
+  const header = useMemo(() => ({ supplierId: '', purchasePlanId: pinnedPlan || undefined, replacementReturnId: pinnedReplacement || undefined,
+    ...(deliveryOverride !== undefined ? { overrideDeliveryReference: true, supplierDeliveryReference: deliveryOverride } : {}),
+  }), [pinnedPlan, pinnedReplacement, deliveryOverride])
 
   const check = useMemo(() => canPreview && checkingEnabled && file
-    ? { header, file }
-    : null, [canPreview, checkingEnabled, file, header])
+    ? { header, file, previewRevision }
+    : null, [canPreview, checkingEnabled, file, header, previewRevision])
   const [result, setResult] = useState<{
     check: NonNullable<typeof check>
     preview?: ReceiptImportPreview
@@ -122,9 +132,15 @@ function ReceiptImportForm({ pinnedPlan, pinnedReplacement }: { pinnedPlan: stri
   const sendForApproval = needsApproval && canSubmit
   usePageHeader({ title: 'Nhập hàng từ Excel', subtitle: preview ? 'Kiểm tra thông tin trước khi tạo phiếu nhập hàng' : 'Tạo phiếu nhập hàng từ file Excel' })
   const allValid = !!preview && preview.rowCount > 0 && preview.validRowCount === preview.rowCount
-    && issues.length === 0 && !duplicateInvoice && !current?.problem
+    && issues.length === 0 && !duplicateInvoice && !current?.problem && !deliveryReferenceDirty
+    && (!!preview.header?.supplierDeliveryReference?.trim() || (confirmNewDelivery && (!preview.similarContentReceipt || !!newDeliveryReason.trim())))
 
   function resetFile() {
+    importSessionKey.current = null
+    setDeliveryOverride(undefined)
+    setDeliveryReferenceDirty(false)
+    setConfirmNewDelivery(false)
+    setNewDeliveryReason('')
     setFile(null)
     setCheckingEnabled(false)
     setResult(null)
@@ -162,9 +178,14 @@ function ReceiptImportForm({ pinnedPlan, pinnedReplacement }: { pinnedPlan: stri
     if (!allValid || !check || submitting.current) return
     submitting.current = true
     setCreating(true)
+    importSessionKey.current ??= crypto.randomUUID()
     try {
       const receipt = await goodsReceiptsApi.importFile({
-        ...(preview?.header ?? check.header),
+        ...check.header,
+        ...preview?.header,
+        idempotencyKey: importSessionKey.current,
+        confirmNewDelivery,
+        newDeliveryReason: newDeliveryReason.trim() || undefined,
       }, check.file)
       if (sendForApproval && receipt.status === 'DRAFT') {
         try {
@@ -185,7 +206,9 @@ function ReceiptImportForm({ pinnedPlan, pinnedReplacement }: { pinnedPlan: stri
       const problem = importProblem(error, 'Không tạo được phiếu từ file')
       const newIssues = confirmationIssues(error)
       if (error instanceof ApiError && [400, 404, 409, 422].includes(error.status)) {
-        setResult({ check, preview, problem: newIssues.length ? 'Dữ liệu đã thay đổi. Hãy sửa các dòng bên dưới rồi chọn lại file.' : problem, issues: newIssues })
+        const refreshed = [400, 409].includes(error.status)
+          ? await goodsReceiptsApi.previewImport(check.header, check.file).catch(() => preview) : preview
+        setResult({ check, preview: refreshed, problem: newIssues.length ? 'Dữ liệu đã thay đổi. Hãy sửa các dòng bên dưới rồi chọn lại file.' : problem, issues: newIssues })
       } else {
         showToast(problem, 'error')
       }
@@ -234,7 +257,7 @@ function ReceiptImportForm({ pinnedPlan, pinnedReplacement }: { pinnedPlan: stri
               {file ? 'Thay đổi file' : 'Chọn file Excel'}
             </button>
           </>}
-          <p className="text-sm text-on-surface-variant">Hỗ trợ định dạng .xlsx</p>
+          <p className="text-sm text-on-surface-variant">Hỗ trợ định dạng .xlsx. Có thể dùng lại file cho đợt giao mới; mỗi lần lập phiếu là một đợt nhận riêng.</p>
           {file && <p className="max-w-full break-all text-sm font-medium">{file.name} <span className="font-normal text-on-surface-variant">({Math.max(1, Math.round(file.size / 1024))} KB)</span></p>}
           {validating && <p role="status" className="flex items-center gap-2 text-sm text-on-surface-variant"><LoaderCircle size={16} className="animate-spin" aria-hidden="true" /> Đang kiểm tra file…</p>}
           {!canPreview && <p role="status" className="text-sm text-on-surface-variant">Bạn chưa có quyền kiểm tra file nhập hàng.</p>}
@@ -248,10 +271,11 @@ function ReceiptImportForm({ pinnedPlan, pinnedReplacement }: { pinnedPlan: stri
             </button>
           </PermissionAction>
         </div>
+        <p className="text-xs leading-relaxed text-on-surface-variant">Mẫu Excel gồm 4 sheet: Thông tin đơn hàng, Nhập hàng, Sản phẩm và Hướng dẫn. Điền ô vàng cho đợt giao hiện tại; mỗi lô ghi một dòng. Có thể sửa mã chứng từ ngay ở bước kiểm tra dữ liệu.</p>
       </section>}
-      {(fileProblem || current?.problem || duplicateInvoice) && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800">
-        {fileProblem || current?.problem || ('Hóa đơn hoặc chứng từ giao hàng đã được sử dụng trên phiếu ' + duplicateInvoice + '. Hãy kiểm tra lại chứng từ trong Excel.')}
-        {current?.problem && <span className="mt-1 block">Kiểm tra trang “Thông tin đơn hàng” (mẫu cũ: “Thông tin phiếu nhập”) và “Nhập hàng” trong Excel, lưu rồi chọn lại file.</span>}
+      {(fileProblem || current?.problem || (duplicateInvoice && !preview?.duplicateDeliveryReceipt)) && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800">
+        {fileProblem || current?.problem || ('Chứng từ giao hàng đã được sử dụng trên phiếu ' + duplicateInvoice + '. Cập nhật chứng từ của đợt mới bên dưới.')}
+        {current?.problem && <span className="mt-1 block">Đối chiếu dữ liệu bên dưới. Có thể cập nhật chứng từ ngay trên màn hình; sửa Excel và chọn lại file nếu dòng hàng có lỗi.</span>}
       </p>}
 
       {preview && <>
@@ -268,6 +292,13 @@ function ReceiptImportForm({ pinnedPlan, pinnedReplacement }: { pinnedPlan: stri
             </button>
           </PermissionAction>
         </div>
+        <ReceiptImportDeliveryGuard key={String(preview.header?.supplierDeliveryReference) + ':' + previewRevision}
+          preview={preview} busy={creating || validating} cancelUrl={pinnedPlan ? '/agent/inventory/planning?section=purchase-plans&plan=' + encodeURIComponent(pinnedPlan) : RECEIPTS_BASE}
+          confirmed={confirmNewDelivery} reason={newDeliveryReason}
+          onReferenceChange={setDeliveryReferenceDirty}
+          onApplyReference={value => { importSessionKey.current = null; setDeliveryReferenceDirty(false); setDeliveryOverride(value); setConfirmNewDelivery(false); setNewDeliveryReason(''); setPreviewRevision(version => version + 1) }}
+          onConfirm={value => { importSessionKey.current = null; setConfirmNewDelivery(value); setResult(previous => previous ? { ...previous, problem: undefined } : previous) }}
+          onReason={value => { importSessionKey.current = null; setNewDeliveryReason(value); setResult(previous => previous ? { ...previous, problem: undefined } : previous) }} />
         <section className="space-y-3" aria-labelledby="import-header-title">
           <div className="flex items-center justify-between gap-3">
             <h2 id="import-header-title" className="text-sm font-semibold">Thông tin phiếu nhập</h2>
