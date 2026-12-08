@@ -2,7 +2,7 @@ import Select from '@/components/ui/Select'
 import { Plus, Search, Trash2 } from 'lucide-react'
 import { exchangeField as input, exchangeSecondary, exchangeSection } from './exchangeStyles'
 import { RETURN_WINDOW_DAYS, dayText, partialUnits, policyMessage } from '@/features/agent/returns/returnPolicy'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { exchangesApi, exchangeMethod, exchangeRefundMethod, type Exchange, type Exchangeable, type ExchangeMethod, type ExchangeRefundMethod, type ExchangeRequest, type RefundBank } from '@/api/exchangesApi'
 import type { PickupAddressInput } from '@/api/returnsApi'
 import { api } from '@/api/client'
@@ -35,6 +35,18 @@ export default function ExchangeRequestForm({ orderId, formId, onCreated, onStat
  const [revision, setRevision] = useState(0)
  const [busy, setBusy] = useState(false)
  const [searchBusy, setSearchBusy] = useState(false)
+ const selectionRevision = useRef(0)
+ const excludedFor = (next: Record<string, number>) => new Set((source?.items ?? [])
+  .filter(item => item.sources.some((_, index) => (next[`${item.orderItemId}:${index}`] ?? 0) > 0))
+  .flatMap(item => item.storeProductId ? [item.storeProductId] : []))
+ const excludedProductIds = excludedFor(quantities)
+ const changeQuantities = (next: Record<string, number>) => {
+  selectionRevision.current++
+  const excluded = excludedFor(next)
+  setQuantities(next)
+  setReplacements(current => current.filter(item => !excluded.has(item.storeProductId)))
+  if (product && excluded.has(product.id)) { setProduct(null); setPackagings([]); setPackaging('') }
+ }
  // Exchange at home (EXCHANGES.md): a driver collects the old goods at this address and the replacement is delivered.
  const [method, setMethod] = useState<ExchangeMethod>('IN_STORE')
  const [address, setAddress] = useState<PickupAddressInput>(emptyAddress)
@@ -51,7 +63,7 @@ export default function ExchangeRequestForm({ orderId, formId, onCreated, onStat
  }, [orderId, revision])
  // Store policy: each product comes back in whole selling units over its lots.
  const unitProblems = partialUnits((source?.items ?? []).flatMap(item => item.sources.map((_, index) => ({ orderItemId: item.orderItemId, productName: item.productName, conversionToBase: item.conversionToBase, quantity: quantities[`${item.orderItemId}:${index}`] ?? 0 }))), () => undefined)
- const canSubmit = Object.keys(unitProblems).length === 0 && Boolean(source && !source.exchangeBlockedReason && source.items.some(item => item.returnableBaseQuantity > 0 && item.sources.some(s => s.returnableBaseQuantity > 0)) && reason.trim() && replacements.length && Object.values(quantities).some(value => value > 0) && methodReady)
+ const canSubmit = Object.keys(unitProblems).length === 0 && !replacements.some(item => excludedProductIds.has(item.storeProductId)) && Boolean(source && !source.exchangeBlockedReason && source.items.some(item => item.returnableBaseQuantity > 0 && item.sources.some(s => s.returnableBaseQuantity > 0)) && reason.trim() && replacements.length && Object.values(quantities).some(value => value > 0) && methodReady)
  useEffect(() => { onStateChange({ busy, canSubmit }) }, [busy, canSubmit, onStateChange])
  const searchProducts = async () => {
   setSearchBusy(true); setError('')
@@ -60,8 +72,10 @@ export default function ExchangeRequestForm({ orderId, formId, onCreated, onStat
   finally { setSearchBusy(false) }
  }
  const choose = async (id: string) => {
+  if (excludedProductIds.has(id)) return
+  const selection = selectionRevision.current
   setProduct(null); setPackagings([]); setPackaging(''); setSearchBusy(true)
-  try { const p = await api<Product & { packagings: Packaging[] }>(`/api/catalog/products/${id}`); setProduct(p); setPackagings(p.packagings); setPackaging(p.packagings[0]?.id ?? '') }
+  try { const p = await api<Product & { packagings: Packaging[] }>(`/api/catalog/products/${id}`); if (selection !== selectionRevision.current) return; setProduct(p); setPackagings(p.packagings); setPackaging(p.packagings[0]?.id ?? '') }
   catch(e) { setError(e instanceof Error ? e.message : 'Không tải được quy cách') }
   finally { setSearchBusy(false) }
  }
@@ -73,6 +87,7 @@ export default function ExchangeRequestForm({ orderId, formId, onCreated, onStat
    if (q > 0) items.push({ orderItemId: i.orderItemId, returnedBaseQuantity: q, reasonCode: 'OTHER', deliveryItemLotAllocationId: s.deliveryItemLotAllocationId, originalStockMovementItemId: s.originalStockMovementItemId })
   }))
   if (!items.length || !replacements.length || !reason.trim()) { setError('Chọn hàng thu hồi, hàng thay thế và nhập lý do đổi.'); return }
+  if (replacements.some(item => excludedProductIds.has(item.storeProductId))) { setError('Hàng thay thế phải khác sản phẩm đang đem đổi.'); return }
   if (source.items.some(i => i.sources.reduce((sum, _, index) => sum + (quantities[`${i.orderItemId}:${index}`] ?? 0), 0) > i.returnableBaseQuantity)) { setError('Tổng số lượng đổi vượt quá số lượng còn được đổi.'); return }
   setBusy(true); setError('')
   if (!methodReady) { setError('Nhập đủ địa chỉ lấy hàng (số điện thoại hợp lệ) và thông tin hoàn tiền.'); setBusy(false); return }
@@ -106,18 +121,20 @@ export default function ExchangeRequestForm({ orderId, formId, onCreated, onStat
      {!item.sources.some(source => source.returnableBaseQuantity > 0) && <p className="text-sm text-on-surface-variant">Không còn số lượng đủ điều kiện đổi.</p>}
      {item.sources.map((source, index) => source.returnableBaseQuantity > 0 && <label key={`${source.inventoryLotId}:${index}`} className="grid items-center gap-2 text-sm sm:grid-cols-[1fr_160px]">
       <span>Lô {source.lotNumber ?? 'không mã'} <span className="text-on-surface-variant">· Tối đa {Math.min(source.returnableBaseQuantity, item.returnableBaseQuantity)}</span></span>
-      <input aria-label={`Số lượng đổi ${item.productName}, lô ${source.lotNumber ?? index + 1}`} className={`${input} text-right tabular-nums`} type="number" min="0" max={Math.min(source.returnableBaseQuantity, item.returnableBaseQuantity)} step="1" value={quantities[`${item.orderItemId}:${index}`] ?? 0} onChange={event => setQuantities({ ...quantities, [`${item.orderItemId}:${index}`]: Math.max(0, Math.floor(Number(event.target.value))) })} />
+      <input aria-label={`Số lượng đổi ${item.productName}, lô ${source.lotNumber ?? index + 1}`} className={`${input} text-right tabular-nums`} type="number" min="0" max={Math.min(source.returnableBaseQuantity, item.returnableBaseQuantity)} step="1" value={quantities[`${item.orderItemId}:${index}`] ?? 0} onChange={event => changeQuantities({ ...quantities, [`${item.orderItemId}:${index}`]: Math.max(0, Math.floor(Number(event.target.value))) })} />
      </label>)}
     </fieldset>)}
    </section>
    <section className={exchangeSection}>
     <h2 className="font-semibold">Sản phẩm thay thế</h2>
     <div className="flex gap-2"><input className={input} aria-label="Tên sản phẩm thay thế" placeholder="Tìm tên sản phẩm" value={search} onChange={event => setSearch(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); if (!searchBusy && !busy) void searchProducts() } }} disabled={busy} /><button type="button" className={`${exchangeSecondary} shrink-0`} disabled={searchBusy || busy} onClick={searchProducts}><Search size={16} aria-hidden="true" /> Tìm kiếm</button></div>
-    <label className="block space-y-1.5 text-sm font-medium">Sản phẩm<Select aria-label="Sản phẩm thay thế" className={input} value={product?.id ?? ''} disabled={searchBusy || busy} onChange={event => { if (event.target.value) void choose(event.target.value) }}><option value="">Chọn sản phẩm</option>{products.map(product => <option key={product.id} value={product.id}>{product.name}</option>)}</Select></label>
-    {product && <div className="grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_120px_auto]">
+    <label className="block space-y-1.5 text-sm font-medium">Sản phẩm<Select aria-label="Sản phẩm thay thế" className={input} value={product && !excludedProductIds.has(product.id) ? product.id : ''} disabled={searchBusy || busy} onChange={event => { if (event.target.value) void choose(event.target.value) }}><option value="">Chọn sản phẩm</option>{products.filter(product => !excludedProductIds.has(product.id)).map(product => <option key={product.id} value={product.id}>{product.name}</option>)}</Select></label>
+    <p className="text-xs text-on-surface-variant">Hàng thay thế phải khác sản phẩm đang chọn đem đổi, kể cả quy cách khác.</p>
+    {product && !excludedProductIds.has(product.id) && <div className="grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_120px_auto]">
      <label className="space-y-1.5 text-sm font-medium">Quy cách<Select aria-label="Quy cách thay thế" className={input} value={packaging} onChange={event => setPackaging(event.target.value)} disabled={busy}>{packagings.map(packaging => <option key={packaging.id} value={packaging.id}>{packaging.packagingName ?? packaging.unitName} ({packaging.conversionToBase} đơn vị cơ sở)</option>)}</Select></label>
      <label className="space-y-1.5 text-sm font-medium">Số lượng<input className={input} type="number" min="1" step="1" value={quantity} disabled={busy} onChange={event => setQuantity(Math.max(1, Math.floor(Number(event.target.value))))} /></label>
      <button type="button" className={exchangeSecondary} disabled={busy || !packaging} onClick={() => {
+      if (excludedProductIds.has(product.id)) return
       const existing = replacements.find(item => item.storeProductId === product.id && item.productPackagingId === packaging)
       const selected = packagings.find(item => item.id === packaging)
       setReplacements(existing ? replacements.map(item => item === existing ? { ...item, quantity: item.quantity + quantity } : item) : [...replacements, { storeProductId: product.id, productPackagingId: packaging, quantity, name: `${product.name} — ${selected?.packagingName ?? selected?.unitName}` }])

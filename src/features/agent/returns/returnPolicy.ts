@@ -1,8 +1,8 @@
-// The store's return and exchange policy (FLOW_4 §6, 2026-12-03): goods come back within 30 days of receipt and in
+// The store's return and exchange policy (FLOW_4 §6, 2026-12-03): goods come back within 7 days of receipt and in
 // whole selling units per product (the lines may split a unit across lots). The server enforces it; staff forms say it
 // up front.
 
-export const RETURN_WINDOW_DAYS = 30
+export const RETURN_WINDOW_DAYS = 7
 
 /** "yyyy-MM-dd" → "dd/mm/yyyy". */
 export const dayText = (iso?: string | null) => (iso && /^\d{4}-\d{2}-\d{2}$/.test(iso) ? iso.split('-').reverse().join('/') : null)
