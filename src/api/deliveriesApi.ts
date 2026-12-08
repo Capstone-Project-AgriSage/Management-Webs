@@ -88,7 +88,7 @@ export interface DeliveryAttempt {
   completedAt: string | null
   receiverName: string | null
   proofImageUrl: string | null
-  failureReasonCode: FailureReason | null
+  failureReasonCode: FailureReason | 'EXCHANGE_REFUSED' | null
   note: string | null
   saleStockMovementId: string | null
   items: DeliveryAttemptItem[]
@@ -116,6 +116,16 @@ export interface DeliveryResponse {
   attempts: DeliveryAttempt[]
   /** Cash the driver hands over with the replacement of an exchange at home (EXCHANGES.md). */
   cashRefund?: { refundId: Uuid; refundNumber: string; amount: number; status: string } | null
+  /** One-trip exchange at home (EXCHANGES.md, 2026-12-07): the old goods to take back, cash due and who can decide. */
+  exchange?: DeliveryExchange | null
+}
+
+export interface DeliveryExchange {
+  exchangeId: Uuid
+  returnNumber: string
+  oldItems: { productName: string; packagingName: string; quantity: number }[]
+  cashAtDoor: number
+  deciders: { userId: Uuid; fullName: string; role: 'STORE_OWNER' | 'SALES_STAFF' }[]
 }
 
 /** Row of GET /api/deliveries — summary only; open the detail for lines and address. */
@@ -158,11 +168,13 @@ export interface CompleteAttemptRequest {
   items?: { allocationId: string; deliveredBaseQuantity: number }[]
   receiverName?: string | null
   proofImageUrl?: string | null
-  failureReasonCode?: FailureReason | null
+  failureReasonCode?: FailureReason | 'EXCHANGE_REFUSED' | null
   note?: string | null
   /** Required while the delivery carries a PENDING cash refund and goods are handed over. */
   cashHandedOver?: boolean | null
   signatureImageUrl?: string | null
+  /** One-trip exchange: the store owner or sales staff member who checked the old goods on the video call. */
+  exchangeDecidedBy?: string | null
 }
 
 export interface CreateIncidentRequest {
