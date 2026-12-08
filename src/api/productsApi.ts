@@ -166,7 +166,7 @@ export const productsApi = {
       `/api/products${toQuery({ Search: q.search, CategoryId: q.categoryId, Status: q.status, Page: q.page, PageSize: q.pageSize })}`, { signal },
     ),
 
-  get: (id: Uuid) => api<ProductResponse>(`/api/products/${id}`),
+  get: (id: Uuid, signal?: AbortSignal) => api<ProductResponse>(`/api/products/${id}`, { signal }),
 
   create: (data: CreateProductInput) => api<ProductResponse>('/api/products', { method: 'POST', body: JSON.stringify(data) }),
 

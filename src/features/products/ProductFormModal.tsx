@@ -19,11 +19,14 @@ import ImageUploader from './ImageUploader'
 import PackagingEditor, { firstPackagingRow, toPackagingInputs, validatePackagings, type PackagingDraft } from './PackagingEditor'
 import IngredientEditor from './IngredientEditor'
 import AddUnitModal from './AddUnitModal'
+import ProductPackagingTable from './ProductPackagingTable'
+import type { ProductPrices } from './productPrices'
 
 interface ProductFormModalProps {
   open: boolean
   /** null = create a product. */
   product: ProductResponse | null
+  prices?: ProductPrices
   categories: CategoryOption[]
   brands: BrandOption[]
   units: UnitOption[]
@@ -63,7 +66,7 @@ const EMPTY = {
 }
 
 /** Create a product (with its packagings and picture) or edit its details and picture. Packagings of an existing product are shown, not edited. */
-export default function ProductFormModal({ open, product, categories, brands, units, onUnitCreated, onClose, onSaved }: ProductFormModalProps) {
+export default function ProductFormModal({ open, product, prices, categories, brands, units, onUnitCreated, onClose, onSaved }: ProductFormModalProps) {
   const { showToast } = useToast()
   const { has } = usePermission()
   const isCreate = product === null
@@ -299,32 +302,7 @@ export default function ProductFormModal({ open, product, categories, brands, un
           ) : (
             <section className="space-y-2">
               <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">Quy cách (chỉ xem)</h4>
-              <div className="overflow-x-auto rounded-lg border border-slate-200">
-                <table className="w-full text-left text-sm">
-                  <thead className="bg-slate-50 text-xs text-slate-500">
-                    <tr>
-                      <th className="px-3 py-2 font-medium">Đơn vị</th>
-                      <th className="px-3 py-2 font-medium">Tên quy cách</th>
-                      <th className="px-3 py-2 font-medium text-right">Quy đổi</th>
-                      <th className="px-3 py-2 font-medium">Vai trò</th>
-                      <th className="px-3 py-2 font-medium">Mã vạch</th>
-                      <th className="px-3 py-2 font-medium">Trạng thái</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {product.packagings.map((p) => (
-                      <tr key={p.id}>
-                        <td className="px-3 py-2">{p.unitName}</td>
-                        <td className="px-3 py-2 text-slate-600">{p.packagingName ?? '--'}</td>
-                        <td className="px-3 py-2 text-right tabular-nums">{p.conversionToBase}</td>
-                        <td className="px-3 py-2 text-slate-600">{[p.isBaseUnit && 'Cơ sở', p.isPurchaseUnit && 'Mua', p.isSaleUnit && 'Bán'].filter(Boolean).join(', ') || '--'}</td>
-                        <td className="px-3 py-2 font-mono text-xs text-slate-600">{p.barcode ?? '--'}</td>
-                        <td className="px-3 py-2 text-slate-600">{p.status === 'ACTIVE' ? 'Đang dùng' : 'Tạm ngưng'}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              {open && <ProductPackagingTable key={product.id} product={product} initialPrices={prices ?? { values: {}, listName: null }} />}
               <p className="text-[11px] text-slate-500">
                 SKU, quản lý theo lô ({product.requiresLotTracking ? 'có' : 'không'}) và hạn sử dụng ({product.requiresExpiryDate ? 'có' : 'không'}) không đổi được sau khi tạo.
               </p>

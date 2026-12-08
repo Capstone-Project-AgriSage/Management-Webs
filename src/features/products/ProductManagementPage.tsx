@@ -4,7 +4,7 @@ import { usePermission } from '@/context/PermissionContext';
 import { useUrlSearch } from '@/hooks/useUrlSearch';
 import { useLocation } from 'react-router-dom';
 import PermissionAction from '@/components/auth/PermissionAction'
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { PackagePlus } from 'lucide-react';
 import { usePageHeader } from '@/context/PageHeaderContext';
 import { useToast } from '@/context/ToastContext';
@@ -19,6 +19,7 @@ import RowActionsMenu, { type RowAction } from '@/components/ui/RowActionsMenu';
 import ConfirmModal from '@/components/ui/ConfirmModal'
 import ProductThumb from '@/components/ui/ProductThumb'
 import ProductFormModal from './ProductFormModal'
+import { loadProductForEdit, type ProductPrices } from './productPrices'
 import BusinessReportCards from '@/features/agent/reports/BusinessReportCards'
 import KpiCard from '@/components/ui/KpiCard'
 import SeasonalSuggestionNotice from '@/features/agent/inventory/SeasonalSuggestionNotice'
@@ -87,8 +88,10 @@ export default function ProductManagementPage() {
   const [brands, setBrands] = useState<BrandOption[]>([])
   const [units, setUnits] = useState<UnitOption[]>([])
 
-  const [form, setForm] = useState<{ product: ProductResponse | null } | null>(null)
+  const [form, setForm] = useState<{ product: ProductResponse | null; prices?: ProductPrices } | null>(null)
   const [opening, setOpening] = useState<string | null>(null)
+  const openingRequest = useRef<AbortController | null>(null)
+  useEffect(() => () => openingRequest.current?.abort(), [])
   const [discontinuing, setDiscontinuing] = useState<ProductListItem | null>(null)
   const [busy, setBusy] = useState(false)
 
@@ -154,13 +157,17 @@ export default function ProductManagementPage() {
   const { has } = usePermission()
   const openEdit = async (row: ProductListItem) => {
     if (!has('PRODUCTS.UPDATE')) return
+    openingRequest.current?.abort()
+    const controller = new AbortController()
+    openingRequest.current = controller
     setOpening(row.id)
     try {
-      setForm({ product: await productsApi.get(row.id) })
+      const loaded = await loadProductForEdit(row.id, has('PRICING.READ'), storeByProduct.get(row.id)?.id, controller.signal)
+      if (!controller.signal.aborted) setForm(loaded)
     } catch (err) {
-      showToast(describeError(err, 'Không mở được sản phẩm'), 'error')
+      if (!controller.signal.aborted) showToast(describeError(err, 'Không mở được sản phẩm'), 'error')
     } finally {
-      setOpening(null)
+      if (openingRequest.current === controller) { openingRequest.current = null; setOpening(null) }
     }
   }
 
@@ -253,13 +260,14 @@ export default function ProductManagementPage() {
                 items.map((p) => {
                   const state = storeStateOf(storeByProduct.get(p.id))
                   return (
-                    <tr key={p.id} className={`hover:bg-slate-50 transition-colors cursor-pointer ${opening === p.id ? 'opacity-60' : ''}`} onClick={() => void openEdit(p)}>
+                    <tr key={p.id} aria-busy={opening === p.id} className={`hover:bg-slate-50 transition-colors cursor-pointer ${opening === p.id ? 'opacity-60' : ''}`} onClick={() => void openEdit(p)}>
                       <td className="py-3 px-4">
                         <div className="flex items-center gap-3">
                           <ProductThumb src={p.imageUrl} alt={p.name} className="w-12 h-12 rounded-lg border border-slate-200" iconSize={22} />
                           <div className="min-w-0">
                             <div className="font-semibold text-slate-900 truncate max-w-[340px]">{p.name}</div>
                             <div className="text-xs text-slate-500 font-mono mt-0.5">{p.sku}</div>
+                            {opening === p.id && <p role="status" className="mt-1 text-xs text-emerald-700">Đang tải thông tin và giá bán...</p>}
                           </div>
                         </div>
                       </td>
@@ -283,6 +291,7 @@ export default function ProductManagementPage() {
       <ProductFormModal
         open={form !== null}
         product={form?.product ?? null}
+        prices={form?.prices}
         categories={categories}
         brands={brands}
         units={units}
