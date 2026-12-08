@@ -4,40 +4,37 @@ import { LIST_PAGE_SIZE } from '@/utils/pagination';
 import PermissionAction from '@/components/auth/PermissionAction'
 import { useEffect, useState } from 'react';
 import { cropSeasonsApi, type CropSeason } from '@/api/cropSeasonsApi';
-import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, Banknote, Landmark, FilePlus2, MessageSquarePlus } from 'lucide-react';
+import { useParams } from 'react-router-dom';
+import { Banknote, Landmark, FilePlus2, MessageSquarePlus } from 'lucide-react';
 import { usePageHeader } from '@/context/PageHeaderContext';
 import { useToast } from '@/context/ToastContext';
 import { usePermission } from '@/context/PermissionContext';
 import { ApiError, describeError } from '@/api/client';
 import { customersApi, type CustomerResponse } from '@/api/customersApi';
-import { debtApi, type DebtAccount, type DebtEntryListItem, type DebtFollowUp, type DebtTransaction } from '@/api/debtApi';
+import { debtApi, type DebtAccount, type DebtEntryListItem, type DebtFollowUp, type DebtTransaction, type SeasonRef } from '@/api/debtApi';
 import { paymentsApi } from '@/api/paymentsApi';
 import type { PagedResult } from '@/api/types';
 import PromptModal from '@/components/ui/PromptModal'
 import ServerPagination from '@/components/ui/ServerPagination'
 import { formatVnd } from '@/utils/money';
-import { DEBT_TRANSACTION_LABEL, formatDay, formatDayTime, label, todayVn, useRoleBase } from '@/utils/creditLabels';
+import { CUSTOMER_STATUS_LABEL, DEBT_TRANSACTION_LABEL, formatDay, formatDayTime, label, todayVn } from '@/utils/creditLabels';
 import DebtEntriesTable from './DebtEntriesTable'
 import { DebtGroupCards } from './DebtSeasonBits'
 import DebtEntryModal from './DebtEntryModal'
 import CollectCashModal from './CollectCashModal'
 import { DebtFollowUpList, DebtFollowUpModal } from './DebtFollowUps'
+import SectionTabs from '@/components/ui/SectionTabs'
+import StatusBadge from '@/components/ui/StatusBadge'
+import { CustomerDebtSummary } from './DebtSummary'
+import DebtRolloverHistory from './DebtRolloverHistory'
+import PaymentsLedger from '@/features/payments/PaymentsLedger'
+import PaymentDetailModal from '@/features/payments/PaymentDetailModal'
 
 const PAGE_SIZE = LIST_PAGE_SIZE
-type Tab = 'entries' | 'ledger' | 'followUps'
-const TAB_LABEL: Record<Tab, string> = { entries: 'Khoản nợ', ledger: 'Sổ cái', followUps: 'Nhắc nợ' }
+type Tab = 'entries' | 'payments' | 'rollovers' | 'ledger' | 'followUps'
+const TAB_LABEL: Record<Tab, string> = { entries: 'Khoản nợ', payments: 'Lịch sử thanh toán', rollovers: 'Lịch sử gia hạn', ledger: 'Sổ cái', followUps: 'Nhắc nợ' }
 
 const errorText = (err: unknown, fallback: string) => describeError(err, fallback)
-
-function Kpi({ title, value, tone }: { title: string; value: string; tone?: 'danger' }) {
-  return (
-    <div className="p-4 rounded-xl bg-white border border-slate-200 shadow-sm">
-      <div className="text-xs font-semibold uppercase tracking-wider text-slate-500">{title}</div>
-      <div className={`mt-2 text-xl font-bold tabular-nums ${tone === 'danger' ? 'text-rose-600' : 'text-slate-900'}`}>{value}</div>
-    </div>
-  )
-}
 
 // One customer's debt (FLOW_3 §6–§7): entries + actions, ledger, cash collection, bank transfer, manual entry, and the
 // reminders the store made outside the system (F3.23, §8j).
@@ -45,9 +42,13 @@ export default function CustomerDebtPage() {
   const { id = '' } = useParams()
   const { showToast } = useToast()
   const { has } = usePermission()
-  const base = useRoleBase()
+  const canReadCustomer = has('CUSTOMERS.READ')
 
   const [customer, setCustomer] = useState<CustomerResponse | null>(null)
+  const [currentSeason, setCurrentSeason] = useState<SeasonRef | null>()
+  const [historyRevision, setHistoryRevision] = useState(0)
+  const [paymentCount, setPaymentCount] = useState(0)
+  const [paymentId, setPaymentId] = useState<string | null>(null)
   const [account, setAccount] = useState<DebtAccount | null>(null)
   const [noAccount, setNoAccount] = useState(false)
   const [tab, setTab] = useState<Tab>('entries')
@@ -70,11 +71,22 @@ export default function CustomerDebtPage() {
   const [pending, setPending] = useState<{ count: number; total: number }>({ count: 0, total: 0 })
   const canReadPayments = has('PAYMENTS.READ')
 
+  useEffect(() => {
+    if (!has('DEBT.READ_DASHBOARD')) { setCurrentSeason(undefined); return }
+    const controller = new AbortController()
+    debtApi.getDashboard(controller.signal).then(data => { if (!controller.signal.aborted) setCurrentSeason(data.currentSeason) }).catch(() => { if (!controller.signal.aborted) setCurrentSeason(undefined) })
+    return () => controller.abort()
+  }, [has])
+
   const loadPending = async () => {
     if (!canReadPayments) return setPending({ count: 0, total: 0 })
     try {
-      const page = await paymentsApi.getPayments({ paymentContext: 'DEBT_REPAYMENT', paymentMethod: 'BANK_TRANSFER', status: 'PENDING', farmerProfileId: id, pageSize: 100 })
-      setPending({ count: page.totalCount, total: page.items.reduce((sum, p) => sum + p.amount, 0) })
+      let total = 0
+      for (let page = 1; ; page++) {
+        const result = await paymentsApi.getPayments({ paymentContext: 'DEBT_REPAYMENT', paymentMethod: 'BANK_TRANSFER', status: 'PENDING', farmerProfileId: id, page, pageSize: 100 })
+        total += result.items.reduce((sum, payment) => sum + payment.amount, 0)
+        if (page >= result.totalPages) { setPending({ count: result.totalCount, total }); break }
+      }
     } catch {
       setPending({ count: 0, total: 0 })
     }
@@ -97,12 +109,12 @@ export default function CustomerDebtPage() {
     return () => { active = false }
   }, [modal])
 
-  usePageHeader({ title: customer ? `Công nợ — ${customer.fullName}` : 'Công nợ khách hàng', subtitle: 'Khoản nợ, sổ cái, thu nợ và nhắc nợ' })
+  usePageHeader({ title: 'Chi tiết công nợ', subtitle: 'Khoản nợ, thanh toán, gia hạn và liên hệ khách hàng' })
 
   const loadHeader = async () => {
     try {
-      const c = await customersApi.getCustomer(id)
-      setCustomer(c)
+      if (!canReadCustomer) setCustomer(null)
+      else setCustomer(await customersApi.getCustomer(id))
     } catch (err) {
       showToast(errorText(err, 'Không tải được khách hàng'), 'error')
     }
@@ -152,6 +164,7 @@ export default function CustomerDebtPage() {
   }
 
   const refreshAll = () => {
+    setHistoryRevision(value => value + 1)
     loadHeader()
     loadPending()
     loadEntries()
@@ -162,7 +175,7 @@ export default function CustomerDebtPage() {
   useEffect(() => {
     loadHeader()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id])
+  }, [id, canReadCustomer])
 
   useEffect(() => {
     loadEntries()
@@ -198,57 +211,20 @@ export default function CustomerDebtPage() {
   const overdue = (account?.overdueAmount ?? 0) > 0
 
   return (
-    <div className="max-w-[1400px] mx-auto flex flex-col gap-space-lg p-space-md">
-      <Link to={`${base}/debts`} className="inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-900 w-fit">
-        <ArrowLeft size={16} /> Danh sách công nợ
-      </Link>
-
+    <div className="customer-debt-page mx-auto flex min-h-0 w-full max-w-[1400px] flex-1 flex-col">
+      <div className="customer-debt-scroll space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 className="text-xl font-bold text-slate-900">{name || '...'}</h2>
+        <div className="debt-identity">
+          <span aria-hidden="true" className="debt-avatar">{name ? name.trim().split(/\s+/).slice(-2).map(word => word[0]).join('').toUpperCase() : 'KH'}</span>
+          <div><div className="flex flex-wrap items-center gap-2"><h2 className="text-base font-semibold text-slate-900">{name || 'Khách hàng'}</h2>{customer?.status && <StatusBadge label={label(CUSTOMER_STATUS_LABEL, customer.status)} />}</div>
           <p className="text-sm text-slate-500 mt-0.5">
             {customer?.phoneNumber ?? ''}
             {customer?.customerGroup ? ` · ${customer.customerGroup.name}` : ''}
-            {customer?.paymentTermDays != null ? ` · kỳ hạn nợ ${customer.paymentTermDays} ngày` : ''}
+            {customer?.customerCode && ` · ${customer.customerCode}`}
           </p>
+          </div>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <PermissionAction codes={["PAYMENTS.RECEIVE_CASH"]}><button
-            type="button"
-            disabled={noAccount || balance <= 0}
-            className="h-9 px-4 rounded-lg bg-emerald-600 text-white text-sm font-medium hover:bg-emerald-700 disabled:opacity-50 flex items-center gap-1.5"
-            onClick={() => setModal('cash')}
-          >
-            <Banknote size={16} /> Thu tiền mặt
-          </button></PermissionAction>
-          <PermissionAction codes={["BANK_PAYMENTS.RECORD"]}><button
-            type="button"
-            disabled={noAccount || balance <= 0}
-            className="h-9 px-4 rounded-lg border border-slate-200 bg-white text-sm font-medium hover:bg-slate-50 disabled:opacity-50 flex items-center gap-1.5"
-            onClick={() => setModal('bank')}
-          >
-            <Landmark size={16} /> Ghi nhận chuyển khoản
-          </button></PermissionAction>
-          <PermissionAction codes={["DEBT.FOLLOW_UP"]}><button
-            type="button"
-            disabled={noAccount || balance <= 0}
-            title={overdue ? 'Khách đang quá hạn: ghi lại lần cửa hàng đã nhắc' : 'Ghi lại lần cửa hàng đã nhắc khách'}
-            className={`h-9 px-4 rounded-lg text-sm font-medium disabled:opacity-50 flex items-center gap-1.5 ${overdue ? 'border border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100' : 'border border-slate-200 bg-white hover:bg-slate-50'}`}
-            onClick={() => setModal('followUp')}
-          >
-            <MessageSquarePlus size={16} /> Ghi nhận nhắc nợ
-          </button></PermissionAction>
-          <PermissionAction codes={["DEBT.MANUAL"]}>
-            <button
-              type="button"
-              disabled={noAccount}
-              className="h-9 px-4 rounded-lg border border-slate-200 bg-white text-sm font-medium hover:bg-slate-50 disabled:opacity-50 flex items-center gap-1.5"
-              onClick={() => setModal('manual')}
-            >
-              <FilePlus2 size={16} /> Ghi nợ thủ công
-            </button>
-          </PermissionAction>
-        </div>
+
       </div>
 
       {pending.count > 0 && (
@@ -263,31 +239,35 @@ export default function CustomerDebtPage() {
           Khách chưa có sổ nợ. Sổ nợ được tạo khi mở tín dụng cho khách (trang Khách hàng → Tín dụng).
         </div>
       ) : (
-        <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
-          <Kpi title="Dư nợ" value={formatVnd(balance)} />
-          <Kpi title="Quá hạn" value={formatVnd(account?.overdueAmount ?? 0)} tone={(account?.overdueAmount ?? 0) > 0 ? 'danger' : undefined} />
-          <Kpi title="Khoản nợ đang mở" value={String(account?.openEntryCount ?? 0)} />
-          <Kpi title="Hạn trả sớm nhất" value={formatDay(account?.oldestDueDate)} />
-          <Kpi title="Còn được mua chịu" value={!customer ? '--' : customer.allowCreditPurchase ? formatVnd(customer.availableCredit) : 'Không được mua chịu'} />
-        </div>
+        <CustomerDebtSummary customer={customer} account={account} currentSeason={currentSeason} />
       )}
 
-      {!noAccount && account?.groups && <DebtGroupCards groups={account.groups} />}
+      {!noAccount && account?.groups && account.groups.length > 0 && <details className="rounded-xl border border-slate-200 bg-white p-3">
+        <summary className="cursor-pointer text-sm font-semibold text-slate-700">Phân bổ dư nợ theo vụ và hạn trả ({account.groups.length} nhóm)</summary>
+        <div className="mt-3"><DebtGroupCards groups={account.groups} /></div>
+      </details>}
 
       <div className="bg-white rounded-xl shadow-sm border border-slate-100 flex flex-col">
         <div className="px-4 py-3">
           <SectionTabs<Tab> label="Chi tiết công nợ" active={tab} onChange={setTab}
-            items={(['entries', 'ledger', 'followUps'] as const).map(id => ({ id, label: TAB_LABEL[id] }))}
+            items={(['entries', ...(canReadPayments ? ['payments' as const] : []), 'rollovers', 'followUps', 'ledger'] as const).map(id => ({ id, label: TAB_LABEL[id] }))}
           />
         </div>
 
         {tab === 'entries' ? (
           <>
-            <DebtEntriesTable entries={entries?.items ?? []} loading={loading} showCustomer={false} onOpen={(e) => setSelectedEntryId(e.id)} />
+            <DebtEntriesTable compact entries={entries?.items ?? []} loading={loading} showCustomer={false} onOpen={(e) => setSelectedEntryId(e.id)} />
             {entries && (
               <ServerPagination page={entriesPage} pageSize={PAGE_SIZE} totalCount={entries.totalCount} totalPages={entries.totalPages} unitLabel="khoản nợ" onPageChange={setEntriesPage} />
             )}
           </>
+        ) : tab === 'payments' && canReadPayments ? (
+          <section aria-label="Lịch sử thanh toán của khách" className="space-y-2 px-3 pb-3">
+            <p className="px-1 text-xs text-slate-500">{paymentCount} phiếu theo bộ lọc · Chỉ các phiếu trả công nợ của khách này.</p>
+            <PaymentsLedger farmerProfileId={id} paymentContext="DEBT_REPAYMENT" initialStatus="PAID" revision={historyRevision} onCountChange={setPaymentCount} onSelect={setPaymentId} />
+          </section>
+        ) : tab === 'rollovers' ? (
+          <DebtRolloverHistory farmerProfileId={id} revision={historyRevision} onOpen={setSelectedEntryId} />
         ) : tab === 'followUps' ? (
           <>
             <div className="flex flex-wrap items-center justify-between gap-3 px-4 pt-4">
@@ -345,7 +325,49 @@ export default function CustomerDebtPage() {
         )}
       </div>
 
+      </div>
+      {['PAYMENTS.RECEIVE_CASH', 'BANK_PAYMENTS.RECORD', 'DEBT.FOLLOW_UP', 'DEBT.MANUAL'].some(has) && (
+        <div className="customer-debt-actions flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-slate-200 bg-slate-50 px-4 py-3">
+          <PermissionAction codes={["PAYMENTS.RECEIVE_CASH"]}><button
+            type="button"
+            disabled={noAccount || balance <= 0}
+            className="h-9 px-4 rounded-lg bg-emerald-600 text-white text-sm font-medium hover:bg-emerald-700 disabled:opacity-50 flex items-center gap-1.5"
+            onClick={() => setModal('cash')}
+          >
+            <Banknote size={16} /> Thu tiền mặt
+          </button></PermissionAction>
+          <PermissionAction codes={["BANK_PAYMENTS.RECORD"]}><button
+            type="button"
+            disabled={noAccount || balance <= 0}
+            className="h-9 px-4 rounded-lg border border-slate-200 bg-white text-sm font-medium hover:bg-slate-50 disabled:opacity-50 flex items-center gap-1.5"
+            onClick={() => setModal('bank')}
+          >
+            <Landmark size={16} /> Ghi nhận chuyển khoản
+          </button></PermissionAction>
+          <PermissionAction codes={["DEBT.FOLLOW_UP"]}><button
+            type="button"
+            disabled={noAccount || balance <= 0}
+            title={overdue ? 'Khách đang quá hạn: ghi lại lần cửa hàng đã nhắc' : 'Ghi lại lần cửa hàng đã nhắc khách'}
+            className={`h-9 px-4 rounded-lg text-sm font-medium disabled:opacity-50 flex items-center gap-1.5 ${overdue ? 'border border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100' : 'border border-slate-200 bg-white hover:bg-slate-50'}`}
+            onClick={() => setModal('followUp')}
+          >
+            <MessageSquarePlus size={16} /> Ghi nhận nhắc nợ
+          </button></PermissionAction>
+          <PermissionAction codes={["DEBT.MANUAL"]}>
+            <button
+              type="button"
+              disabled={noAccount}
+              className="h-9 px-4 rounded-lg border border-slate-200 bg-white text-sm font-medium hover:bg-slate-50 disabled:opacity-50 flex items-center gap-1.5"
+              onClick={() => setModal('manual')}
+            >
+              <FilePlus2 size={16} /> Ghi nợ thủ công
+            </button>
+          </PermissionAction>
+        </div>
+      )}
+
       <DebtEntryModal entryId={selectedEntryId} onClose={() => setSelectedEntryId(null)} onChanged={refreshAll} />
+      {paymentId && canReadPayments && <PaymentDetailModal key={paymentId} paymentId={paymentId} onClose={() => setPaymentId(null)} onChanged={refreshAll} />}
 
       <PermissionAction codes={["DEBT.FOLLOW_UP"]}><DebtFollowUpModal
         open={modal === 'followUp'}
@@ -381,12 +403,13 @@ export default function CustomerDebtPage() {
           title={`Ghi nhận chuyển khoản — ${name}`}
           description="Khoản trả nợ ở trạng thái Chờ xác nhận; chủ cửa hàng đối soát sao kê rồi xác nhận mới trừ nợ (khoản đến hạn trước được trừ trước)."
           fields={[
-            { key: 'amount', label: 'Số tiền (đ)', type: 'number', required: true, min: '1', max: String(MAX_DEBT_AMOUNT), check: (v) => debtAmountProblem(v),
+            { key: 'amount', label: 'Số tiền (đ)', type: 'number', required: true, min: '0.01', step: '0.01', max: String(MAX_DEBT_AMOUNT), check: (v) => debtAmountProblem(v),
               preview: (v) => Number(v) + pending.total > balance
                 ? `${pending.count > 0 ? `Đã có phiếu chờ xác nhận ${formatVnd(pending.total)}. Cộng khoản này sẽ` : 'Khoản này'} lớn hơn dư nợ ${formatVnd(balance)}. Kiểm tra tránh ghi trùng; chủ cửa hàng không xác nhận được phần vượt.`
                 : pending.count > 0 ? `Đang có ${pending.count} phiếu chờ xác nhận (${formatVnd(pending.total)}). Chắc chắn đây không phải cùng một lần chuyển.` : null },
             { key: 'paymentDate', label: 'Ngày chuyển', type: 'date' },
-            { key: 'reference', label: 'Mã giao dịch / nội dung CK' },
+            { key: 'bankTransactionCode', label: 'Mã giao dịch ngân hàng (duy nhất)', required: true },
+            { key: 'reference', label: 'Nội dung chuyển khoản' },
             { key: 'note', label: 'Ghi chú', type: 'textarea' },
           ]}
           initialValues={{ paymentDate: todayVn() }}
@@ -400,6 +423,7 @@ export default function CustomerDebtPage() {
                   amount: Number(v.amount),
                   paymentDate: v.paymentDate || null,
                   reference: v.reference.trim() || null,
+                  bankTransactionCode: v.bankTransactionCode.trim(),
                   note: v.note.trim() || null,
                 }),
               'Đã ghi nhận chuyển khoản, chờ chủ cửa hàng xác nhận',
@@ -415,7 +439,7 @@ export default function CustomerDebtPage() {
           title={`Ghi nợ thủ công — ${name}`}
           description="Cách duy nhất để tăng nợ bằng tay (ví dụ nợ cũ chuyển sang hệ thống). Được ghi vào nhật ký."
           fields={[
-            { key: 'amount', label: 'Số tiền (đ)', type: 'number', required: true, min: '1', max: String(MAX_DEBT_AMOUNT), check: (v) => debtAmountProblem(v),
+            { key: 'amount', label: 'Số tiền (đ)', type: 'number', required: true, min: '0.01', step: '0.01', max: String(MAX_DEBT_AMOUNT), check: (v) => debtAmountProblem(v),
               preview: (v) => customer && Number(v) > customer.availableCredit ? `Vượt hạn mức mua chịu còn lại (${formatVnd(customer.availableCredit)}). Vẫn ghi được, nhưng dư nợ sẽ vượt hạn mức.` : null },
             { key: 'cropSeasonId', label: 'Vụ mùa (không bắt buộc)', type: 'select', options: seasons.map((s) => ({ value: s.id, label: `${s.name} — hạn trả ${formatDay(s.paymentDueDate)}` })), hint: 'Chọn vụ thì khoản nợ thuộc vụ đó và có thể bỏ trống hạn trả (lấy hạn của vụ).' },
             { key: 'dueDate', label: 'Hạn trả', type: 'date', min: todayVn(), max: latestDebtDay(), check: dueDateProblem, hint: 'Bắt buộc nếu không chọn vụ.' },
@@ -432,4 +456,3 @@ export default function CustomerDebtPage() {
     </div>
   )
 }
-import SectionTabs from '@/components/ui/SectionTabs'

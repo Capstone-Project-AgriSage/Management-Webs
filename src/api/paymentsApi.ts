@@ -1,3 +1,4 @@
+import { financialWrite } from './financialWrite'
 import { api, toQuery } from './client'
 import type { PaymentResponse, Money, Uuid, RefundResponse, PagedResult } from './types'
 import type { PaymentListItem } from './customersApi'
@@ -21,6 +22,7 @@ export interface BankDebtPaymentRequest {
   paymentDate?: string | null
   note?: string | null
   reference?: string | null
+  bankTransactionCode?: string | null
 }
 
 export interface OrderPaymentsSummary {
@@ -70,10 +72,7 @@ export const paymentsApi = {
   cancelPayment: (id: Uuid, reason?: string) => api<PaymentResponse>(`/api/payments/${encodeURIComponent(id)}/cancel`, { method: 'POST', body: JSON.stringify({ reason: reason?.trim() || null }) }),
   /** Staff-recorded cash (FLOW_1); also debt repayments at the counter (FLOW_3 §7). */
   createCashPayment: (data: CashPaymentRequest) => {
-    return api<PaymentResponse>('/api/payments/cash', {
-      method: 'POST',
-      body: JSON.stringify(data),
-    })
+    return financialWrite<PaymentResponse>('/api/payments/cash', data)
   },
 
   getOrderPayments: (orderId: Uuid, signal?: AbortSignal) => {
@@ -100,10 +99,10 @@ export const paymentsApi = {
 
   /** Operate: records a bank transfer as a PENDING debt repayment; nothing is allocated until confirmed. */
   createBankDebtPayment: (data: BankDebtPaymentRequest) =>
-    api<PaymentResponse>('/api/payments/bank-transfer', { method: 'POST', body: JSON.stringify(data) }),
+    financialWrite<PaymentResponse>('/api/payments/bank-transfer', { ...data, bankTransactionCode: data.bankTransactionCode?.trim().toUpperCase() }),
 
   /** Manage: allocates oldest due first; confirming twice returns the same PAID receipt. */
-  confirmPayment: (id: Uuid) => api<PaymentResponse>(`/api/payments/${id}/confirm`, { method: 'POST' }),
+  confirmPayment: (id: Uuid, bankTransactionCode?: string) => api<PaymentResponse>(`/api/payments/${id}/confirm${toQuery({ bankTransactionCode })}`, { method: 'POST' }),
 
   /** Manage: maps to FAILED; a reason is required. */
   rejectPayment: (id: Uuid, reason: string) =>

@@ -1,0 +1,31 @@
+.agrisage-glass-app .debt-stats .agrisage-kpi-card, .debt-stats .agrisage-kpi-card { min-height: 108px; padding: 16px; }
+.debt-stats .agrisage-kpi-content { grid-template-rows: auto auto auto; gap: 5px; }
+.debt-stats .agrisage-kpi-title { min-height: 20px; font-size: 12px; }
+.debt-stats .agrisage-kpi-value { min-height: 26px; }
+.debt-stats .agrisage-kpi-value > span:first-child { font-size: 20px; line-height: 28px; }
+.debt-stats .agrisage-kpi-note { min-height: 18px; line-height: 18px; }
+.customer-debt-page { min-width: 0; }
+.modal-body:has(> .route-detail-content > .customer-debt-page) { display: flex; overflow: hidden; padding: 0; }
+.route-detail-content:has(> .customer-debt-page) { display: flex; flex: 1; min-height: 0; min-width: 0; }
+.customer-debt-scroll { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 16px 20px; }
+.customer-debt-page .debt-identity { display: flex; align-items: center; gap: 12px; }
+.customer-debt-page .debt-avatar { display: flex; width: 42px; height: 42px; flex-shrink: 0; align-items: center; justify-content: center; border-radius: 50%; background: #eaf7ee; color: #166534; font-size: 14px; font-weight: 700; }
+.debt-entries-list .agrisage-row-menu-trigger { width: 32px; height: 32px; }
+.debt-alert-panel { display: flex; height: 320px; flex-direction: column; }
+.debt-alert-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #cbd5e1 transparent; }
+.debt-alert-empty { display: flex; flex: 1; min-height: 0; flex-direction: column; align-items: center; justify-content: center; }
+.debt-decision-row .agrisage-row-menu-trigger { width: 28px; height: 28px; }
+.debt-decision-context > p { margin-top: 0; font-size: 11px; line-height: 16px; }
+@media (max-width: 1279px) {
+  .debt-limit-panel:not(:has(> ul)) { height: 220px; }
+}
+@media (max-width: 639px) {
+  .agrisage-glass-app .debt-stats .agrisage-kpi-card, .debt-stats .agrisage-kpi-card { padding: 12px; }
+  .customer-debt-page .debt-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .customer-debt-page .debt-stats .agrisage-kpi-value > span:first-child { font-size: 16px; line-height: 24px; }
+  .customer-debt-scroll { padding: 16px; }
+  .customer-debt-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .customer-debt-actions > button { min-width: 0; height: auto; min-height: 40px; justify-content: center; padding: 6px 8px; gap: 4px; font-size: 11px; line-height: 16px; white-space: normal; }
+  .customer-debt-actions > button svg { flex-shrink: 0; }
+  .debt-stats .agrisage-kpi-value > span:first-child { font-size: 18px; line-height: 26px; }
+}

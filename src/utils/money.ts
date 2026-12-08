@@ -6,7 +6,7 @@ export function parseVnd(value: string): number {
 
 /** Formats a plain number into a Vietnamese-style money string, e.g. 14200000 -> "14.200.000 đ". */
 export function formatVnd(value: number): string {
-  return `${Math.round(value).toLocaleString('vi-VN')} đ`
+  return `${value.toLocaleString('vi-VN', { maximumFractionDigits: 2 })} đ`
 }
 
 /** WAC per kg/ml can be below one dong; keep its precision instead of displaying a false zero. */

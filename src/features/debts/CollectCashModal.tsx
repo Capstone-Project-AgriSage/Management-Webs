@@ -60,8 +60,8 @@ export default function CollectCashModal({ open, farmerProfileId, customerName, 
   const manualAllocations = Object.entries(manual)
     .map(([debtEntryId, v]) => ({ debtEntryId, amount: Number(v) }))
     .filter((a) => a.amount > 0)
-  const manualTotal = manualAllocations.reduce((s, a) => s + a.amount, 0)
-  const manualInvalid = manualAllocations.some((a) => a.amount > (openEntries.find((e) => e.id === a.debtEntryId)?.outstandingAmount ?? 0))
+  const manualTotal = manualAllocations.reduce((sum, allocation) => sum + Math.round(allocation.amount * 100), 0) / 100
+  const manualInvalid = Object.entries(manual).some(([id, value]) => value.trim() !== '' && Number(value) !== 0 && debtAmountProblem(value, openEntries.find(entry => entry.id === id)?.outstandingAmount ?? 0) !== null)
 
   const total = mode === 'auto' ? Number(amount) || 0 : manualTotal
   // A payment can never be more than what the customer owes; say so while typing instead of after the server refuses it.
@@ -96,7 +96,7 @@ export default function CollectCashModal({ open, farmerProfileId, customerName, 
       <ModalLayout footer={<div className="flex flex-wrap items-center justify-end gap-3">
         <span className="text-sm text-slate-600">
           Tổng thu: <strong className="text-slate-900 tabular-nums">{formatVnd(total)}</strong>
-          {mode === 'manual' && manualInvalid && <span className="text-rose-600"> · vượt số còn nợ</span>}
+          {mode === 'manual' && manualInvalid && <span className="text-rose-600"> · số tiền phân bổ chưa hợp lệ</span>}
         </span>
         <div className="flex gap-2">
           <button type="button" className="px-4 py-2 rounded-lg border border-slate-200 text-sm font-medium hover:bg-slate-50" onClick={onClose}>
@@ -114,7 +114,7 @@ export default function CollectCashModal({ open, farmerProfileId, customerName, 
           <>
             <label className="block space-y-1">
               <span className="text-sm font-medium text-slate-700">Số tiền thu (đ)<span className="text-rose-600 ml-0.5">*</span></span>
-              <input id="cash-amount" className={`${inputClassName} ${amountProblem ? 'border-rose-400' : ''}`} type="number" min={1} max={outstanding > 0 ? outstanding : undefined} value={amount} onChange={(e) => setAmount(e.target.value)} aria-invalid={amountProblem ? true : undefined} aria-describedby={amountProblem ? 'cash-amount-error' : undefined} autoFocus />
+              <input id="cash-amount" className={`${inputClassName} ${amountProblem ? 'border-rose-400' : ''}`} type="number" min={0.01} step="0.01" max={outstanding > 0 ? outstanding : undefined} value={amount} onChange={(e) => setAmount(e.target.value)} aria-invalid={amountProblem ? true : undefined} aria-describedby={amountProblem ? 'cash-amount-error' : undefined} autoFocus />
               {amountProblem && <p id="cash-amount-error" aria-live="polite" className="text-xs text-rose-600">{amountProblem}</p>}
             </label>
             {preview && (
@@ -147,7 +147,8 @@ export default function CollectCashModal({ open, farmerProfileId, customerName, 
               <ul className="divide-y divide-slate-100">
                 {openEntries.map((e) => {
                   const v = manual[e.id] ?? ''
-                  const over = Number(v) > e.outstandingAmount
+                  const problem = v.trim() && Number(v) !== 0 ? debtAmountProblem(v, e.outstandingAmount) : null
+                  const over = Boolean(problem)
                   return (
                     <li key={e.id} className="px-3 py-2 flex items-center justify-between gap-3">
                       <div className="min-w-0">
@@ -167,6 +168,9 @@ export default function CollectCashModal({ open, farmerProfileId, customerName, 
                         <input
                           type="number"
                           min={0}
+                          step="0.01"
+                          aria-invalid={problem ? true : undefined}
+                          title={problem || undefined}
                           max={e.outstandingAmount}
                           aria-label={`Số tiền trả cho ${e.entryNumber}`}
                           className={`w-32 h-9 px-2 text-right rounded-lg border text-sm ${over ? 'border-rose-400' : 'border-slate-200'}`}

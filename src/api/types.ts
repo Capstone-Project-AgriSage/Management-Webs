@@ -58,6 +58,7 @@ export interface PaymentResponse {
   id: Uuid; paymentNumber: string; paymentContext: 'ORDER_PAYMENT' | 'DEBT_REPAYMENT'; paymentMethod: 'CASH' | 'PAYOS' | 'BANK_TRANSFER' | 'EXCHANGE_CREDIT'
   amount: Money; status: 'PENDING' | 'PAID' | 'FAILED' | 'CANCELLED' | 'PARTIALLY_REFUNDED' | 'REFUNDED'
   payerName: string | null; confirmedAt: string | null; initiatedAt: string
+  reference?: string | null; bankTransactionCode?: string | null
   currency: string; payerFarmerProfileId: Uuid | null; confirmationSource: 'STAFF' | 'PAYOS_WEBHOOK' | null
   confirmedBy: Uuid | null; checkoutUrl: string | null; providerOrderCode: number | null
   failedAt: string | null; cancelledAt: string | null; note: string | null; unallocatedAmount: Money

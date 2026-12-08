@@ -2,6 +2,7 @@ import { useEffect, type ReactNode } from 'react'
 import { useLocation, useMatches } from 'react-router-dom'
 import { usePermission } from '@/context/PermissionContext'
 import { inventoryPlanningPath, inventoryPlanningSections } from '@/features/agent/inventory/inventoryPlanningNavigation'
+import { canViewDebtTab, debtTabs } from '@/features/debts/debtNavigation'
 const routes: [RegExp, string[]][] = [
   [/^\/$|^\/(agent|sales|delivery)$|^\/notifications$|\/settings$/, []],
   // AI diagnosis queue and case pages (the API additionally needs the member's review right to decide a case).
@@ -60,6 +61,7 @@ const routes: [RegExp, string[]][] = [
 export function routePermissions(path: string): string[] | null { return routes.find(([pattern]) => pattern.test(path))?.[1] ?? null }
 export function canAccessRoute(path: string, has: (code: string) => boolean): boolean {
   const [pathname, search = ''] = path.split('?')
+  if (/^\/(agent|sales)\/debts\/?$/.test(pathname)) return debtTabs.some(tab => canViewDebtTab(tab, has))
   const section = new URLSearchParams(search).get('section')
   if (pathname.replace(/\/$/, '') === '/agent/inventory' && section === 'alerts') {
     return has('INVENTORY.READ') || has('REPORTS.READ')

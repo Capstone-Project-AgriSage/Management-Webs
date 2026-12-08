@@ -1,4 +1,5 @@
 import RowActionsMenu from '@/components/ui/RowActionsMenu'
+import SectionTabs from '@/components/ui/SectionTabs'
 import { useBusinessDataRefresh } from '@/hooks/useBusinessDataRefresh'
 import ListToolbar from '@/components/ui/ListToolbar'
 import FilterSelect from '@/components/ui/FilterSelect'
@@ -6,11 +7,10 @@ import { LIST_PAGE_SIZE } from '@/utils/pagination';
 import PermissionAction from '@/components/auth/PermissionAction'
 import BusinessReportCards from '@/features/agent/reports/BusinessReportCards'
 import { usePermission } from '@/context/PermissionContext';
-import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { BarChart3, RefreshCw } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext'
-import KpiCard from '@/components/ui/KpiCard'
 import { usePageHeader } from '@/context/PageHeaderContext';
 import { useToast } from '@/context/ToastContext';
 import { debtApi, type DebtAccountListItem, type DebtDashboard, type DebtEntryListItem, type DebtEntrySortBy } from '@/api/debtApi';
@@ -22,14 +22,19 @@ import EmptyTableRow from '@/components/ui/EmptyTableRow'
 import ServerPagination from '@/components/ui/ServerPagination'
 import PromptModal from '@/components/ui/PromptModal'
 import { formatVnd } from '@/utils/money';
-import { DUE_STATE_OPTIONS, DEBT_ENTRY_STATUS_LABEL, PAYMENT_METHOD_LABEL, formatDay, formatDayTime, label, useCanManage, useRoleBase } from '@/utils/creditLabels';
+import { DUE_STATE_OPTIONS, DEBT_ENTRY_STATUS_LABEL, PAYMENT_METHOD_LABEL, formatDay, label, useCanManage, useRoleBase } from '@/utils/creditLabels';
 import DebtEntriesTable from './DebtEntriesTable'
 import DebtEntryModal from './DebtEntryModal'
 import DebtSeasonPanels from './DebtSeasonPanels'
 import { cropSeasonsApi, type CropSeason } from '@/api/cropSeasonsApi'
 import type { DueState } from '@/api/debtApi'
+import { DebtPolicyPanel } from './DebtPolicyPage'
+import { canViewDebtTab, debtTabs, type DebtTab } from './debtNavigation'
+import PaymentsLedger from '@/features/payments/PaymentsLedger'
+import PaymentDetailModal from '@/features/payments/PaymentDetailModal'
+import { DebtSeasonSummary, DebtSummaryCards } from './DebtSummary'
 
-type Tab = 'accounts' | 'entries' | 'transfers'
+type Tab = DebtTab
 const PAGE_SIZE = LIST_PAGE_SIZE
 
 const ENTRY_SORTS: { value: string; label: string; sortBy: DebtEntrySortBy; descending: boolean }[] = [
@@ -52,10 +57,22 @@ export default function DebtsPage() {
   const base = useRoleBase()
   // The debt report endpoints are for the store owner and admin only (ApiRoles.Manage); Sales would only get errors there.
   const { currentRole } = useAuth()
-  const canOpenReports = currentRole === 'agent' || currentRole === 'admin'
+  const canOpenReports = (currentRole === 'agent' || currentRole === 'admin') && has('REPORTS.READ')
 
-  const [tab, setTab] = useState<Tab>('accounts')
+  const [searchParams, setSearchParams] = useSearchParams()
+  const availableTabs = debtTabs.filter(item => canViewDebtTab(item, has))
+  const tab = availableTabs.find(item => item.id === searchParams.get('tab'))?.id ?? availableTabs[0]?.id ?? 'overview'
+  const isListTab = tab === 'accounts' || tab === 'entries' || tab === 'transfers'
+  const setTab = (next: Tab) => {
+    setPage(1)
+    setSearchParams(previous => { const params = new URLSearchParams(previous); params.set('tab', next); return params })
+  }
+  const [policyOpened, setPolicyOpened] = useState(false)
+  const [paymentId, setPaymentId] = useState<string | null>(null)
+  const [historyRevision, setHistoryRevision] = useState(0)
+  const [historyCount, setHistoryCount] = useState(0)
   const [dashboard, setDashboard] = useState<DebtDashboard | null>(null)
+  const [dashboardError, setDashboardError] = useState(false)
   const [search, setSearch] = useState('')
   const [debounced, setDebounced] = useState('')
   const [overdueOnly, setOverdueOnly] = useState(false)
@@ -69,6 +86,7 @@ export default function DebtsPage() {
   const [seasons, setSeasons] = useState<CropSeason[]>([])
   const [page, setPage] = useState(1)
   const [loading, setLoading] = useState(true)
+  const loadRequest = useRef(0)
 
   const [accounts, setAccounts] = useState<PagedResult<DebtAccountListItem> | null>(null)
   const [entries, setEntries] = useState<PagedResult<DebtEntryListItem> | null>(null)
@@ -83,25 +101,34 @@ export default function DebtsPage() {
   }, [search])
 
   useEffect(() => {
+    if (tab === 'policy') setPolicyOpened(true)
+  }, [tab])
+
+  useEffect(() => {
+    if (tab !== 'entries' || !has('CROP_SEASONS.READ')) return
     let active = true
     cropSeasonsApi.getSeasons({ pageSize: 100 }).then(result => { if (active) setSeasons(result.items) }).catch(() => { if (active) setSeasons([]) })
     return () => { active = false }
-  }, [])
+  }, [tab, has])
 
   const loadDashboard = () => {
-    if (canReadDashboard) debtApi.getDashboard().then(setDashboard).catch(() => setDashboard(null))
+    if (tab !== 'overview' && tab !== 'accounts' && tab !== 'entries') return
+    setDashboardError(false)
+    if (canReadDashboard) debtApi.getDashboard().then(setDashboard).catch(() => { setDashboard(null); setDashboardError(true) })
     else setDashboard(null)
   }
 
   const load = async () => {
+    const request = ++loadRequest.current
+    if (!isListTab) return
     setLoading(true)
     try {
       if (tab === 'accounts') {
-        setAccounts(await debtApi.getDebtAccounts({ search: debounced || undefined, hasOutstanding: true, overdueOnly: overdueOnly || undefined, page, pageSize: PAGE_SIZE }))
+        const result = await debtApi.getDebtAccounts({ search: debounced || undefined, hasOutstanding: true, overdueOnly: overdueOnly || undefined, page, pageSize: PAGE_SIZE })
+        if (request === loadRequest.current) setAccounts(result)
       } else if (tab === 'entries') {
         const s = ENTRY_SORTS.find((o) => o.value === entrySort) ?? ENTRY_SORTS[0]
-        setEntries(
-          await debtApi.getEntries({
+        const result = await debtApi.getEntries({
             search: debounced || undefined,
             status: entryStatus || undefined,
             overdueOnly: overdueOnly || undefined,
@@ -114,19 +141,20 @@ export default function DebtsPage() {
             descending: s.descending,
             page,
             pageSize: PAGE_SIZE,
-          }),
-        )
-      } else {
-        setTransfers(await paymentsApi.getPayments({ paymentContext: 'DEBT_REPAYMENT', paymentMethod: 'BANK_TRANSFER', status: 'PENDING', search: debounced || undefined, page, pageSize: PAGE_SIZE }))
+          })
+        if (request === loadRequest.current) setEntries(result)
+      } else if (tab === 'transfers') {
+        const result = await paymentsApi.getPayments({ paymentContext: 'DEBT_REPAYMENT', paymentMethod: 'BANK_TRANSFER', status: 'PENDING', search: debounced || undefined, page, pageSize: PAGE_SIZE })
+        if (request === loadRequest.current) setTransfers(result)
       }
     } catch (err) {
-      showToast(errorText(err, 'Không tải được dữ liệu công nợ'), 'error')
+      if (request === loadRequest.current) showToast(errorText(err, 'Không tải được dữ liệu công nợ'), 'error')
     } finally {
-      setLoading(false)
+      if (request === loadRequest.current) setLoading(false)
     }
   }
 
-  useEffect(loadDashboard, [canReadDashboard])
+  useEffect(loadDashboard, [canReadDashboard, tab])
 
   useEffect(() => {
     load()
@@ -138,23 +166,13 @@ export default function DebtsPage() {
   const refresh = () => {
     loadDashboard()
     load()
+    setHistoryRevision(value => value + 1)
   }
 
   useBusinessDataRefresh(refresh)
 
-  const confirmTransfer = async (p: PaymentListItem) => {
-    if (!window.confirm(`Xác nhận đã nhận ${formatVnd(p.amount)} từ ${p.payerName ?? 'khách'}? Khoản đến hạn trước sẽ được trừ trước.`)) return
-    setBusyId(p.id)
-    try {
-      await paymentsApi.confirmPayment(p.id)
-      showToast('Đã xác nhận chuyển khoản và trừ nợ', 'success')
-      refresh()
-    } catch (err) {
-      showToast(errorText(err, 'Xác nhận thất bại'), 'error')
-    } finally {
-      setBusyId(null)
-    }
-  }
+  // Always review the bank identity before approving, including legacy receipts without a code.
+  const confirmTransfer = (p: PaymentListItem) => setPaymentId(p.id)
 
   const rejectTransfer = async (reason: string) => {
     if (!rejecting) return
@@ -171,28 +189,31 @@ export default function DebtsPage() {
     }
   }
 
-  const paged = tab === 'accounts' ? accounts : tab === 'entries' ? entries : transfers
+  const paged = tab === 'accounts' ? accounts : tab === 'entries' ? entries : tab === 'transfers' ? transfers : null
 
   return (
     <div className="max-w-[1600px] mx-auto flex flex-col gap-space-lg p-space-md">
-      {canReadDashboard ? (
-        <div className="agrisage-summary-grid grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
-          <KpiCard title="Tổng dư nợ" value={dashboard ? formatVnd(dashboard.totalOutstandingDebt) : '—'} subtitle={dashboard ? `${dashboard.customersWithDebt} khách đang nợ` : 'Chưa có số liệu tổng hợp'} />
-          <KpiCard title="Nợ quá hạn" value={dashboard ? formatVnd(dashboard.totalOverdueDebt) : '—'} subtitle={dashboard ? `${dashboard.customersWithOverdueDebt} khách quá hạn` : 'Chưa có số liệu tổng hợp'} valueClassName={dashboard && dashboard.totalOverdueDebt > 0 ? 'text-rose-600' : undefined} />
-          <KpiCard title="Thu nợ hôm nay" value={dashboard ? formatVnd(dashboard.collectedToday) : '—'} subtitle="Khoản thu đã xác nhận hôm nay" />
-          <KpiCard title="Thu nợ tháng này" value={dashboard ? formatVnd(dashboard.collectedThisMonth) : '—'} subtitle="Khoản thu đã xác nhận trong tháng" />
-        </div>
-      ) : <BusinessReportCards kind="debt" />}
+      <SectionTabs<Tab> label="Xem công nợ" active={tab} onChange={setTab}
+        items={availableTabs.map(item => ({ id: item.id, label: item.label, triggerId: `debt-tab-${item.id}`, panelId: `debt-panel-${item.id}` }))}
+      />
+      <div role="tabpanel" id={`debt-panel-${tab}`} aria-labelledby={`debt-tab-${tab}`} className="space-y-4">
+      {(tab === 'overview' || tab === 'accounts' || tab === 'entries') && canReadDashboard && <>
+        <DebtSummaryCards dashboard={dashboard} overview={tab === 'overview'} />
+        {dashboardError && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">Không tải được số liệu tổng hợp. <button type="button" onClick={loadDashboard} className="font-semibold underline">Thử lại</button></p>}
+        {dashboard && <DebtSeasonSummary dashboard={dashboard} />}
+      </>}
+      {tab === 'overview' && <>
+      <div className="flex flex-wrap justify-end gap-2">
+        <button type="button" onClick={refresh} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-outline-variant bg-white px-3 text-sm font-medium text-slate-600"><RefreshCw size={14} /> Làm mới</button>
+        {canOpenReports && <button type="button" onClick={() => navigate('/agent/debts/reports')} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-outline-variant bg-white px-3 text-sm font-medium text-slate-600"><BarChart3 size={14} /> Báo cáo công nợ</button>}
+      </div>
+      {!canReadDashboard && <BusinessReportCards kind="debt" />}
       {canReadDashboard && dashboard && <DebtSeasonPanels dashboard={dashboard} onOpenEntry={setSelectedEntryId} onShowAllDecisions={() => { setTab('entries'); setNeedsDecision(true) }} />}
-      <div className="bg-white rounded-xl shadow-sm border border-slate-100 flex flex-col">
-        <div className="px-4 pt-4">
-          <SectionTabs<Tab> label="Xem công nợ" active={tab} onChange={setTab}
-            items={[
-              { id: 'accounts', label: 'Theo khách hàng' },
-              { id: 'entries', label: 'Khoản nợ' },
-              { id: 'transfers', label: 'Chuyển khoản chờ duyệt' },
-            ]}
-          />
+      </>}
+      {isListTab && <div className="bg-white rounded-xl shadow-sm border border-slate-100 flex flex-col">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-4 py-3">
+          <div><h2 className="text-sm font-semibold text-slate-900">{tab === 'accounts' ? 'Danh sách khách hàng' : tab === 'entries' ? 'Danh sách khoản nợ' : 'Chuyển khoản chờ duyệt'}</h2>
+            <p className="mt-1 text-xs text-slate-500">{loading ? 'Đang tải kết quả…' : `${paged?.totalCount ?? 0} ${tab === 'accounts' ? 'khách hàng đang có dư nợ' : tab === 'entries' ? 'khoản nợ' : 'phiếu chờ xác nhận'} theo bộ lọc`}</p></div>
         </div>
 
         <ListToolbar search={{ value: search, onChange: value => { setSearch(value); setPage(1) }, placeholder: tab === 'entries' ? 'Tìm tên, SĐT, mã khoản nợ, mã đơn...' : 'Tìm tên hoặc số điện thoại...' }} onClear={() => { setSearch(''); setOverdueOnly(false); setEntryStatus(''); setEntrySort('due'); setOriginSeason(''); setCollectionSeason(''); setDueState(''); setRolledOverOnly(false); setNeedsDecision(false); setPage(1) }} actions={<><button type="button" className="h-9 px-3 rounded-lg text-sm font-medium text-slate-500 hover:text-slate-900 hover:bg-slate-100 flex items-center gap-1.5" onClick={refresh}>
@@ -218,7 +239,7 @@ export default function DebtsPage() {
 
         {tab === 'accounts' && (
           <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse min-w-[760px]">
+            <table aria-label="Danh sách khách hàng đang nợ" className="agrisage-flat-table w-full text-left border-collapse min-w-[760px]">
               <thead>
                 <tr className="border-b border-slate-100 text-slate-900 text-[13px] font-bold">
                   <th className="py-3 px-4">Khách hàng</th>
@@ -226,16 +247,17 @@ export default function DebtsPage() {
                   <th className="py-3 px-3 text-right">Dư nợ</th>
                   <th className="py-3 px-3 text-right">Quá hạn</th>
                   <th className="py-3 px-4">Hạn trả sớm nhất</th>
+                  <th className="py-3 px-4 text-right">Thao tác</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-50 text-sm">
                 {loading && !accounts ? (
-                  <EmptyTableRow colSpan={5} message="Đang tải dữ liệu..." />
+                  <EmptyTableRow colSpan={6} message="Đang tải dữ liệu..." />
                 ) : (accounts?.items ?? []).length === 0 ? (
-                  <EmptyTableRow colSpan={5} message="Không có khách hàng nào đang nợ." />
+                  <EmptyTableRow colSpan={6} message="Không có khách hàng nào đang nợ." />
                 ) : (
                   accounts!.items.map((a) => (
-                    <tr key={a.id} className="hover:bg-slate-50 cursor-pointer" onClick={() => navigate(`${base}/debts/${a.farmerProfileId}`)}>
+                    <tr key={a.id} className="hover:bg-slate-50 cursor-pointer" onClick={() => navigate(`${base}/debts/${a.farmerProfileId}?${searchParams}`)}>
                       <td className="py-3 px-4">
                         <div className="font-semibold">{a.fullName ?? '--'}</div>
                         <div className="text-xs text-slate-500">{a.phoneNumber ?? ''}</div>
@@ -243,7 +265,8 @@ export default function DebtsPage() {
                       <td className="py-3 px-3 text-slate-700">{a.customerGroup?.name ?? 'Nhóm mặc định'}</td>
                       <td className="py-3 px-3 text-right tabular-nums font-semibold">{formatVnd(a.currentBalance)}</td>
                       <td className={`py-3 px-3 text-right tabular-nums ${a.overdueAmount > 0 ? 'text-rose-600 font-semibold' : 'text-slate-400'}`}>{formatVnd(a.overdueAmount)}</td>
-                      <td className="py-3 px-4">{formatDay(a.oldestDueDate)}</td>
+                      <td className="py-3 px-4"><div>{formatDay(a.oldestDueDate)}</div>{a.oldestDueDate && <p className={`mt-1 text-xs ${a.overdueAmount > 0 ? 'text-rose-600' : 'text-emerald-700'}`}>{a.overdueAmount > 0 ? 'Có nợ quá hạn' : 'Trong hạn'}</p>}</td>
+                      <td className="py-3 px-4 text-right"><RowActionsMenu triggerLabel={`Thao tác công nợ ${a.fullName ?? a.farmerProfileId}`} actions={[{ label: 'Xem chi tiết công nợ', icon: 'visibility', onClick: () => navigate(`${base}/debts/${a.farmerProfileId}?${searchParams}`) }]} /></td>
                     </tr>
                   ))
                 )}
@@ -281,10 +304,10 @@ export default function DebtsPage() {
                       <td className="py-3 px-3">{p.payerName ?? '--'}</td>
                       <td className="py-3 px-3 text-right tabular-nums font-semibold">{formatVnd(p.amount)}</td>
                       <td className="py-3 px-3">{formatDay(p.initiatedAt)}</td>
-                      <td className="py-3 px-4 text-right"><RowActionsMenu disabled={busyId === p.id} triggerLabel={`Thao tác thanh toán ${p.paymentNumber}`} actions={!canManage || p.paymentMethod !== 'BANK_TRANSFER' ? [] : [
+                      <td className="py-3 px-4 text-right"><RowActionsMenu disabled={busyId === p.id} triggerLabel={`Thao tác thanh toán ${p.paymentNumber}`} actions={[{ label: 'Xem chi tiết', icon: 'visibility', permissionCodes: ['PAYMENTS.READ'], onClick: () => setPaymentId(p.id) }, ...(canManage && p.paymentMethod === 'BANK_TRANSFER' ? [
                           { label: 'Xác nhận đã nhận', icon: 'check_circle', permissionCodes: ['BANK_PAYMENTS.CONFIRM'], onClick: () => { void confirmTransfer(p) } },
-                          { label: 'Từ chối', icon: 'cancel', tone: 'danger', permissionCodes: ['BANK_PAYMENTS.REJECT'], onClick: () => setRejecting(p) },
-                        ]} /></td>
+                          { label: 'Từ chối', icon: 'cancel', tone: 'danger' as const, permissionCodes: ['BANK_PAYMENTS.REJECT'], onClick: () => setRejecting(p) },
+                        ] : [])]} /></td>
                     </tr>
                   ))
                 )}
@@ -303,9 +326,20 @@ export default function DebtsPage() {
             onPageChange={setPage}
           />
         )}
+      </div>}
+
+      {tab === 'history' && <section aria-label="Lịch sử thu nợ" className="space-y-3 rounded-xl border border-slate-100 bg-white p-4 shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div><h2 className="text-sm font-semibold">Lịch sử thu nợ</h2><p className="mt-1 text-xs text-slate-500">{historyCount} phiếu theo bộ lọc · Mặc định hiển thị các khoản thu nợ đã thanh toán.</p></div>
+          <button type="button" onClick={refresh} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-outline-variant px-3 text-sm font-medium text-slate-600"><RefreshCw size={14} /> Làm mới</button>
+        </div>
+        <PaymentsLedger revision={historyRevision} paymentContext="DEBT_REPAYMENT" initialStatus="PAID" onSelect={setPaymentId} onCountChange={setHistoryCount} />
+      </section>}
+      {has('DEBT_POLICY.READ') && <div hidden={tab !== 'policy'}>{(policyOpened || tab === 'policy') && <DebtPolicyPanel />}</div>}
       </div>
 
       <DebtEntryModal entryId={selectedEntryId} onClose={() => setSelectedEntryId(null)} onChanged={refresh} />
+      {paymentId && has('PAYMENTS.READ') && <PaymentDetailModal key={paymentId} paymentId={paymentId} onClose={() => setPaymentId(null)} onChanged={refresh} />}
 
       {rejecting && (
         <PermissionAction codes={["BANK_PAYMENTS.REJECT"]}><PromptModal
@@ -323,4 +357,3 @@ export default function DebtsPage() {
     </div>
   )
 }
-import SectionTabs from '@/components/ui/SectionTabs'

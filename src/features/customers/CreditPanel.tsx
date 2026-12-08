@@ -23,7 +23,7 @@ type Prompt = 'open' | 'limit' | 'activate' | 'suspend' | 'block' | 'eligibility
 const errorText = (err: unknown, fallback: string) => describeError(err, fallback)
 
 // Every credit limit field: at most MAX_CREDIT_LIMIT, checked while typing, with the amount written out under it.
-const LIMIT_FIELD = { type: 'number', min: '0', max: String(MAX_CREDIT_LIMIT), check: creditLimitProblem, preview: creditLimitPreview } as const
+const LIMIT_FIELD = { type: 'number', min: '0', step: '0.01', max: String(MAX_CREDIT_LIMIT), check: creditLimitProblem, preview: creditLimitPreview } as const
 
 function Figure({ title, value, tone }: { title: string; value: string; tone?: 'danger' | 'success' }) {
   return (
@@ -149,7 +149,7 @@ export default function CreditPanel({ farmerProfileId, tiers, onChanged }: Credi
             ? {
                 title: 'Kiểm tra mua chịu cho đơn',
                 description: 'Kiểm tra trước khi lập đơn mua chịu. Hạn mức chỉ bị giữ khi đơn được xác nhận.',
-                fields: [{ key: 'amount', label: 'Giá trị đơn (đ)', type: 'number', required: true, min: '1' }],
+                fields: [{ key: 'amount', label: 'Giá trị đơn (đ)', type: 'number', required: true, min: '0.01', step: '0.01' }],
                 submitLabel: 'Kiểm tra',
                 onSubmit: async (v) => {
                   setBusy(true)

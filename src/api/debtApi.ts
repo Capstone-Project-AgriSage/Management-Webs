@@ -1,3 +1,4 @@
+import { financialWrite } from './financialWrite'
 import { api, toQuery } from './client'
 import type { PagedResult } from './types'
 import type { CustomerReference, PaymentListItem } from './customersApi'
@@ -313,13 +314,13 @@ export const debtApi = {
 
   /** Manage: amount > 0 is the amount to REDUCE (≤ outstanding). */
   adjust: (id: string, amount: number, reason: string, reasonCode: DebtReasonCode) =>
-    post<DebtEntry>(`${entry(id)}/adjust`, { amount, reason, reasonCode }),
+    financialWrite<DebtEntry>(`${entry(id)}/adjust`, { amount, reason, reasonCode }),
   /** Manage: writes off the full outstanding. */
   cancel: (id: string, reason: string, reasonCode: DebtReasonCode) => post<DebtEntry>(`${entry(id)}/cancel`, { reason, reasonCode }),
   /** Manage: the only way to increase receivable by hand. */
   /** With cropSeasonId the debt belongs to that season and dueDate may be left out (it takes the season's due date); without a season dueDate is required. */
   createManualEntry: (farmerProfileId: string, data: { amount: number; dueDate?: string; reason: string; cropSeasonId?: string }) =>
-    post<DebtEntry>(`/api/customers/${farmerProfileId}/debt/manual-entries`, data),
+    financialWrite<DebtEntry>(`/api/customers/${farmerProfileId}/debt/manual-entries`, data),
 
   /** Manage. */
   getDashboard: (signal?: AbortSignal) => api<DebtDashboard>('/api/debt-entries/dashboard', { signal }),

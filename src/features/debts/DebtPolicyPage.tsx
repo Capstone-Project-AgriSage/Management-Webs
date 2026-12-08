@@ -73,8 +73,13 @@ const input = 'w-full h-10 px-3 rounded-lg border text-sm text-slate-900 focus:b
 
 export default function DebtPolicyPage() {
   const { has } = usePermission()
+  usePageHeader({ title: 'Chính sách công nợ', subtitle: has('DEBT_POLICY.MANAGE') ? 'Quy tắc gia hạn, nhắc nợ và hạn trả của cửa hàng' : 'Quy tắc gia hạn, nhắc nợ và hạn trả của cửa hàng (chỉ xem)' })
+  return <DebtPolicyPanel />
+}
+
+export function DebtPolicyPanel() {
+  const { has } = usePermission()
   const canManage = has('DEBT_POLICY.MANAGE')
-  usePageHeader({ title: 'Chính sách công nợ', subtitle: canManage ? 'Quy tắc gia hạn, nhắc nợ và hạn trả của cửa hàng' : 'Quy tắc gia hạn, nhắc nợ và hạn trả của cửa hàng (chỉ xem)' })
   const { showToast } = useToast()
 
   const [policy, setPolicy] = useState<DebtPolicy | null>(null)

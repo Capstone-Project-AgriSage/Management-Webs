@@ -1,6 +1,7 @@
 import RowActionsMenu from '@/components/ui/RowActionsMenu'
 import { useEffect, useState } from 'react'
 import { paymentsApi } from '@/api/paymentsApi'
+import type { PaymentListQuery } from '@/api/paymentsApi'
 import type { PaymentListItem } from '@/api/customersApi'
 import type { PagedResult } from '@/api/types'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
@@ -16,15 +17,23 @@ import { vnDateTime } from '@/utils/date'
 const statuses = [{ value: '', label: 'Mọi trạng thái' }, { value: 'PENDING', label: 'Chờ thanh toán' }, { value: 'PAID', label: 'Đã thanh toán' }, { value: 'FAILED', label: 'Thất bại' }, { value: 'CANCELLED', label: 'Đã hủy' }, { value: 'PARTIALLY_REFUNDED', label: 'Đã hoàn một phần' }, { value: 'REFUNDED', label: 'Đã hoàn tiền' }]
 const methods = [{ value: '', label: 'Mọi phương thức' }, { value: 'CASH', label: 'Tiền mặt' }, { value: 'PAYOS', label: 'payOS' }, { value: 'BANK_TRANSFER', label: 'Chuyển khoản' }, { value: 'EXCHANGE_CREDIT', label: 'Bù trừ đổi hàng' }]
 
-export default function PaymentsLedger({ revision, onSelect, onCountChange }: { revision: number; onSelect: (id: string) => void; onCountChange: (total: number) => void }) {
+export default function PaymentsLedger({ revision, onSelect, onCountChange, paymentContext, farmerProfileId, initialStatus = '' }: {
+  revision: number
+  onSelect: (id: string) => void
+  onCountChange: (total: number) => void
+  paymentContext?: PaymentListQuery['paymentContext']
+  farmerProfileId?: string
+  initialStatus?: string
+}) {
   const [search, setSearch] = useState('')
-  const [status, setStatus] = useState('')
+  const [status, setStatus] = useState(initialStatus)
   const [method, setMethod] = useState('')
   const [context, setContext] = useState('')
+  const effectiveContext = paymentContext ?? context
   const [page, setPage] = useState(1)
   const [snapshot, setSnapshot] = useState<{ key: string; data: PagedResult<PaymentListItem> | null; error: string }>({ key: '', data: null, error: '' })
   const keyword = useDebouncedValue(search.trim())
-  const key = [page, keyword, status, method, context, revision].join(':')
+  const key = [farmerProfileId, page, keyword, status, method, effectiveContext, revision].join(':')
   const loading = snapshot.key !== key
   const data = snapshot.data
   const error = loading ? '' : snapshot.error
@@ -32,7 +41,7 @@ export default function PaymentsLedger({ revision, onSelect, onCountChange }: { 
     const controller = new AbortController()
     void Promise.resolve().then(() => {
       if (controller.signal.aborted) throw new DOMException('Aborted', 'AbortError')
-      return paymentsApi.getPayments({ page, pageSize: LIST_PAGE_SIZE, search: keyword || undefined, status: status || undefined, paymentMethod: method || undefined, paymentContext: context as 'ORDER_PAYMENT' | 'DEBT_REPAYMENT' || undefined }, controller.signal)
+      return paymentsApi.getPayments({ farmerProfileId, page, pageSize: LIST_PAGE_SIZE, search: keyword || undefined, status: status || undefined, paymentMethod: method || undefined, paymentContext: effectiveContext as PaymentListQuery['paymentContext'] || undefined }, controller.signal)
     })
       .then(result => {
         if (controller.signal.aborted) return
@@ -41,12 +50,12 @@ export default function PaymentsLedger({ revision, onSelect, onCountChange }: { 
         setSnapshot({ key, data: result, error: '' }); onCountChange(result.totalCount)
       }).catch(err => { if (!controller.signal.aborted) { setSnapshot({ key, data: null, error: describeApiError(err, 'Không tải được danh sách phiếu thanh toán') }); onCountChange(0) } })
     return () => controller.abort()
-  }, [page, keyword, status, method, context, revision, onCountChange, key])
+  }, [farmerProfileId, page, keyword, status, method, effectiveContext, revision, onCountChange, key])
   return <>
-    <ListToolbar search={{ value: search, onChange: value => { setSearch(value.slice(0, 100)); setPage(1) }, placeholder: 'Tìm theo mã phiếu thanh toán...' }} onClear={() => { setSearch(''); setStatus(''); setMethod(''); setContext(''); setPage(1) }}>
+    <ListToolbar search={{ value: search, onChange: value => { setSearch(value.slice(0, 100)); setPage(1) }, placeholder: 'Tìm theo mã phiếu thanh toán...' }} onClear={() => { setSearch(''); setStatus(initialStatus); setMethod(''); setContext(''); setPage(1) }}>
       <FilterSelect label="Trạng thái" value={status} onChange={value => { setStatus(value); setPage(1) }} options={statuses} />
       <FilterSelect label="Phương thức" value={method} onChange={value => { setMethod(value); setPage(1) }} options={methods} />
-      <FilterSelect label="Mục đích thanh toán" value={context} onChange={value => { setContext(value); setPage(1) }} options={[{ value: '', label: 'Mọi mục đích' }, { value: 'ORDER_PAYMENT', label: 'Thanh toán đơn hàng' }, { value: 'DEBT_REPAYMENT', label: 'Trả công nợ' }]} />
+      {!paymentContext && <FilterSelect label="Mục đích thanh toán" value={context} onChange={value => { setContext(value); setPage(1) }} options={[{ value: '', label: 'Mọi mục đích' }, { value: 'ORDER_PAYMENT', label: 'Thanh toán đơn hàng' }, { value: 'DEBT_REPAYMENT', label: 'Trả công nợ' }]} />}
     </ListToolbar>
     {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
     <section className="overflow-hidden rounded-xl border border-slate-200 bg-white" aria-label="Danh sách phiếu thanh toán">

@@ -1,5 +1,6 @@
 import EmptyTableRow from '@/components/ui/EmptyTableRow'
 import StatusBadge from '@/components/ui/StatusBadge'
+import RowActionsMenu from '@/components/ui/RowActionsMenu'
 import type { DebtEntryListItem } from '@/api/debtApi'
 import { formatVnd } from '@/utils/money'
 import { debtStatusLabel, DEBT_SOURCE_LABEL, formatDay, label } from '@/utils/creditLabels'
@@ -13,14 +14,35 @@ interface DebtEntriesTableProps {
   showCustomer?: boolean
   /** F3.23: the customer's latest reminder, under the customer ("Cần quyết định"). */
   showLastFollowUp?: boolean
+  compact?: boolean
   onOpen: (entry: DebtEntryListItem) => void
 }
 
-export default function DebtEntriesTable({ entries, loading, showCustomer = true, showLastFollowUp = false, onOpen }: DebtEntriesTableProps) {
-  const cols = showCustomer ? 8 : 7
+export default function DebtEntriesTable({ entries, loading, showCustomer = true, showLastFollowUp = false, compact = false, onOpen }: DebtEntriesTableProps) {
+  if (compact) return <div className="debt-entries-list px-4">
+    {loading && !entries.length ? <p role="status" className="py-6 text-center text-sm text-slate-500">Đang tải khoản nợ…</p>
+      : !entries.length ? <p className="py-6 text-center text-sm text-slate-500">Không có khoản nợ nào.</p>
+      : <ul className="divide-y divide-slate-100" aria-label="Khoản nợ của khách hàng">{entries.map(entry => <li key={entry.id} className="py-3">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0"><button type="button" onClick={() => onOpen(entry)} className="text-left text-sm font-semibold text-emerald-800 hover:underline">{entry.entryNumber}</button>
+            <p className="mt-1 text-xs text-slate-500">{label(DEBT_SOURCE_LABEL, entry.sourceType)}{entry.orderNumber && ` · ${entry.orderNumber}`}</p></div>
+          <div className="flex shrink-0 items-start gap-2">
+            <div className="text-right"><p className="text-sm font-semibold tabular-nums">{formatVnd(entry.outstandingAmount)}</p><div className="mt-1"><DueStateBadge state={entry.dueState} /></div></div>
+            <RowActionsMenu triggerLabel={`Thao tác khoản nợ ${entry.entryNumber}`} actions={[{ label: 'Xem chi tiết và xử lý', icon: 'visibility', onClick: () => onOpen(entry) }]} />
+          </div>
+        </div>
+        <div className="mt-2 grid grid-cols-1 gap-2 text-xs text-slate-600 sm:grid-cols-2">
+          <SeasonPair entry={entry} />
+          <div className="sm:text-right"><p>Hạn trả <strong className="text-slate-800">{formatDay(entry.dueDate)}</strong></p><OriginalDue originalDueDate={entry.originalDueDate} dueDate={entry.dueDate} /></div>
+        </div>
+        <p className="mt-2 text-xs text-slate-500">Nợ gốc <span className="tabular-nums">{formatVnd(entry.originalAmount)}</span> · Đã trả <span className="tabular-nums">{formatVnd(entry.totalPaid)}</span> · {debtStatusLabel(entry)}</p>
+        <EntryFlags entry={entry} />
+      </li>)}</ul>}
+  </div>
+  const cols = showCustomer ? 9 : 8
   return (
     <div className="overflow-x-auto">
-      <table className="w-full text-left border-collapse min-w-[1040px]">
+      <table className="agrisage-flat-table w-full text-left border-collapse min-w-[1040px]">
         <thead>
           <tr className="border-b border-slate-100 text-slate-900 text-[13px] font-bold">
             <th className="py-3 px-4" scope="col">Khoản nợ</th>
@@ -31,6 +53,7 @@ export default function DebtEntriesTable({ entries, loading, showCustomer = true
             <th className="py-3 px-3 text-right" scope="col">Còn nợ</th>
             <th className="py-3 px-3" scope="col">Hạn trả</th>
             <th className="py-3 px-3 text-center" scope="col">Trạng thái</th>
+            <th className="py-3 px-3 text-right" scope="col">Thao tác</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-slate-50 text-sm text-slate-900">
@@ -69,6 +92,7 @@ export default function DebtEntriesTable({ entries, loading, showCustomer = true
                 <td className="py-3 px-3 text-center">
                   <StatusBadge label={debtStatusLabel(e)} />
                 </td>
+                <td className="py-3 px-3 text-right"><RowActionsMenu triggerLabel={`Thao tác khoản nợ ${e.entryNumber}`} actions={[{ label: 'Xem chi tiết và xử lý', icon: 'visibility', onClick: () => onOpen(e) }]} /></td>
               </tr>
             ))
           )}

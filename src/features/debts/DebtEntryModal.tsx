@@ -112,7 +112,7 @@ export default function DebtEntryModal({ entryId, onClose, onChanged }: DebtEntr
         description: `Nhập số tiền cần GIẢM (tối đa ${formatVnd(entry.outstandingAmount)}). Muốn tăng nợ thì tạo khoản nợ thủ công.`,
         fields: [
           REASON_CODE_FIELD,
-          { key: 'amount', label: 'Số tiền giảm (đ)', type: 'number', required: true, min: '1', max: String(entry.outstandingAmount), check: (v) => debtAmountProblem(v, entry.outstandingAmount) },
+          { key: 'amount', label: 'Số tiền giảm (đ)', type: 'number', required: true, min: '0.01', step: '0.01', max: String(entry.outstandingAmount), check: (v) => debtAmountProblem(v, entry.outstandingAmount) },
           { key: 'reason', label: 'Lý do', type: 'textarea', required: true },
         ],
         submitLabel: 'Điều chỉnh',

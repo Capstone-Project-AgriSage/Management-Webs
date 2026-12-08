@@ -11,6 +11,7 @@ export interface PromptField {
   placeholder?: string
   min?: string
   max?: string
+  step?: string
   options?: { value: string; label: string }[]
   hint?: string
   /** Why the current value cannot be submitted, or null: shown under the field, and the submit button waits for a fix. */
@@ -96,7 +97,7 @@ export default function PromptModal({ open, title, description, fields, initialV
                   ))}
                 </Select>
               ) : (
-                <input {...common} type={f.type ?? 'text'} min={f.min} max={f.max} className={`${inputClassName} h-10 ${problem ? 'border-rose-400' : ''}`} />
+                <input {...common} type={f.type ?? 'text'} min={f.min} max={f.max} step={f.step} className={`${inputClassName} h-10 ${problem ? 'border-rose-400' : ''}`} />
               )}
               {(problem || preview) && <p id={`${id}-note`} aria-live="polite" className={`text-xs tabular-nums ${problem ? 'text-rose-600' : 'font-medium text-slate-600'}`}>{problem ?? preview}</p>}
               {f.hint && !problem && <p className="text-xs text-slate-500">{f.hint}</p>}

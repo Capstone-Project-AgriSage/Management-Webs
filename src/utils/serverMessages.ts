@@ -7,6 +7,12 @@
 import { formatVnd } from './money'
 
 const EXACT: Record<string, string> = {
+  'The operation key was already used with a different request.': 'Yêu cầu này đã được gửi với nội dung khác. Hãy đối chiếu chứng từ trước khi tạo thao tác mới.',
+  'This bank transaction code was already recorded.': 'Mã giao dịch ngân hàng này đã được ghi nhận. Hãy kiểm tra phiếu chuyển khoản đã có.',
+  'Header and body operation keys differ.': 'Mã thao tác trong yêu cầu không khớp. Vui lòng tải lại và kiểm tra chứng từ.',
+  'Verify and supply the bank transaction code before confirming this receipt.': 'Hãy đối soát và nhập mã giao dịch ngân hàng trước khi duyệt phiếu này.',
+  'The receipt already has a different bank transaction code.': 'Phiếu đã có mã giao dịch ngân hàng khác. Không thể thay mã khi duyệt.',
+  'A posted receipt cannot acquire or change its bank transaction code.': 'Không thay mã ngân hàng của phiếu đã hạch toán. Cần đối soát lịch sử riêng.',
   // Debt input limits
   'The due date must be within three years of today.': 'Hạn trả phải trong vòng 3 năm so với hôm nay.',
   'A harvest lasts at most 365 days.': 'Thời gian thu hoạch không quá 365 ngày.',

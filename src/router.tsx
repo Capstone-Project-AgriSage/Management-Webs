@@ -74,7 +74,6 @@ import DebtsPage from '@/features/debts/DebtsPage'
 import CustomerDebtPage from '@/features/debts/CustomerDebtPage'
 import PriceListsPage from '@/features/price-lists/PriceListsPage'
 import CropSeasonsPage from '@/features/crop-seasons/CropSeasonsPage'
-import DebtPolicyPage from '@/features/debts/DebtPolicyPage'
 import SalesSettingsPage from '@/features/sales/settings/SettingsPage'
 
 // =======================
@@ -107,6 +106,11 @@ function RootRedirect() {
   if (currentRole === 'sales_staff') return <Navigate to="/sales" replace />
   if (currentRole === 'delivery_staff') return <Navigate to="/delivery" replace />
   return <AdminDashboardPage />
+}
+
+function DebtPolicyRedirect() {
+  const { currentRole } = useAuth()
+  return <Navigate replace to={`${currentRole === 'sales_staff' ? '/sales' : '/agent'}/debts?tab=policy`} />
 }
 
 export const router = createBrowserRouter([
@@ -348,7 +352,7 @@ export const router = createBrowserRouter([
           },
           {
             path: 'agent/debt-policy',
-            element: <RequireRole role={["agent", "sales_staff"]}><DebtPolicyPage /></RequireRole>,
+            element: <RequireRole role={["agent", "sales_staff"]}><DebtPolicyRedirect /></RequireRole>,
           },
           {
             path: 'agent/credit-config',
