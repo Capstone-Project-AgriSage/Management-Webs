@@ -1,3 +1,4 @@
+import { useAutoRefresh } from '@/hooks/useAutoRefresh'
 import Select from '@/components/ui/Select'
 import PermissionAction from '@/components/auth/PermissionAction'
 import ModalLayout from '@/components/ui/ModalLayout'
@@ -82,8 +83,8 @@ export default function DeliveryDetailModal({ deliveryId, onClose, onChanged }: 
       })
   }, [])
 
-  const load = async (id: string) => {
-    setIsLoading(true)
+  const load = async (id: string, silent = false) => {
+    if (!silent) setIsLoading(true)
     try {
       const [data, incidentData] = await Promise.all([
         deliveriesApi.getDeliveryDetail(id),
@@ -91,13 +92,15 @@ export default function DeliveryDetailModal({ deliveryId, onClose, onChanged }: 
       ])
       setDelivery(data)
       setIncidents(incidentData)
-      setSelectedDriverId(data.assignedTo?.userId ?? '')
+      // A background reload must not undo a driver picked but not saved yet.
+      setSelectedDriverId((picked) => (silent && picked ? picked : data.assignedTo?.userId ?? ''))
       // Delivery lines have no storeProductId; the order line has it (needed to list lots for "Đổi lô").
       ordersApi
         .getById(data.orderId)
         .then((order) => setStoreProductIds(Object.fromEntries(order.items.map((i) => [i.id, i.storeProductId]))))
-        .catch(() => setStoreProductIds({}))
+        .catch(() => { if (!silent) setStoreProductIds({}) })
     } catch (err) {
+      if (silent) return
       showToast(errorText(err, 'Không thể lấy chi tiết phiếu giao'), 'error')
       onClose()
     } finally {
@@ -112,6 +115,9 @@ export default function DeliveryDetailModal({ deliveryId, onClose, onChanged }: 
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [deliveryId])
+
+  // The driver app moves the slip along while the store is looking at it.
+  useAutoRefresh(() => (deliveryId && delivery && !isProcessing && !editingItem && !resolvingIncident && !writingOffIncident ? load(deliveryId, true) : undefined))
 
   /** Runs a mutation, then reloads the delivery (or takes the returned one) and notifies the list. */
   const run = async (action: () => Promise<DeliveryResponse | unknown>, success: string, fallback: string) => {

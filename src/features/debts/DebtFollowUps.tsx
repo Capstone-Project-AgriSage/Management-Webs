@@ -154,6 +154,7 @@ export function DebtFollowUpModal({ open, farmerProfileId, customerName, outstan
             <div className="space-y-1">
               <label htmlFor="follow-up-promised-amount" className="text-sm font-medium text-slate-700">Số tiền hẹn trả (đ)</label>
               <input id="follow-up-promised-amount" type="number" min="0.01" step="0.01" max={outstanding} value={promisedAmount} onChange={event => setPromisedAmount(event.target.value)} className={`${inputClassName} h-10`} />
+              {amount !== null && amount > 0 && <p className="text-xs font-medium tabular-nums text-slate-600">= {formatVnd(amount)}</p>}
               <p className="text-xs text-slate-500">Để trống nếu khách hẹn trả hết phần đang quá hạn.</p>
             </div>
           </>}

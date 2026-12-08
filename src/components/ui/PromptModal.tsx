@@ -1,3 +1,4 @@
+import MoneyInput from '@/components/ui/MoneyInput'
 import Select from '@/components/ui/Select'
 import ModalLayout from '@/components/ui/ModalLayout'
 import { useEffect, useState, type ReactNode } from 'react'
@@ -6,7 +7,7 @@ import Modal from '@/components/ui/Modal'
 export interface PromptField {
   key: string
   label: string
-  type?: 'text' | 'textarea' | 'number' | 'date' | 'select'
+  type?: 'text' | 'textarea' | 'number' | 'money' | 'date' | 'select'
   required?: boolean
   placeholder?: string
   min?: string
@@ -95,6 +96,8 @@ export default function PromptModal({ open, title, description, fields, initialV
                     <option key={o.value} value={o.value}>{o.label}</option>
                   ))}
                 </Select>
+              ) : f.type === 'money' ? (
+                <MoneyInput {...common} onChange={(v) => setValues((prev) => ({ ...prev, [f.key]: v }))} className={`${inputClassName} h-10 tabular-nums ${problem ? 'border-rose-400' : ''}`} />
               ) : (
                 <input {...common} type={f.type ?? 'text'} min={f.min} max={f.max} className={`${inputClassName} h-10 ${problem ? 'border-rose-400' : ''}`} />
               )}

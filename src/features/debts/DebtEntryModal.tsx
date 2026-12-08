@@ -1,3 +1,4 @@
+import { useAutoRefresh } from '@/hooks/useAutoRefresh'
 import { debtAmountProblem, dueDateProblem, latestDebtDay } from '@/utils/debtLimits'
 import { describeError } from '@/api/client'
 import PermissionAction from '@/components/auth/PermissionAction'
@@ -61,10 +62,11 @@ export default function DebtEntryModal({ entryId, onClose, onChanged }: DebtEntr
   const [busy, setBusy] = useState(false)
   const [rollingOver, setRollingOver] = useState(false)
 
-  const load = async (id: string) => {
+  const load = async (id: string, silent = false) => {
     try {
       setEntry(await debtApi.getEntry(id))
     } catch (err) {
+      if (silent) return
       showToast(errorText(err, 'Không tải được khoản nợ'), 'error')
       onClose()
     }
@@ -77,6 +79,8 @@ export default function DebtEntryModal({ entryId, onClose, onChanged }: DebtEntr
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [entryId])
+
+  useAutoRefresh(() => (entryId && entry && !busy ? load(entryId, true) : undefined))
 
   const closed = entry ? ['PAID', 'CANCELLED'].includes(entry.status) : true
   const disputed = entry?.status === 'DISPUTED'
@@ -112,7 +116,7 @@ export default function DebtEntryModal({ entryId, onClose, onChanged }: DebtEntr
         description: `Nhập số tiền cần GIẢM (tối đa ${formatVnd(entry.outstandingAmount)}). Muốn tăng nợ thì tạo khoản nợ thủ công.`,
         fields: [
           REASON_CODE_FIELD,
-          { key: 'amount', label: 'Số tiền giảm (đ)', type: 'number', required: true, min: '1', max: String(entry.outstandingAmount), check: (v) => debtAmountProblem(v, entry.outstandingAmount) },
+          { key: 'amount', label: 'Số tiền giảm (đ)', type: 'money', required: true, min: '1', max: String(entry.outstandingAmount), check: (v) => debtAmountProblem(v, entry.outstandingAmount) },
           { key: 'reason', label: 'Lý do', type: 'textarea', required: true },
         ],
         submitLabel: 'Điều chỉnh',

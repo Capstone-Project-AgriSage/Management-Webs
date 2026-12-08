@@ -1,3 +1,4 @@
+import { useAutoRefresh } from '@/hooks/useAutoRefresh'
 import RowActionsMenu from '@/components/ui/RowActionsMenu'
 import { useBusinessDataRefresh } from '@/hooks/useBusinessDataRefresh'
 import ListToolbar from '@/components/ui/ListToolbar'
@@ -21,6 +22,7 @@ import type { PagedResult } from '@/api/types';
 import EmptyTableRow from '@/components/ui/EmptyTableRow'
 import ServerPagination from '@/components/ui/ServerPagination'
 import PromptModal from '@/components/ui/PromptModal'
+import ConfirmModal from '@/components/ui/ConfirmModal'
 import { formatVnd } from '@/utils/money';
 import { DUE_STATE_OPTIONS, DEBT_ENTRY_STATUS_LABEL, PAYMENT_METHOD_LABEL, formatDay, formatDayTime, label, useCanManage, useRoleBase } from '@/utils/creditLabels';
 import DebtEntriesTable from './DebtEntriesTable'
@@ -74,6 +76,7 @@ export default function DebtsPage() {
   const [entries, setEntries] = useState<PagedResult<DebtEntryListItem> | null>(null)
   const [transfers, setTransfers] = useState<PagedResult<PaymentListItem> | null>(null)
   const [selectedEntryId, setSelectedEntryId] = useState<string | null>(null)
+  const [confirming, setConfirming] = useState<PaymentListItem | null>(null)
   const [rejecting, setRejecting] = useState<PaymentListItem | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
 
@@ -88,13 +91,13 @@ export default function DebtsPage() {
     return () => { active = false }
   }, [])
 
-  const loadDashboard = () => {
-    if (canReadDashboard) debtApi.getDashboard().then(setDashboard).catch(() => setDashboard(null))
+  const loadDashboard = (silent = false) => {
+    if (canReadDashboard) debtApi.getDashboard().then(setDashboard).catch(() => { if (!silent) setDashboard(null) })
     else setDashboard(null)
   }
 
-  const load = async () => {
-    setLoading(true)
+  const load = async (silent = false) => {
+    if (!silent) setLoading(true)
     try {
       if (tab === 'accounts') {
         setAccounts(await debtApi.getDebtAccounts({ search: debounced || undefined, hasOutstanding: true, overdueOnly: overdueOnly || undefined, page, pageSize: PAGE_SIZE }))
@@ -120,13 +123,13 @@ export default function DebtsPage() {
         setTransfers(await paymentsApi.getPayments({ paymentContext: 'DEBT_REPAYMENT', paymentMethod: 'BANK_TRANSFER', status: 'PENDING', search: debounced || undefined, page, pageSize: PAGE_SIZE }))
       }
     } catch (err) {
-      showToast(errorText(err, 'Không tải được dữ liệu công nợ'), 'error')
+      if (!silent) showToast(errorText(err, 'Không tải được dữ liệu công nợ'), 'error')
     } finally {
       setLoading(false)
     }
   }
 
-  useEffect(loadDashboard, [canReadDashboard])
+  useEffect(() => loadDashboard(), [canReadDashboard])
 
   useEffect(() => {
     load()
@@ -141,13 +144,18 @@ export default function DebtsPage() {
   }
 
   useBusinessDataRefresh(refresh)
+  useAutoRefresh(() => {
+    loadDashboard(true)
+    return load(true)
+  })
 
-  const confirmTransfer = async (p: PaymentListItem) => {
-    if (!window.confirm(`Xác nhận đã nhận ${formatVnd(p.amount)} từ ${p.payerName ?? 'khách'}? Khoản đến hạn trước sẽ được trừ trước.`)) return
-    setBusyId(p.id)
+  const confirmTransfer = async () => {
+    if (!confirming) return
+    setBusyId(confirming.id)
     try {
-      await paymentsApi.confirmPayment(p.id)
+      await paymentsApi.confirmPayment(confirming.id)
       showToast('Đã xác nhận chuyển khoản và trừ nợ', 'success')
+      setConfirming(null)
       refresh()
     } catch (err) {
       showToast(errorText(err, 'Xác nhận thất bại'), 'error')
@@ -282,7 +290,7 @@ export default function DebtsPage() {
                       <td className="py-3 px-3 text-right tabular-nums font-semibold">{formatVnd(p.amount)}</td>
                       <td className="py-3 px-3">{formatDay(p.initiatedAt)}</td>
                       <td className="py-3 px-4 text-right"><RowActionsMenu disabled={busyId === p.id} triggerLabel={`Thao tác thanh toán ${p.paymentNumber}`} actions={!canManage || p.paymentMethod !== 'BANK_TRANSFER' ? [] : [
-                          { label: 'Xác nhận đã nhận', icon: 'check_circle', permissionCodes: ['BANK_PAYMENTS.CONFIRM'], onClick: () => { void confirmTransfer(p) } },
+                          { label: 'Xác nhận đã nhận', icon: 'check_circle', permissionCodes: ['BANK_PAYMENTS.CONFIRM'], onClick: () => setConfirming(p) },
                           { label: 'Từ chối', icon: 'cancel', tone: 'danger', permissionCodes: ['BANK_PAYMENTS.REJECT'], onClick: () => setRejecting(p) },
                         ]} /></td>
                     </tr>
@@ -306,6 +314,25 @@ export default function DebtsPage() {
       </div>
 
       <DebtEntryModal entryId={selectedEntryId} onClose={() => setSelectedEntryId(null)} onChanged={refresh} />
+
+      {confirming && (
+        <PermissionAction codes={["BANK_PAYMENTS.CONFIRM"]}><ConfirmModal
+          open
+          title="Xác nhận đã nhận chuyển khoản"
+          message="Chỉ xác nhận khi đã thấy khoản tiền này trong sao kê ngân hàng. Khoản nợ đến hạn trước sẽ được trừ trước."
+          confirmLabel="Xác nhận đã nhận"
+          cancelLabel="Quay lại"
+          busy={busyId === confirming.id}
+          onClose={() => setConfirming(null)}
+          onConfirm={() => void confirmTransfer()}
+        >
+          <dl className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-2 text-sm">
+            <div className="flex justify-between gap-4"><dt className="text-slate-500">Khách hàng</dt><dd className="text-right font-semibold text-slate-900">{confirming.payerName ?? 'Khách'}</dd></div>
+            <div className="flex justify-between gap-4"><dt className="text-slate-500">Mã phiếu</dt><dd className="text-right text-slate-900">{confirming.paymentNumber}</dd></div>
+            <div className="flex justify-between items-baseline gap-4 border-t border-slate-200 pt-2"><dt className="text-slate-500">Số tiền</dt><dd className="text-right text-xl font-bold tabular-nums text-slate-900">{formatVnd(confirming.amount)}</dd></div>
+          </dl>
+        </ConfirmModal></PermissionAction>
+      )}
 
       {rejecting && (
         <PermissionAction codes={["BANK_PAYMENTS.REJECT"]}><PromptModal

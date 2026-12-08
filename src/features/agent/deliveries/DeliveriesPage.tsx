@@ -1,3 +1,4 @@
+import { useAutoRefresh } from '@/hooks/useAutoRefresh'
 import { useState, useEffect, useCallback } from 'react';
 import BusinessReportCards from '@/features/agent/reports/BusinessReportCards'
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
@@ -52,8 +53,8 @@ export default function DeliveriesPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openId])
 
-  const fetchDeliveries = useCallback(async (signal?: AbortSignal) => {
-    setLoading(true)
+  const fetchDeliveries = useCallback(async (signal?: AbortSignal, silent = false) => {
+    if (!silent) setLoading(true)
     try {
       const data = await deliveriesApi.getDeliveries({ page, pageSize: LIST_PAGE_SIZE, search: debouncedSearch || undefined, status: statusValue === 'ALL' ? undefined : statusValue }, signal)
       if (signal?.aborted) return
@@ -61,7 +62,7 @@ export default function DeliveriesPage() {
       if (page > lastPage) { setPage(lastPage); return }
       setDeliveries(data.items || []); setTotalCount(data.totalCount); setTotalPages(lastPage)
     } catch {
-      if (!signal?.aborted) { setDeliveries([]); showToast('Lỗi tải danh sách giao hàng', 'error') }
+      if (!signal?.aborted && !silent) { setDeliveries([]); showToast('Lỗi tải danh sách giao hàng', 'error') }
     } finally { if (!signal?.aborted) setLoading(false) }
   }, [page, debouncedSearch, statusValue, showToast])
 
@@ -70,6 +71,8 @@ export default function DeliveriesPage() {
     void fetchDeliveries(controller.signal)
     return () => controller.abort()
   }, [fetchDeliveries])
+
+  useAutoRefresh(() => fetchDeliveries(undefined, true))
 
   const buildActions = (delivery: DeliveryListItem): RowAction[] => [
     { label: 'Xem chi tiết', icon: 'visibility', onClick: () => setSelectedId(delivery.id) },
