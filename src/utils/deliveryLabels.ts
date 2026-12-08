@@ -31,6 +31,12 @@ export const FAILURE_REASON_LABEL: Record<FailureReason, string> = {
   OTHER: 'Lý do khác',
 }
 
+/** Every reason an attempt can end with, for history: the driver's choices plus a refused one-trip exchange. */
+export const ATTEMPT_REASON_LABEL: Record<FailureReason | 'EXCHANGE_REFUSED', string> = {
+  ...FAILURE_REASON_LABEL,
+  EXCHANGE_REFUSED: 'Không đổi hàng (hàng cũ không đạt)',
+}
+
 export const RESOLUTION_TYPE_LABEL: Record<ResolutionType, string> = {
   RETRY_DELIVERY: 'Giao lại',
   REPLACE_GOODS: 'Đổi hàng',
