@@ -32,6 +32,7 @@ import {
   formatDateTime,
   labelOf,
   openAllocationQuantity,
+  ATTEMPT_REASON_LABEL,
 } from '@/utils/deliveryLabels'
 import EditDeliveryLotsModal from './EditDeliveryLotsModal'
 import WriteOffIncidentModal from './WriteOffIncidentModal'
@@ -422,7 +423,7 @@ export default function DeliveryDetailModal({ deliveryId, onClose, onChanged }: 
                         </div>
                         {a.receiverName && <div>Người nhận: {a.receiverName}</div>}
                         {a.failureReasonCode && (
-                          <div className="text-rose-600">Lý do: {labelOf(FAILURE_REASON_LABEL, a.failureReasonCode)}</div>
+                          <div className="text-rose-600">Lý do: {labelOf(ATTEMPT_REASON_LABEL, a.failureReasonCode)}</div>
                         )}
                         {a.note && <div className="italic text-slate-500">"{a.note}"</div>}
                       </div>

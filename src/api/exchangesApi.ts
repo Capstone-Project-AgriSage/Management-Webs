@@ -14,6 +14,14 @@ export interface ExchangeReturnLine { id: string; orderItemId: string; returnedB
 export interface ExchangeListItem { id: string; orderId: string; orderNumber: string; returnNumber: string; customerName: string; status: ExchangeStatus; replacementAmount: number; difference: number | null; createdAt: string }
 export interface ReplacementLine { id: string; storeProductId: string; productPackagingId: string; productName: string; packagingName: string; quantity: number; baseQuantity: number; unitPrice: number; lineTotal: number }
 export interface ExchangeReplacement { orderId: string; orderNumber: string; orderStatus: string; fulfillmentType: 'PICKUP' | 'DELIVERY'; remainingToPay: number }
+// One-trip exchange at home (EXCHANGES.md, 2026-12-07): money follows how the original order was settled.
+export type ExchangeOriginalSettlement = 'CREDIT' | 'ONLINE' | 'CASH'
+export const exchangeOriginal: Record<ExchangeOriginalSettlement, string> = { CREDIT: 'Mua ghi nợ', ONLINE: 'Đã trả qua payOS', CASH: 'Trả tiền mặt' }
+export interface ExchangeSettlement {
+ oneTrip: boolean; originalSettlement: ExchangeOriginalSettlement | null; paymentDueAt: string | null
+ doorDecidedByName: string | null; doorFailureReason: string | null; doorProofUrl: string | null
+ transferDue: number; cashAtDoor: number
+}
 export interface Exchange {
  id: string; orderId: string; orderNumber: string; status: ExchangeStatus; reason: string; replacementAmount: number; difference: number | null
  replacementOrderId: string | null; replacementOrderNumber: string | null; settlementReference: string | null; createdAt: string; completedAt: string | null
@@ -21,6 +29,7 @@ export interface Exchange {
  history: { action: string; occurredAt: string; reason: string | null; actorName?: string | null }[]
  return: { id: string; returnNumber: string; customerName: string; status: string; totalReturnAmount: number; totalDebtAdjustment: number; totalRefundAmount: number; items: ExchangeReturnLine[]; refunds: { id: string; refundNumber: string; amount: number; refundMethod: string; status: string; proofFileUrl?: string | null; externalReference?: string | null }[]; collection?: SalesReturn['collection'] }
  method?: ExchangeMethod; refundMethod?: ExchangeRefundMethod | null; refundBank?: RefundBank | null; replacement?: ExchangeReplacement | null
+ settlement?: ExchangeSettlement | null
 }
 export interface ExchangeRequest {
  orderId: string; requestKey: string; reason: string
@@ -45,9 +54,18 @@ export const exchangesApi = {
  assignPickup: (id: string, storeMemberId: string, extra: { scheduledAt: string | null; note: string | null }) => post<Exchange>(`${base}/${id}/assign-pickup`, { storeMemberId, ...extra }),
  cancelPickup: (id: string, reason: string) => post<Exchange>(`${base}/${id}/cancel-pickup`, { reason }),
  changeMethod: (id: string, data: ExchangeMethodChange) => post<Exchange>(`${base}/${id}/method`, data),
+ // One trip: the store's bank transfer of the refund, with its reference and screenshot.
+ completeRefund: (id: string, data: { settlementReference: string; refundProofUrl: string }) => post<Exchange>(`${base}/${id}/complete-refund`, data),
 }
+export const isOneTrip = (e: Exchange) => e.settlement?.oneTrip === true
 // The label of a COMPLETED exchange at home follows its replacement order (EXCHANGES.md: derived, no extra status).
 export function exchangeProgress(e: Exchange): string {
+ if (isOneTrip(e)) {
+  if (e.status === 'APPROVED' && e.replacement) return e.replacement.remainingToPay > 0 ? 'Chờ khách thanh toán chênh lệch' : 'Chờ giao đổi tại nhà'
+  if (e.status === 'REJECTED' && e.settlement?.doorFailureReason) return 'Không đổi được tại nhà'
+  if (e.status === 'COMPLETED' && (e.settlement?.transferDue ?? 0) > 0) return 'Hoàn thành – chờ chuyển khoản hoàn'
+  return exchangeStatus[e.status]
+ }
  if (e.status !== 'COMPLETED' || e.method !== 'AT_HOME' || !e.replacement) return exchangeStatus[e.status]
  if (e.replacement.remainingToPay > 0) return 'Chờ khách thanh toán chênh lệch'
  if (e.replacement.orderStatus !== 'COMPLETED') return 'Đã quyết toán – đang giao hàng mới'

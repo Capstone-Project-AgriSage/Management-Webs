@@ -201,7 +201,7 @@ export const returnsApi = {
   /** The goods are physically back in the store. */
   receive: (id: Uuid) => api<SalesReturn>(`/api/returns/${id}/receive`, { method: 'POST' }),
 
-  inspectItem: (id: Uuid, itemId: Uuid, data: { conditionStatus: Exclude<ReturnCondition, 'PENDING_INSPECTION'>; inspectionNote?: string | null }) =>
+  inspectItem: (id: Uuid, itemId: Uuid, data: { conditionStatus: Exclude<ReturnCondition, 'PENDING_INSPECTION'>; inspectionNote?: string | null; storeResponsible?: boolean }) =>
     api<SalesReturn>(`/api/returns/${id}/items/${itemId}/inspection`, { method: 'PUT', body: JSON.stringify(data) }),
 
   /** Manage. Restocks the RESELLABLE lines into their original lot, reduces unpaid debt first and fixes the refund amount. */

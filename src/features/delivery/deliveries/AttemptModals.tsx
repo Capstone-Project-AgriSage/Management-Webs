@@ -7,6 +7,7 @@ import type {
   CompleteAttemptRequest,
   CreateIncidentRequest,
   DeliveryAttempt,
+  DeliveryExchange,
   DeliveryItem,
   FailureReason,
   IncidentType,
@@ -95,12 +96,14 @@ function spread(line: CarriedLine, baseQuantity: number) {
 
 // ─── Complete attempt ─────────────────────────────────────────────────────────
 
-export type AttemptOutcome = 'full' | 'partial' | 'failed'
+/** 'refused' only on a one-trip exchange: the staff member on the video call did not accept the old goods. */
+export type AttemptOutcome = 'full' | 'partial' | 'failed' | 'refused'
 
 const OUTCOME_TITLE: Record<AttemptOutcome, string> = {
   full: 'Giao thành công toàn bộ',
   partial: 'Giao một phần',
   failed: 'Không giao được',
+  refused: 'Không đổi hàng',
 }
 
 interface CompleteAttemptModalProps {
@@ -112,9 +115,12 @@ interface CompleteAttemptModalProps {
   onSubmit: (request: Omit<CompleteAttemptRequest, 'proofImageUrl' | 'signatureImageUrl'>, photo: File | null, signature: File | null) => void
   /** A PENDING cash refund (exchange at home): handed over with the goods, signed for by the recipient. */
   cashRefund?: { amount: number; status: string } | null
+  /** One-trip exchange at home (EXCHANGES.md, 2026-12-07): all or nothing, and who decided on the video call. */
+  exchange?: DeliveryExchange | null
 }
 
-export function CompleteAttemptModal({ outcome, lines, loading, onClose, onSubmit, cashRefund }: CompleteAttemptModalProps) {
+export function CompleteAttemptModal({ outcome, lines, loading, onClose, onSubmit, cashRefund, exchange }: CompleteAttemptModalProps) {
+  const [decider, setDecider] = useState('')
   const [receiverName, setReceiverName] = useState('')
   const [photo, setPhoto] = useState<File | null>(null)
   const [cashGiven, setCashGiven] = useState(false)
@@ -131,12 +137,15 @@ export function CompleteAttemptModal({ outcome, lines, loading, onClose, onSubmi
     setSignature(null)
     setReason('')
     setNote('')
+    setDecider('')
     setPacks(Object.fromEntries(lines.map((l) => [l.item.id, outcome === 'partial' ? 0 : Math.floor(l.attemptedBaseQuantity / l.conversion)])))
   }, [outcome, lines])
 
   if (!outcome) return null
 
-  const isFailed = outcome === 'failed'
+  const isRefused = outcome === 'refused'
+  const isFailed = outcome === 'failed' || isRefused
+  const needsDecider = !!exchange && (outcome === 'full' || isRefused)
   const items = isFailed
     ? []
     : lines.flatMap((l) =>
@@ -146,26 +155,31 @@ export function CompleteAttemptModal({ outcome, lines, loading, onClose, onSubmi
     ).filter((i) => i.deliveredBaseQuantity > 0)
 
   const deliveredAnything = items.length > 0
-  const cashDue = !isFailed && deliveredAnything && cashRefund?.status === 'PENDING'
-  const canSubmit = isFailed
-    ? !!reason
-    : !!receiverName.trim() && !!photo && deliveredAnything && (outcome === 'full' || !!reason) && (!cashDue || (cashGiven && !!signature))
+  const cashAmount = exchange && exchange.cashAtDoor > 0 ? exchange.cashAtDoor : cashRefund?.status === 'PENDING' ? cashRefund.amount : 0
+  const cashDue = !isFailed && deliveredAnything && cashAmount > 0
+  const canSubmit = (!needsDecider || !!decider) && (isRefused
+    ? !!note.trim() && !!photo
+    : isFailed
+      ? !!reason
+      : !!receiverName.trim() && !!photo && deliveredAnything && (outcome === 'full' || !!reason) && (!cashDue || (cashGiven && !!signature)))
 
   const submit = () =>
     onSubmit(
       {
         items,
         receiverName: isFailed ? null : receiverName.trim(),
-        failureReasonCode: reason || null,
+        failureReasonCode: isRefused ? 'EXCHANGE_REFUSED' : reason || null,
         note: note.trim() || null,
         cashHandedOver: cashDue ? cashGiven : null,
+        exchangeDecidedBy: needsDecider ? decider : null,
       },
-      isFailed ? null : photo,
+      // A refused exchange keeps its photo: the old goods that were not accepted.
+      isFailed && !isRefused ? null : photo,
       cashDue ? signature : null,
     )
 
   return (
-    <Modal open onClose={onClose} title={OUTCOME_TITLE[outcome]}>
+    <Modal open onClose={onClose} title={exchange && outcome === 'full' ? 'Đã đổi hàng' : OUTCOME_TITLE[outcome]}>
       <ModalLayout footer={<Button
         fullWidth
         variant={isFailed ? 'danger' : 'primary'}
@@ -173,8 +187,31 @@ export function CompleteAttemptModal({ outcome, lines, loading, onClose, onSubmi
         onClick={submit}
         disabled={!canSubmit || loading}
       >
-        {loading ? 'Đang xử lý...' : isFailed ? 'Ghi nhận không giao được' : 'Xác nhận đã giao'}
+        {loading ? 'Đang xử lý...' : isRefused ? 'Ghi nhận không đổi hàng' : isFailed ? 'Ghi nhận không giao được' : exchange ? 'Xác nhận đã đổi hàng' : 'Xác nhận đã giao'}
       </Button>}>
+
+        {exchange && (outcome === 'full' || isRefused) && (
+          <div className="space-y-2 rounded border border-outline-variant p-3 text-sm" data-testid="exchange-old-goods">
+            <p className="font-semibold">Hàng cũ {isRefused ? 'đã kiểm tra' : 'nhận lại'} ({exchange.returnNumber})</p>
+            <ul className="space-y-1 text-on-surface-variant">
+              {exchange.oldItems.map((o, i) => <li key={i} className="flex justify-between gap-2"><span className="truncate">{o.productName}</span><span className="tabular-nums shrink-0">{o.quantity} {o.packagingName}</span></li>)}
+            </ul>
+            <label className="block">
+              <span className="font-label-md text-label-md text-on-surface-variant block mb-1">Người kiểm tra qua video <span className="text-error">*</span></span>
+              <Select aria-label="Người kiểm tra qua video" className={inputClassName} value={decider} onChange={(e) => setDecider(e.target.value)}>
+                <option value="">-- Chọn chủ cửa hàng / nhân viên bán hàng --</option>
+                {exchange.deciders.map((d) => <option key={d.userId} value={d.userId}>{d.fullName} ({d.role === 'STORE_OWNER' ? 'Chủ cửa hàng' : 'Nhân viên bán hàng'})</option>)}
+              </Select>
+            </label>
+          </div>
+        )}
+
+        {isRefused && (
+          <>
+            <PhotoPicker file={photo} onChange={setPhoto} label="Ảnh hàng cũ" required />
+            <p className="rounded bg-amber-50 p-2 text-sm text-amber-900">Không giao hàng mới, không nhận hàng cũ. Mang hàng mới về cửa hàng; phiếu giao và yêu cầu đổi sẽ bị hủy.</p>
+          </>
+        )}
 
         {outcome === 'partial' && (
           <div className="space-y-2">
@@ -226,9 +263,9 @@ export function CompleteAttemptModal({ outcome, lines, loading, onClose, onSubmi
           </>
         )}
 
-        {cashDue && cashRefund && (
+        {cashDue && (
           <div className="space-y-2 rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
-            <p className="font-semibold">Đưa khách {formatVnd(cashRefund.amount)} tiền mặt (hoàn tiền đổi hàng)</p>
+            <p className="font-semibold">Đưa khách {formatVnd(cashAmount)} tiền mặt (hoàn tiền đổi hàng)</p>
             <label className="flex items-center gap-2">
               <input type="checkbox" checked={cashGiven} onChange={(e) => setCashGiven(e.target.checked)} />
               Đã đưa đủ tiền cho người nhận
@@ -238,7 +275,7 @@ export function CompleteAttemptModal({ outcome, lines, loading, onClose, onSubmi
           </div>
         )}
 
-        {outcome !== 'full' && (
+        {outcome !== 'full' && !isRefused && (
           <label className="block">
             <span className="font-label-md text-label-md text-on-surface-variant block mb-1">
               {isFailed ? 'Lý do không giao được' : 'Lý do phần chưa giao'} <span className="text-error">*</span>
@@ -253,16 +290,16 @@ export function CompleteAttemptModal({ outcome, lines, loading, onClose, onSubmi
         )}
 
         <label className="block">
-          <span className="font-label-md text-label-md text-on-surface-variant block mb-1">Ghi chú</span>
+          <span className="font-label-md text-label-md text-on-surface-variant block mb-1">{isRefused ? <>Lý do không đổi hàng <span className="text-error">*</span></> : 'Ghi chú'}</span>
           <textarea
             className="w-full min-h-16 p-2 text-sm bg-surface-container-low border border-outline-variant rounded focus:border-primary focus:ring-1 focus:ring-primary text-on-surface"
-            placeholder={isFailed ? 'Mô tả thêm tình huống...' : 'VD: Giao cho người thân...'}
+            placeholder={isRefused ? 'VD: Bao đã mở, hàng bị ẩm...' : isFailed ? 'Mô tả thêm tình huống...' : 'VD: Giao cho người thân...'}
             value={note}
             onChange={(e) => setNote(e.target.value)}
           />
         </label>
 
-        {isFailed && (
+        {isFailed && !isRefused && (
           <p className="text-xs text-on-surface-variant bg-surface-container-low rounded p-2">
             Hàng chưa bị trừ kho. Phiếu chuyển sang "Chờ giao lại" và cửa hàng sẽ xuất phát lại khi hẹn được khách.
           </p>

@@ -72,6 +72,21 @@ const EXACT: Record<string, string> = {
   'Rejection requires a reason.': 'Từ chối cần có lý do.',
   'Only bank debt receipts use manual confirmation or rejection.': 'Chỉ biên nhận trả nợ bằng chuyển khoản mới cần xác nhận hoặc từ chối thủ công.',
   'Only pending payments can be reviewed.': 'Chỉ duyệt được các khoản thanh toán đang chờ.',
+  // Exchanges in one trip (EXCHANGES.md, 2026-12-07)
+  'A one-trip exchange is collected by the driver who delivers the new goods.': 'Đổi tại nhà một chuyến: tài xế giao hàng mới nhận luôn hàng cũ, không phân công lấy hàng riêng.',
+  'A one-trip exchange is received at the door, with the delivery.': 'Đổi tại nhà một chuyến: hàng cũ được nhận tại nhà khách cùng lúc giao hàng mới.',
+  'An exchange hands over all the new goods at once, or records EXCHANGE_REFUSED.': 'Đổi hàng phải giao đủ hàng mới một lần, hoặc ghi nhận không đổi hàng.',
+  'Choose the store owner or sales staff member who checked the old goods on the video call.': 'Chọn chủ cửa hàng hoặc nhân viên bán hàng đã kiểm tra hàng cũ qua video.',
+  'The exchange was refused at the door: write why and attach a photo of the old goods.': 'Không đổi hàng: ghi lý do và đính kèm ảnh hàng cũ.',
+  "Hand the cash refund to the customer and take the recipient's signature.": 'Đưa tiền hoàn cho khách và lấy chữ ký người nhận.',
+  'EXCHANGE_REFUSED is only for the delivery of an exchange at home.': 'Lý do "không đổi hàng" chỉ dùng cho phiếu giao đổi hàng tại nhà.',
+  'The store refunds this difference by bank transfer: choose BANK_TRANSFER and give the bank details.': 'Cửa hàng hoàn phần chênh lệch này bằng chuyển khoản: chọn Chuyển khoản và nhập thông tin ngân hàng.',
+  'Cancel the delivery note of the replacement order first.': 'Hãy hủy phiếu giao của đơn thay thế trước.',
+  'Only a completed exchange has a refund to transfer.': 'Chỉ yêu cầu đổi đã hoàn thành mới có tiền hoàn cần chuyển khoản.',
+  'This exchange has no bank transfer waiting.': 'Yêu cầu đổi này không còn khoản chuyển khoản nào đang chờ.',
+  'Attach the screenshot of the transfer.': 'Hãy đính kèm ảnh chuyển khoản.',
+  'Switch to an exchange at home before approving it.': 'Hãy chuyển sang đổi tại nhà trước khi duyệt.',
+  'The replacement order is already created; cancel the exchange instead.': 'Đơn thay thế đã được tạo; hãy hủy yêu cầu đổi thay vì đổi cách đổi.',
 }
 
 const CLOSING_REASONS: Record<string, string> = {
@@ -83,6 +98,8 @@ const CLOSING_REASONS: Record<string, string> = {
 
 /** Messages that carry a value (season code, number, date); the pattern captures it into the Vietnamese sentence. */
 const PATTERNS: [RegExp, (...m: string[]) => string][] = [
+  [/^The difference (\d+(?:\.\d+)?) added to debt exceeds the available credit (-?\d+(?:\.\d+)?); the exchange is refused\.$/, (_, d, a) =>
+    `Không thể đổi: phần chênh lệch ${formatVnd(Number(d))} cộng vào nợ vượt hạn mức còn lại ${formatVnd(Math.max(0, Number(a)))} của khách.`],
   [/^The customer owes (\d+(?:\.\d+)?); the payment is (\d+(?:\.\d+)?)\.$/, (_, owed, paid) => Number(owed) <= 0
     ? 'Khách hiện không còn nợ, không thể thu thêm.'
     : `Số tiền thu ${formatVnd(Number(paid))} lớn hơn dư nợ hiện tại ${formatVnd(Number(owed))}.`],
