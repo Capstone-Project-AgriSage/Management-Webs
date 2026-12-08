@@ -1,3 +1,4 @@
+import MoneyInput from '@/components/ui/MoneyInput'
 import PermissionAction from '@/components/auth/PermissionAction'
 import ModalLayout from '@/components/ui/ModalLayout'
 import { useEffect, useState } from 'react'
@@ -114,7 +115,7 @@ export default function CollectCashModal({ open, farmerProfileId, customerName, 
           <>
             <label className="block space-y-1">
               <span className="text-sm font-medium text-slate-700">Số tiền thu (đ)<span className="text-rose-600 ml-0.5">*</span></span>
-              <input id="cash-amount" className={`${inputClassName} ${amountProblem ? 'border-rose-400' : ''}`} type="number" min={0.01} step="0.01" max={outstanding > 0 ? outstanding : undefined} value={amount} onChange={(e) => setAmount(e.target.value)} aria-invalid={amountProblem ? true : undefined} aria-describedby={amountProblem ? 'cash-amount-error' : undefined} autoFocus />
+              <MoneyInput id="cash-amount" className={`${inputClassName} ${amountProblem ? 'border-rose-400' : ''}`} value={amount} onChange={setAmount} aria-invalid={amountProblem ? true : undefined} aria-describedby={amountProblem ? 'cash-amount-error' : undefined} autoFocus />
               {amountProblem && <p id="cash-amount-error" aria-live="polite" className="text-xs text-rose-600">{amountProblem}</p>}
             </label>
             {preview && (
@@ -165,18 +166,16 @@ export default function CollectCashModal({ open, farmerProfileId, customerName, 
                         >
                           Trả hết
                         </button>
-                        <input
-                          type="number"
-                          min={0}
-                          step="0.01"
-                          aria-invalid={problem ? true : undefined}
-                          title={problem || undefined}
-                          max={e.outstandingAmount}
-                          aria-label={`Số tiền trả cho ${e.entryNumber}`}
-                          className={`w-32 h-9 px-2 text-right rounded-lg border text-sm ${over ? 'border-rose-400' : 'border-slate-200'}`}
-                          value={v}
-                          onChange={(ev) => setManual((m) => ({ ...m, [e.id]: ev.target.value }))}
-                        />
+                        <div>
+                          <MoneyInput
+                            aria-invalid={problem ? true : undefined}
+                            title={problem || undefined}
+                            aria-label={`Số tiền trả cho ${e.entryNumber}`}
+                            className={`w-32 h-9 px-2 text-right rounded-lg border text-sm ${over ? 'border-rose-400' : 'border-slate-200'}`}
+                            value={v}
+                            onChange={(digits) => setManual((m) => ({ ...m, [e.id]: digits }))}
+                          />
+                        </div>
                       </div>
                     </li>
                   )

@@ -1,3 +1,4 @@
+import { useAutoRefresh } from '@/hooks/useAutoRefresh'
 import ListToolbar from '@/components/ui/ListToolbar'
 import FilterSelect from '@/components/ui/FilterSelect'
 import DateFilter from '@/components/ui/DateFilter'
@@ -73,16 +74,18 @@ export default function PaymentsPage() {
   const [paymentAmount, setPaymentAmount] = useState('')
   const [isPaying, setIsPaying] = useState(false)
 
-  const fetchOrdersAndPayments = useCallback(async () => {
+  const fetchOrdersAndPayments = useCallback(async (silent = false) => {
     listRequest.current?.abort()
     const controller = new AbortController()
     listRequest.current = controller
-    setIsLoading(true)
+    if (!silent) setIsLoading(true)
     try {
       const res = await ordersApi.getOrders({ page, pageSize: 10, search: debouncedSearch, status: status || undefined, source: source || undefined, fromDate: fromDate || undefined, toDate: toDate || undefined }, controller.signal)
       if (controller.signal.aborted) return
       setOrders(res.items)
-      setPaymentSummaries({})
+      if (!silent) setPaymentSummaries({})
+      // The open dialog follows its order too: a delivery can complete it meanwhile.
+      setSelectedOrder((previous) => (previous ? res.items.find((o) => o.id === previous.id) ?? previous : previous))
       setTotalCount(res.totalCount)
       setTotalPages(res.totalPages)
       // Show the list while its per-order payment summaries load in parallel.
@@ -105,7 +108,7 @@ export default function PaymentsPage() {
       if (!controller.signal.aborted) setPaymentSummaries(newSummaries)
 
     } catch (err: any) {
-      if (!controller.signal.aborted) showToast(err.detail || 'Lỗi tải danh sách', 'error')
+      if (!controller.signal.aborted && !silent) showToast(err.detail || 'Lỗi tải danh sách', 'error')
     } finally {
       if (!controller.signal.aborted) setIsLoading(false)
     }
@@ -118,6 +121,8 @@ export default function PaymentsPage() {
     void Promise.resolve().then(() => { if (active) void fetchOrdersAndPayments() })
     return () => { active = false; listRequest.current?.abort() }
   }, [fetchOrdersAndPayments, search, debouncedSearch, view, has])
+
+  useAutoRefresh(() => (view === 'orders' && has('ORDERS.READ') && has('PAYMENTS.READ') && !isPaying && search === debouncedSearch ? fetchOrdersAndPayments(true) : undefined))
 
   const getPaymentStatus = (summary?: OrderPaymentsSummary): PaymentStatusLabel => {
     if (!summary) return 'Đang tải...'
@@ -390,6 +395,7 @@ export default function PaymentsPage() {
                 value={paymentAmount}
                 onChange={(e) => setPaymentAmount(e.target.value)}
               />
+              {Number(paymentAmount) > 0 && <p aria-live="polite" className="mt-1 text-sm font-medium tabular-nums text-on-surface-variant">= {formatVnd(Number(paymentAmount))}</p>}
             </div><div className="flex gap-2">
               <button
                 className="flex-1 py-2 bg-surface-container-high hover:bg-surface-container-highest text-sm font-bold rounded-lg border border-outline-variant transition-colors text-on-surface"
