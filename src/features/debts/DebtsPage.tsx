@@ -26,6 +26,7 @@ import ConfirmModal from '@/components/ui/ConfirmModal'
 import { formatVnd } from '@/utils/money';
 import { DUE_STATE_OPTIONS, DEBT_ENTRY_STATUS_LABEL, PAYMENT_METHOD_LABEL, formatDay, label, useCanManage, useRoleBase } from '@/utils/creditLabels';
 import DebtEntriesTable from './DebtEntriesTable'
+import { usePendingExtensions } from './usePendingExtensions'
 import DebtEntryModal from './DebtEntryModal'
 import DebtSeasonPanels from './DebtSeasonPanels'
 import { cropSeasonsApi, type CropSeason } from '@/api/cropSeasonsApi'
@@ -100,6 +101,8 @@ export default function DebtsPage() {
 
   const [accounts, setAccounts] = useState<PagedResult<DebtAccountListItem> | null>(null)
   const [entries, setEntries] = useState<PagedResult<DebtEntryListItem> | null>(null)
+  const extensionRequests = usePendingExtensions(entries)
+  const pendingExtensionCount = Object.keys(extensionRequests).length
   const [transfers, setTransfers] = useState<PagedResult<PaymentListItem> | null>(null)
   const [selectedEntryId, setSelectedEntryId] = useState<string | null>(null)
   const [rejecting, setRejecting] = useState<PaymentListItem | null>(null)
@@ -213,6 +216,26 @@ export default function DebtsPage() {
         />}
         {has('DEBT_POLICY.READ') && <button type="button" onClick={() => setPolicyOpen(true)} aria-haspopup="dialog" className="ml-auto inline-flex h-9 shrink-0 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-50"><Settings size={15} aria-hidden="true" />Cấu hình công nợ</button>}
       </div>
+      {pendingExtensionCount > 0 && (
+        <div role="status" className="rounded-lg border border-sky-300 bg-sky-50 px-3 py-2 text-sm text-sky-900">
+          <p>
+            Có <strong>{pendingExtensionCount} yêu cầu xin gia hạn</strong> đang chờ trả lời. Mở khoản nợ để đồng ý (nút Gia hạn) hoặc từ chối.
+          </p>
+          <ul className="mt-1.5 flex flex-wrap gap-2">
+            {Object.values(extensionRequests).slice(0, 6).map((r) => (
+              <li key={r.id}>
+                <button
+                  type="button"
+                  onClick={() => setSelectedEntryId(r.debtEntryId)}
+                  className="rounded-full border border-sky-300 bg-white px-3 py-1 text-xs font-medium text-sky-900 hover:bg-sky-100"
+                >
+                  {r.farmerName} · {r.entryNumber}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       <div role={tab === 'policy' ? undefined : 'tabpanel'} id={`debt-panel-${tab}`} aria-labelledby={tab === 'policy' ? undefined : `debt-tab-${tab}`} className="space-y-4">
       {(tab === 'overview' || tab === 'accounts' || tab === 'entries') && canReadDashboard && <>
         <DebtSummaryCards dashboard={dashboard} overview={tab === 'overview'} />
@@ -292,7 +315,11 @@ export default function DebtsPage() {
           </div>
         )}
 
-        {tab === 'entries' && <DebtEntriesTable entries={entries?.items ?? []} loading={loading} showLastFollowUp={needsDecision} onOpen={(e) => setSelectedEntryId(e.id)} />}
+        {tab === 'entries' && (
+          <>
+            <DebtEntriesTable entries={entries?.items ?? []} loading={loading} showLastFollowUp={needsDecision} extensionRequests={extensionRequests} onOpen={(e) => setSelectedEntryId(e.id)} />
+          </>
+        )}
 
         {tab === 'transfers' && (
           <div className="overflow-x-auto">
