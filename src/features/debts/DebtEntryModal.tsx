@@ -8,7 +8,7 @@ import { useEffect, useState } from 'react'
 import DetailModal from '@/components/ui/DetailModal'
 import StatusBadge from '@/components/ui/StatusBadge'
 import PromptModal, { type PromptField } from '@/components/ui/PromptModal'
-import { debtApi, type DebtEntry, type DebtReasonCode } from '@/api/debtApi'
+import { debtApi, type DebtEntry, type DebtExtensionRequest, type DebtReasonCode } from '@/api/debtApi'
 import { useToast } from '@/context/ToastContext'
 import { formatVnd } from '@/utils/money'
 import {
@@ -28,7 +28,7 @@ import {
   useCanManage,
 } from '@/utils/creditLabels'
 
-type Action = 'dispute' | 'keep' | 'changeDueDate' | 'adjust' | 'cancel'
+type Action = 'dispute' | 'keep' | 'changeDueDate' | 'adjust' | 'cancel' | 'rejectExtension'
 
 interface DebtEntryModalProps {
   entryId: string | null
@@ -60,10 +60,16 @@ export default function DebtEntryModal({ entryId, onClose, onChanged }: DebtEntr
   const [action, setAction] = useState<Action | null>(null)
   const [busy, setBusy] = useState(false)
   const [rollingOver, setRollingOver] = useState(false)
+  // The open request from the farmer to extend this debt, if any.
+  const [extension, setExtension] = useState<DebtExtensionRequest | null>(null)
+
+  const loadExtension = (id: string) =>
+    debtApi.getExtensionRequests({ debtEntryId: id, status: 'PENDING' }).then((list) => setExtension(list[0] ?? null)).catch(() => setExtension(null))
 
   const load = async (id: string) => {
     try {
       setEntry(await debtApi.getEntry(id))
+      void loadExtension(id)
     } catch (err) {
       showToast(errorText(err, 'Không tải được khoản nợ'), 'error')
       onClose()
@@ -122,6 +128,18 @@ export default function DebtEntryModal({ entryId, onClose, onChanged }: DebtEntr
           return debtApi.adjust(entry.id, amount, v.reason.trim(), codeOf(v))
         },
       },
+      rejectExtension: {
+        title: 'Từ chối yêu cầu gia hạn',
+        description: 'Khách sẽ nhận thông báo kèm lý do dưới đây. Hạn trả của khoản nợ không đổi.',
+        fields: [{ key: 'reason', label: 'Lý do từ chối (khách đọc được)', type: 'textarea', required: true }],
+        submitLabel: 'Từ chối',
+        danger: true,
+        run: async (v) => {
+          if (!extension) throw new Error('Yêu cầu này đã được trả lời.')
+          await debtApi.rejectExtension(extension.id, v.reason.trim())
+          return debtApi.getEntry(entry.id)
+        },
+      },
       cancel: {
         title: 'Hủy khoản nợ',
         description: `Ghi giảm toàn bộ ${formatVnd(entry.outstandingAmount)} còn lại và đóng khoản nợ. Không hoàn tác được.`,
@@ -138,6 +156,7 @@ export default function DebtEntryModal({ entryId, onClose, onChanged }: DebtEntr
     setBusy(true)
     try {
       setEntry(await specs[action].run(v))
+      void loadExtension(entryId ?? '')
       showToast('Đã cập nhật khoản nợ', 'success')
       setAction(null)
       onChanged()
@@ -229,6 +248,22 @@ export default function DebtEntryModal({ entryId, onClose, onChanged }: DebtEntr
               </>
             )}
             {!canManage && <p className="basis-full text-xs text-slate-500">Giảm hoặc hủy khoản nợ do Chủ cửa hàng thực hiện.</p>}
+          </div>
+        )}{extension && (
+          <div className="px-5 py-3 border-b border-sky-200 bg-sky-50 space-y-2" role="status">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <strong className="text-sm text-sky-900">Khách xin gia hạn khoản nợ này</strong>
+              <span className="text-xs text-sky-800">{formatDayTime(extension.requestedAt)}</span>
+            </div>
+            <p className="text-sm text-slate-800">
+              <span className="font-medium">{label(DEBT_REASON_CODE_LABEL, extension.reasonCode)}</span>: {extension.note}
+            </p>
+            <p className="text-xs text-slate-600">
+              Đồng ý thì bấm <strong>Gia hạn</strong> (dời sang vụ sau); chưa đồng ý thì từ chối kèm lý do. Khách được báo lại ngay.
+            </p>
+            <PermissionAction codes={["DEBT.ROLLOVER"]}><button type="button" className={`${btn} border-rose-300 text-rose-700 hover:bg-rose-50`} onClick={() => setAction('rejectExtension')}>
+              Từ chối yêu cầu
+            </button></PermissionAction>
           </div>
         )}<div className="p-5 space-y-5">
             {entry.order?.items && entry.order.items.length > 0 && (
@@ -322,11 +357,11 @@ export default function DebtEntryModal({ entryId, onClose, onChanged }: DebtEntr
       )}
 
       {rollingOver && entry && (
-        <PermissionAction codes={["DEBT.ROLLOVER"]}><RolloverEntryModal entry={entry} onClose={() => setRollingOver(false)} onDone={updated => { setEntry(updated); setRollingOver(false); onChanged() }} /></PermissionAction>
+        <PermissionAction codes={["DEBT.ROLLOVER"]}><RolloverEntryModal entry={entry} onClose={() => setRollingOver(false)} onDone={updated => { setEntry(updated); setRollingOver(false); void loadExtension(updated.id); onChanged() }} /></PermissionAction>
       )}
 
       {action && specs && (
-        <PermissionAction codes={[({ dispute: 'DEBT.DISPUTE', keep: 'DEBT.KEEP', changeDueDate: 'DEBT.DUE_DATE', adjust: 'DEBT.ADJUST', cancel: 'DEBT.CANCEL' })[action]]}><PromptModal
+        <PermissionAction codes={[({ dispute: 'DEBT.DISPUTE', keep: 'DEBT.KEEP', changeDueDate: 'DEBT.DUE_DATE', adjust: 'DEBT.ADJUST', cancel: 'DEBT.CANCEL', rejectExtension: 'DEBT.ROLLOVER' })[action]]}><PromptModal
           open
           loading={busy}
           title={specs[action].title}

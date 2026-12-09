@@ -256,6 +256,23 @@ export interface DebtEntryQuery {
   pageSize?: number
 }
 
+/** A farmer's request to extend one debt entry. Answering yes is the rollover (or a new due date) itself; no is rejectExtension. */
+export interface DebtExtensionRequest {
+  id: string
+  debtEntryId: string
+  entryNumber: string
+  farmerProfileId: string
+  farmerName: string
+  outstandingAmount: number
+  dueDate: string
+  reasonCode: string
+  note: string
+  status: 'PENDING' | 'APPROVED' | 'REJECTED'
+  requestedAt: string
+  decidedAt: string | null
+  decisionNote: string | null
+}
+
 const entry = (id: string) => `/api/debt-entries/${id}`
 const post = <T>(path: string, body: unknown) => api<T>(path, { method: 'POST', body: JSON.stringify(body) })
 
@@ -311,6 +328,13 @@ export const debtApi = {
     post<DebtEntry>(`${entry(id)}/change-due-date`, { newDueDate, reason, reasonCode }),
   /** Staff once (DEBT.ROLLOVER), the owner without limit. 403 = staff out of rollovers, 422 = rule broken (e.g. total extension). */
   rollover: (id: string, data: RolloverRequest) => post<DebtEntry>(`${entry(id)}/rollover`, data),
+
+  /** DEBT.READ: requests to extend a debt, newest first (at most 200). */
+  getExtensionRequests: (params: { status?: 'PENDING' | 'APPROVED' | 'REJECTED'; debtEntryId?: string } = {}) =>
+    api<DebtExtensionRequest[]>(`/api/debt/extension-requests${toQuery(params)}`),
+  /** DEBT.ROLLOVER: says no to a request; the note is the reason the farmer reads. */
+  rejectExtension: (requestId: string, note: string) =>
+    post<DebtExtensionRequest>(`/api/debt/extension-requests/${requestId}/reject`, { note }),
 
   /** Manage: amount > 0 is the amount to REDUCE (≤ outstanding). */
   adjust: (id: string, amount: number, reason: string, reasonCode: DebtReasonCode) =>
