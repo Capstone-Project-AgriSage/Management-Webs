@@ -1,8 +1,10 @@
 import Select from '@/components/ui/Select'
+import { appointmentError } from '@/components/ui/AppointmentInput'
+import RowActionsMenu from '@/components/ui/RowActionsMenu'
 import PermissionAction from '@/components/auth/PermissionAction'
 import ModalLayout from '@/components/ui/ModalLayout'
 import { lazy, Suspense, useEffect, useState } from 'react'
-import { MapPin, Package, Truck, UserCircle, CheckCircle, XCircle, AlertTriangle, Image as ImageIcon, Route } from 'lucide-react'
+import { Truck, CheckCircle, AlertTriangle, Image as ImageIcon, Route } from 'lucide-react'
 import DetailModal from '@/components/ui/DetailModal'
 import StatusBadge from '@/components/ui/StatusBadge'
 import { useToast } from '@/context/ToastContext'
@@ -16,8 +18,10 @@ import {
   type ResolutionType,
 } from '@/api/deliveriesApi'
 import { ordersApi } from '@/api/ordersApi'
-import { staffApi, type StaffResponse } from '@/api/staffApi'
-import { formatAddress } from '@/utils/address'
+import type { StaffRef } from '@/api/deliveriesApi'
+import DeliveryHandoverSummary from './DeliveryHandoverSummary'
+import PreparationPanel from '@/features/orders/PreparationPanel'
+import type { OrderResponse } from '@/api/types'
 import {
   ATTEMPT_STATUS_LABEL,
   DELIVERY_STATUS_LABEL,
@@ -28,7 +32,6 @@ import {
   RESOLUTION_TYPE_LABEL,
   WRITE_OFF_INCIDENT_TYPES,
   allowedResolutions,
-  formatDate,
   formatDateTime,
   labelOf,
   openAllocationQuantity,
@@ -53,17 +56,22 @@ const errorText = (err: unknown, fallback: string) => (err instanceof ApiError ?
 export default function DeliveryDetailModal({ deliveryId, onClose, onChanged }: DeliveryDetailModalProps) {
   const { showToast } = useToast()
   const [delivery, setDelivery] = useState<DeliveryResponse | null>(null)
+  const [workflowOrder, setWorkflowOrder] = useState<OrderResponse | null>(null)
+  const [workflowEnabled, setWorkflowEnabled] = useState(false)
   const [incidents, setIncidents] = useState<DeliveryIncident[]>([])
   const [storeProductIds, setStoreProductIds] = useState<Record<string, string>>({})
-  const [drivers, setDrivers] = useState<StaffResponse[]>([])
+  const [drivers, setDrivers] = useState<StaffRef[]>([])
   // GET /api/staff currently answers 403 for SALES_STAFF, so they cannot pick a driver.
   const [driversForbidden, setDriversForbidden] = useState(false)
   const [isLoading, setIsLoading] = useState(false)
   const [isProcessing, setIsProcessing] = useState(false)
 
+  const [schedule, setSchedule] = useState('')
+  const [driverNote, setDriverNote] = useState('')
   const [selectedDriverId, setSelectedDriverId] = useState('')
+  const [editingDriver, setEditingDriver] = useState(false)
   const [editingItem, setEditingItem] = useState<DeliveryItem | null>(null)
-  const [cancelTarget, setCancelTarget] = useState<'delivery' | 'attempt' | null>(null)
+  const [cancelTarget, setCancelTarget] = useState<'delivery' | 'attempt' | 'receive' | null>(null)
   const [cancelReason, setCancelReason] = useState('')
   const [resolvingIncident, setResolvingIncident] = useState<DeliveryIncident | null>(null)
   const [resolutionType, setResolutionType] = useState<ResolutionType>('RETRY_DELIVERY')
@@ -73,9 +81,8 @@ export default function DeliveryDetailModal({ deliveryId, onClose, onChanged }: 
   const [shownRoutes, setShownRoutes] = useState<Record<string, boolean>>({})
 
   useEffect(() => {
-    staffApi
-      .getStaff({ role: 'DELIVERY_STAFF', status: 'ACTIVE', pageSize: 100 })
-      .then((data) => setDrivers(data.items || []))
+    deliveriesApi.getDrivers()
+      .then(setDrivers)
       .catch((err) => {
         setDrivers([])
         setDriversForbidden(err instanceof ApiError && err.status === 403)
@@ -92,10 +99,17 @@ export default function DeliveryDetailModal({ deliveryId, onClose, onChanged }: 
       setDelivery(data)
       setIncidents(incidentData)
       setSelectedDriverId(data.assignedTo?.userId ?? '')
+      setEditingDriver(false)
+      setSchedule(data.scheduledAt ? new Date(new Date(data.scheduledAt).getTime() - new Date(data.scheduledAt).getTimezoneOffset() * 60000).toISOString().slice(0, 16) : '')
+      setDriverNote(data.note ?? '')
       // Delivery lines have no storeProductId; the order line has it (needed to list lots for "Đổi lô").
       ordersApi
         .getById(data.orderId)
-        .then((order) => setStoreProductIds(Object.fromEntries(order.items.map((i) => [i.id, i.storeProductId]))))
+        .then((order) => {
+          setStoreProductIds(Object.fromEntries(order.items.map((i) => [i.id, i.storeProductId])))
+          setWorkflowOrder(order)
+          setWorkflowEnabled(!data.exchange && !data.dispatchedAt && !data.issueStockMovementId && ['DRAFT','ASSIGNED'].includes(data.status) && incidentData.length === 0)
+        })
         .catch(() => setStoreProductIds({}))
     } catch (err) {
       showToast(errorText(err, 'Không thể lấy chi tiết phiếu giao'), 'error')
@@ -108,6 +122,8 @@ export default function DeliveryDetailModal({ deliveryId, onClose, onChanged }: 
   useEffect(() => {
     if (deliveryId) {
       setDelivery(null)
+      setWorkflowEnabled(false)
+      setWorkflowOrder(null)
       load(deliveryId)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -115,7 +131,7 @@ export default function DeliveryDetailModal({ deliveryId, onClose, onChanged }: 
 
   /** Runs a mutation, then reloads the delivery (or takes the returned one) and notifies the list. */
   const run = async (action: () => Promise<DeliveryResponse | unknown>, success: string, fallback: string) => {
-    if (!delivery) return false
+    if (!delivery || isProcessing) return false
     setIsProcessing(true)
     try {
       const result = await action()
@@ -139,8 +155,8 @@ export default function DeliveryDetailModal({ deliveryId, onClose, onChanged }: 
   }
 
   const activeAttempt = delivery?.attempts.find((a) => a.status === 'IN_PROGRESS') ?? null
-  const isEditable = delivery ? EDITABLE_DELIVERY_STATUSES.includes(delivery.status) : false
-  const canDispatch = delivery ? DISPATCHABLE_DELIVERY_STATUSES.includes(delivery.status) && !!delivery.assignedTo : false
+  const statusEditable = delivery ? EDITABLE_DELIVERY_STATUSES.includes(delivery.status) : false
+  const canDispatch = delivery ? (DISPATCHABLE_DELIVERY_STATUSES.includes(delivery.status) || delivery.status === 'DRAFT') && (!!delivery.assignedTo || !!selectedDriverId) : false
   const canCancelDelivery = delivery ? !['DELIVERED', 'CANCELLED'].includes(delivery.status) && !activeAttempt : false
   // FLOW_2 §8: dispatch waits while an incident is OPEN, or while a line holds fewer allocated units than it still owes.
   const hasOpenIncident = incidents.some((i) => i.status === 'OPEN')
@@ -149,7 +165,10 @@ export default function DeliveryDetailModal({ deliveryId, onClose, onChanged }: 
       (i) => i.remainingBaseQuantity > 0 && i.allocations.reduce((s, a) => s + openAllocationQuantity(a), 0) < i.remainingBaseQuantity,
     )
     : []
-  const dispatchBlocked = hasOpenIncident || shortItems.length > 0
+  const isEditable = statusEditable && (!delivery?.issueStockMovementId || !!delivery.stockReturnedAt)
+  const originalSchedule = delivery?.scheduledAt ? new Date(new Date(delivery.scheduledAt).getTime() - new Date(delivery.scheduledAt).getTimezoneOffset() * 60000).toISOString().slice(0, 16) : ''
+  const scheduleError = isEditable && schedule !== originalSchedule ? appointmentError(schedule) : ''
+  const dispatchBlocked = hasOpenIncident || shortItems.length > 0 || !!scheduleError
   const resolutionChoices = delivery && resolvingIncident ? allowedResolutions(resolvingIncident.incidentType, delivery) : []
   const noteMissing = NOTE_REQUIRED_RESOLUTIONS.includes(resolutionType) && !resolutionNote.trim()
 
@@ -160,20 +179,37 @@ export default function DeliveryDetailModal({ deliveryId, onClose, onChanged }: 
     setResolutionNote('')
   }
 
-  const handleAssign = () =>
-    run(
-      () => deliveriesApi.assignDriver(delivery!.id, { assignedToUserId: selectedDriverId }),
-      'Phân công tài xế thành công',
-      'Lỗi phân công tài xế',
-    )
-
   const handleDispatch = () =>
-    run(() => deliveriesApi.dispatchDelivery(delivery!.id), 'Đã xuất phát — tài xế có thể bắt đầu giao', 'Lỗi xuất phát')
+    run(async () => {
+      if (isEditable && delivery) {
+        if (selectedDriverId && selectedDriverId !== delivery.assignedTo?.userId) await deliveriesApi.assignDriver(delivery.id, { assignedToUserId: selectedDriverId })
+        const planned = schedule ? new Date(schedule).toISOString() : null
+        if (planned !== (delivery.scheduledAt ? new Date(delivery.scheduledAt).toISOString() : null) || driverNote !== (delivery.note ?? ''))
+          await deliveriesApi.updateSchedule(delivery.id, { scheduledAt: planned, note: driverNote.trim() || null })
+      }
+      return deliveriesApi.dispatchDelivery(delivery!.id)
+    }, 'Đã xuất kho và bàn giao — chuyến giao đã bắt đầu', 'Lỗi xuất phát')
+
+  const changeDriver = async (id: string) => {
+    if (!delivery) return
+    setSelectedDriverId(id)
+    if (delivery.assignedTo && id && id !== delivery.assignedTo.userId) {
+      const ok = await run(() => deliveriesApi.assignDriver(delivery.id, { assignedToUserId:id }), 'Đã đổi tài xế', 'Chưa đổi được tài xế')
+      if (ok) setEditingDriver(false)
+      else setSelectedDriverId(delivery.assignedTo.userId)
+    }
+  }
+
+  const saveSchedule = () => run(() => deliveriesApi.updateSchedule(delivery!.id, {
+    scheduledAt:schedule ? new Date(schedule).toISOString() : null, note:driverNote.trim() || null,
+  }), 'Đã cập nhật lịch giao', 'Chưa lưu được lịch giao')
 
   const handleConfirmCancel = async () => {
     if (!delivery || !cancelReason.trim()) return
     const ok =
-      cancelTarget === 'attempt' && activeAttempt
+      cancelTarget === 'receive'
+        ? await run(() => deliveriesApi.receiveRemainder(delivery.id, cancelReason.trim()), 'Đã kiểm nhận hàng trả về', 'Chưa nhận lại được hàng')
+        : cancelTarget === 'attempt' && activeAttempt
         ? await run(
           () => deliveriesApi.cancelAttempt(delivery.id, activeAttempt.id, { reason: cancelReason.trim() }),
           'Đã hủy lần giao đang chạy',
@@ -210,190 +246,48 @@ export default function DeliveryDetailModal({ deliveryId, onClose, onChanged }: 
 
   return (
     <>
-      <DetailModal open={deliveryId !== null} onClose={onClose} widthClassName="max-w-2xl">
-        {!delivery ? (
+      <DetailModal open={deliveryId !== null} onClose={onClose} title={workflowEnabled ? 'Chuẩn bị & giao hàng' : 'Chi tiết phiếu giao hàng'} busy={isProcessing} panelClassName={workflowEnabled ? 'pos-workflow-modal' : 'delivery-detail-panel'} widthClassName={workflowEnabled ? 'max-w-3xl' : 'max-w-2xl'}>
+        {workflowEnabled && workflowOrder && delivery && delivery.id === deliveryId ? <PreparationPanel key={delivery.id} order={workflowOrder} initialDelivery={delivery} onLater={onClose} onCancelled={onClose} onBusyChange={setIsProcessing} onAssigned={d => {setDelivery(d);onChanged()}} /> : !delivery ? (
           <ModalLayout bodyClassName="space-y-4">{isLoading ? 'Đang tải chi tiết...' : ''}
           </ModalLayout>
         ) : (
-          <ModalLayout header={<div className="">
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="font-mono font-bold text-sm text-slate-900">{delivery.deliveryNumber}</span>
-              <StatusBadge label={labelOf(DELIVERY_STATUS_LABEL, delivery.status)} />
+          <ModalLayout header={<div className="space-y-3">
+            <div className="flex items-center justify-between gap-3"><h2 className="font-mono text-base!">{delivery.deliveryNumber}</h2><StatusBadge label={labelOf(DELIVERY_STATUS_LABEL, delivery.status)} /></div>
+            <p className="text-xs text-on-surface-variant">Đơn hàng: {delivery.orderNumber}</p>
+            <ol className="delivery-progress" aria-label="Tiến trình phiếu giao">
+              {[delivery.assignedTo ? 'Đã phân công' : 'Phân công','Đang giao','Hoàn tất'].map((label,index) => {
+                const done=index===0 ? !!delivery.assignedTo : index===1 ? !!delivery.dispatchedAt : delivery.status==='DELIVERED'
+                const current=delivery.status==='DELIVERED' ? 2 : delivery.dispatchedAt ? 1 : 0
+                return <li key={label} aria-current={index===current && delivery.status!=='CANCELLED' ? 'step':undefined} className={done || index===current ? 'is-active' : ''}>{done && <CheckCircle size={13} />}{label}</li>
+              })}
+            </ol>
+            {delivery.cancelReason && <p className="text-xs text-rose-600">Lý do hủy: {delivery.cancelReason}</p>}
+          </div>} footer={<div className="pos-dialog-actions">
+            <RowActionsMenu triggerLabel={`Thao tác phiếu ${delivery.deliveryNumber}`} disabled={isProcessing} actions={[
+              ...(activeAttempt ? [{label:'Hủy lần giao đang chạy',permissionCodes:['DELIVERY_ATTEMPTS.CANCEL'],onClick:()=>setCancelTarget('attempt'),tone:'danger' as const}] : []),
+              ...(!activeAttempt && delivery.issueStockMovementId && !delivery.stockReturnedAt && delivery.items.some(i=>i.remainingBaseQuantity>0)
+                ? [{label:'Kiểm nhận hàng trả về kho',permissionCodes:['DELIVERIES.CANCEL'],onClick:()=>setCancelTarget('receive')}] : []),
+              ...(canCancelDelivery && (!delivery.issueStockMovementId || delivery.stockReturnedAt)
+                ? [{label:'Hủy phiếu giao',permissionCodes:['DELIVERIES.CANCEL'],onClick:()=>setCancelTarget('delivery'),tone:'danger' as const}] : []),
+            ]} />
+            <div className="flex flex-wrap justify-end gap-2 ml-auto">
+              {isEditable && delivery.assignedTo && <PermissionAction codes={['DELIVERIES.ASSIGN']}><button type="button" disabled={isProcessing} onClick={()=>setEditingDriver(v=>!v)} className="rounded-lg border border-outline-variant px-3 py-2 text-sm font-semibold">{editingDriver ? 'Đóng chọn tài xế' : 'Đổi tài xế'}</button></PermissionAction>}
+              {canDispatch && <PermissionAction codes={['DELIVERIES.DISPATCH']}><button type="button" onClick={handleDispatch} disabled={isProcessing || dispatchBlocked} className="flex items-center justify-center gap-2 rounded-lg bg-primary text-on-primary px-4 py-2 text-sm font-bold disabled:opacity-50">
+                <Truck size={16} />{['DRAFT','ASSIGNED'].includes(delivery.status) ? 'Xuất kho & bàn giao' : 'Xuất phát lại'}
+              </button></PermissionAction>}
             </div>
-            <div className="text-xs text-slate-500 mt-1">
-              Đơn gốc: <span className="font-mono font-medium text-slate-700">{delivery.orderNumber}</span>
-              {' · '}Tạo lúc {formatDateTime(delivery.createdAt)}
-            </div>
-            {delivery.cancelReason && (
-              <div className="text-xs text-rose-600 mt-1">Lý do hủy: {delivery.cancelReason}</div>
-            )}
-          </div>} footer={<div className="flex w-full flex-col flex-nowrap! items-stretch! justify-start! gap-3">
-            {delivery.status === 'OUT_FOR_DELIVERY' && (
-              <div className="bg-amber-50 text-amber-800 border border-amber-200 rounded-lg p-3 text-sm flex items-start gap-2">
-                <Truck size={18} className="shrink-0 mt-0.5 text-amber-600" />
-                <div>
-                  <div className="font-bold">{activeAttempt ? `Đang giao (lần ${activeAttempt.attemptNumber})` : 'Đã xuất phát'}</div>
-                  <div className="text-xs mt-0.5 opacity-90">
-                    {activeAttempt ? 'Tài xế đang trên đường giao hàng.' : 'Chờ tài xế bấm bắt đầu giao trên ứng dụng.'}
-                  </div>
-                </div>
-              </div>
-            )}
-
-            <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
-              {isEditable && (
-                <div className="w-full sm:flex-1 sm:min-w-[280px]">
-                  <label htmlFor="driver-select" className="text-xs font-bold text-slate-700 block mb-1">Phân công tài xế</label>
-                  <div className="flex items-center gap-2">
-                    <Select
-                      id="driver-select"
-                      className="min-w-0 flex-1 h-10! min-h-10! py-0! px-3 rounded-lg border border-slate-300 text-sm focus:ring-2 focus:ring-primary/20 focus:border-primary bg-white"
-                      value={selectedDriverId}
-                      onChange={(e) => setSelectedDriverId(e.target.value)}
-                      disabled={isProcessing}
-                    >
-                      <option value="">-- Chọn tài xế --</option>
-                      {drivers.map((d) => (
-                        <option key={d.id} value={d.id}>{d.fullName}{d.phoneNumber ? ` · ${d.phoneNumber}` : ''}</option>
-                      ))}
-                    </Select>
-                    <PermissionAction codes={["DELIVERIES.ASSIGN"]}><button
-                      type="button"
-                      className="shrink-0 px-4 h-10 bg-slate-800 text-white hover:bg-slate-900 font-medium rounded-lg text-sm transition-colors disabled:opacity-50 flex items-center justify-center gap-1 whitespace-nowrap"
-                      onClick={handleAssign}
-                      disabled={!selectedDriverId || isProcessing || delivery.assignedTo?.userId === selectedDriverId}
-                    >
-                      <UserCircle size={16} />
-                      Lưu
-                    </button></PermissionAction>
-                  </div>
-                </div>
-              )}
-
-              <div className="flex flex-wrap items-center gap-2 sm:justify-end">
-                {canDispatch && (
-                  <PermissionAction codes={["DELIVERIES.DISPATCH"]}><button
-                    type="button"
-                    className="flex-1 sm:flex-none shrink-0 px-5 h-10 bg-primary text-on-primary hover:bg-primary/90 font-bold rounded-lg text-sm transition-colors flex items-center justify-center gap-2 whitespace-nowrap disabled:opacity-50"
-                    onClick={handleDispatch}
-                    disabled={isProcessing || dispatchBlocked}
-                  >
-                    <CheckCircle size={18} />
-                    {delivery.status === 'ASSIGNED' ? 'Xuất kho & đi giao' : 'Xuất phát lại'}
-                  </button></PermissionAction>
-                )}
-                {activeAttempt && (
-                  <PermissionAction codes={['DELIVERY_ATTEMPTS.CANCEL']}><button
-                    type="button"
-                    className="flex-1 sm:flex-none shrink-0 px-4 h-10 rounded-lg border border-amber-300 text-amber-800 hover:bg-amber-50 text-sm font-medium flex items-center justify-center gap-1 whitespace-nowrap disabled:opacity-50"
-                    onClick={() => setCancelTarget('attempt')}
-                    disabled={isProcessing}
-                  >
-                    <XCircle size={16} /> Hủy lần giao đang chạy
-                  </button></PermissionAction>
-                )}
-                {canCancelDelivery && (
-                  <PermissionAction codes={['DELIVERIES.CANCEL']}><button
-                    type="button"
-                    className="flex-1 sm:flex-none shrink-0 px-4 h-10 rounded-lg border border-rose-300 text-rose-700 hover:bg-rose-50 text-sm font-medium flex items-center justify-center gap-1 whitespace-nowrap disabled:opacity-50"
-                    onClick={() => setCancelTarget('delivery')}
-                    disabled={isProcessing}
-                  >
-                    <XCircle size={16} /> Hủy phiếu giao
-                  </button></PermissionAction>
-                )}
-              </div>
-            </div>
-
-            {isEditable && driversForbidden ? (
-              <p className="text-xs text-amber-700">Tài khoản này chưa được cấp quyền xem danh sách tài xế. Nhờ Đại lý phân công.</p>
-            ) : isEditable && drivers.length === 0 ? (
-              <p className="text-xs text-slate-500">Chưa có tài xế đang hoạt động.</p>
-            ) : null}
-            {isEditable && !delivery.assignedTo && (
-              <p className="text-xs text-slate-500">Phân công tài xế trước khi xuất phát.</p>
-            )}
-            {canDispatch && hasOpenIncident && (
-              <p className="text-xs text-amber-700">Còn sự cố chưa xử lý: xử lý sự cố bên dưới rồi mới xuất phát được.</p>
-            )}
-            {canDispatch && shortItems.length > 0 && (
-              <p className="text-xs text-amber-700">
-                Phiếu đang thiếu hàng ({shortItems.map((i) => i.productName).join(', ')}): bấm "Đổi lô" để chọn đủ hàng, hoặc hủy phiếu.
-              </p>
-            )}
-          </div>} bodyClassName="space-y-4"><div className="p-4 border-b border-slate-200 grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <span className="text-xs font-bold text-slate-400 uppercase tracking-wider block">Người nhận</span>
-                <div className="text-sm font-bold text-slate-900 mt-1">{delivery.deliveryAddress?.recipientName || '--'}</div>
-                <div className="text-xs text-slate-600 mt-0.5">{delivery.deliveryAddress?.recipientPhone || '--'}</div>
-                <div className="text-sm text-slate-700 mt-1 flex items-start gap-1">
-                  <MapPin size={14} className="mt-0.5 shrink-0 text-slate-400" />
-                  <span>{formatAddress(delivery.deliveryAddress) || '--'}</span>
-                </div>
-                {delivery.cashRefund && (
-                  <div className={`mt-2 rounded px-2 py-1 text-xs ${delivery.cashRefund.status === 'PENDING' ? 'bg-amber-50 text-amber-900' : 'bg-emerald-50 text-emerald-800'}`}>
-                    {delivery.cashRefund.status === 'PENDING'
-                      ? `Giao kèm ${delivery.cashRefund.amount.toLocaleString('vi-VN')} đ tiền mặt hoàn khách (${delivery.cashRefund.refundNumber}): đưa tiền cho tài xế trước khi xuất phát.`
-                      : `Đã giao ${delivery.cashRefund.amount.toLocaleString('vi-VN')} đ tiền mặt hoàn khách (${delivery.cashRefund.refundNumber}), có chữ ký người nhận.`}
-                  </div>
-                )}
-              </div>
-              <div className="space-y-1 text-xs text-slate-600">
-                <span className="text-xs font-bold text-slate-400 uppercase tracking-wider block">Lịch trình</span>
-                <div className="flex items-center gap-1"><Truck size={14} className="text-slate-400" /> Hẹn giao: {formatDateTime(delivery.scheduledAt)}</div>
-                <div>Xuất phát: {formatDateTime(delivery.dispatchedAt)}</div>
-                <div>Hoàn tất: {formatDateTime(delivery.completedAt)}</div>
-                <div className="flex items-center gap-1 pt-1">
-                  <UserCircle size={14} className="text-slate-400" />
-                  Tài xế: <strong className="text-slate-800">{delivery.assignedTo?.fullName ?? 'Chưa phân công'}</strong>
-                  {delivery.assignedTo?.phoneNumber ? ` · ${delivery.assignedTo.phoneNumber}` : ''}
-                </div>
-                {delivery.note && <div className="italic">Ghi chú: {delivery.note}</div>}
-              </div>
-            </div><div className="p-4 border-b border-slate-200">
-              <span className="text-xs font-bold text-slate-400 uppercase tracking-wider block mb-2">Mặt hàng &amp; lô xuất</span>
-              <div className="space-y-3">
-                {delivery.items.map((item) => (
-                  <div key={item.id} className="text-sm">
-                    <div className="flex justify-between items-start gap-3">
-                      <div className="flex items-start gap-2">
-                        <Package size={16} className="text-slate-400 mt-0.5 shrink-0" />
-                        <div>
-                          <div className="font-medium text-slate-900">{item.productName}</div>
-                          <div className="text-xs text-slate-500">{item.packagingName} · SKU {item.sku}</div>
-                        </div>
-                      </div>
-                      <div className="text-right text-xs text-slate-600 whitespace-nowrap">
-                        <div className="font-mono font-medium text-slate-800">x{item.plannedQuantity}</div>
-                        <div>Đã giao {item.deliveredBaseQuantity}/{item.plannedBaseQuantity}</div>
-                      </div>
-                    </div>
-                    <ul className="mt-1.5 ml-6 space-y-0.5">
-                      {item.allocations.map((a) => (
-                        <li
-                          key={a.id}
-                          className={`text-xs flex justify-between ${a.status === 'RELEASED' || a.status === 'CANCELLED' ? 'text-slate-400 line-through' : 'text-slate-600'}`}
-                        >
-                          <span>Lô {a.lotNumber ?? a.inventoryLotId.slice(0, 8)} · HSD {formatDate(a.expiryDate)}</span>
-                          <span className="font-mono">
-                            {a.status === 'RELEASED' ? 'đã trả lô' : `${openAllocationQuantity(a)} chờ giao / ${a.allocatedBaseQuantity}`}
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                    {isEditable && item.remainingBaseQuantity > 0 && (
-                      <PermissionAction codes={['DELIVERIES.UPDATE']}><button
-                        type="button"
-                        className="ml-6 text-xs text-primary font-medium hover:underline mt-1"
-                        onClick={() => setEditingItem(item)}
-                      >
-                        Đổi lô
-                      </button></PermissionAction>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </div>{activeAttempt && (
+          </div>} bodyClassName="space-y-4">
+            <DeliveryHandoverSummary key={delivery.id} delivery={delivery} editable={isEditable} busy={isProcessing} drivers={drivers}
+              editingDriver={editingDriver} driverId={selectedDriverId} onDriverChange={changeDriver}
+              schedule={schedule} onScheduleChange={setSchedule} note={driverNote} onNoteChange={setDriverNote} scheduleError={scheduleError}
+              onSaveSchedule={saveSchedule} onResetSchedule={()=>{setSchedule(originalSchedule);setDriverNote(delivery.note ?? '')}} onChangeLots={setEditingItem} />
+            {canDispatch && <p className="text-xs text-on-surface-variant">{delivery.issueStockMovementId ? 'Hàng đã xuất kho. Giao lại không xuất kho lần thứ hai.' : 'Chỉ xác nhận xuất kho khi đã bàn giao hàng thực tế cho tài xế.'}</p>}
+            {delivery.status==='OUT_FOR_DELIVERY' && <div className="rounded-lg bg-primary/5 p-3 text-sm"><strong>{activeAttempt ? `Đang giao (lần ${activeAttempt.attemptNumber})` : 'Đã xuất phát'}</strong><p className="mt-1 text-xs">Tài xế đang trên đường giao hàng.</p></div>}
+            {isEditable && driversForbidden && <p className="text-xs text-amber-700">Tài khoản chưa được cấp quyền phân công tài xế.</p>}
+            {isEditable && !driversForbidden && !drivers.length && <p className="text-xs text-on-surface-variant">Chưa có tài xế đang hoạt động.</p>}
+            {hasOpenIncident && <p className="text-xs text-amber-700">Còn sự cố chưa xử lý: xử lý sự cố trước khi xuất phát.</p>}
+            {canDispatch && shortItems.length>0 && <p className="text-xs text-amber-700">Phiếu đang thiếu hàng: {shortItems.map(i=>i.productName).join(', ')}. Đổi lô để chọn đủ hàng trước khi bàn giao.</p>}
+            {activeAttempt && (
               <div className="p-4 border-b border-slate-200" data-testid="driver-location">
                 <span className="text-xs font-bold text-slate-400 uppercase tracking-wider block mb-2">Vị trí tài xế</span>
                 <Suspense fallback={<div className="text-xs text-slate-500">Đang tải bản đồ…</div>}>
@@ -513,7 +407,7 @@ export default function DeliveryDetailModal({ deliveryId, onClose, onChanged }: 
       {/* Cancel delivery / attempt — reason is mandatory */}
       <DetailModal open={cancelTarget !== null} onClose={() => setCancelTarget(null)}>
         <ModalLayout header={<div className="">
-          <h3 className="font-bold text-slate-900">{cancelTarget === 'attempt' ? 'Hủy lần giao đang chạy' : 'Hủy phiếu giao'}</h3>
+          <h3 className="font-bold text-slate-900">{cancelTarget === 'receive' ? 'Kiểm nhận toàn bộ hàng chưa giao trả về' : cancelTarget === 'attempt' ? 'Hủy lần giao đang chạy' : 'Hủy phiếu giao'}</h3>
           {cancelTarget === 'delivery' && delivery?.status === 'PARTIALLY_DELIVERED' && (
             <p className="text-xs text-slate-600 mt-1">Phần đã giao được giữ nguyên; phần chưa giao trả về đơn để lập phiếu mới.</p>
           )}
@@ -527,7 +421,7 @@ export default function DeliveryDetailModal({ deliveryId, onClose, onChanged }: 
             onClick={handleConfirmCancel}
             disabled={isProcessing || !cancelReason.trim()}
           >
-            {isProcessing ? 'Đang xử lý...' : 'Xác nhận hủy'}
+            {isProcessing ? 'Đang xử lý...' : cancelTarget === 'receive' ? 'Đã nhận đủ hàng thực tế về kho' : 'Xác nhận hủy'}
           </button></PermissionAction>
         </div>}><div className="p-4">
             <label htmlFor="cancel-reason" className="text-sm font-medium text-slate-700 block mb-1">Lý do <span className="text-rose-600">*</span></label>

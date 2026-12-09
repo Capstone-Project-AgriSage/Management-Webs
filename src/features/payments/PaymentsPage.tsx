@@ -29,6 +29,7 @@ import { describeApiError } from '@/utils/apiError'
 import PaymentDetailModal from './PaymentDetailModal'
 import { paymentLink } from './paymentLink'
 import PaymentsLedger from './PaymentsLedger'
+import CodReconciliation from './CodReconciliation'
 import { vnDateTime } from '@/utils/date'
 
 type PaymentStatusLabel = 'Chưa thanh toán' | 'Thanh toán 1 phần' | 'Đã thanh toán đủ' | 'Đang tải...'
@@ -44,8 +45,8 @@ export default function PaymentsPage() {
   usePageHeader({ title: 'Thanh toán', subtitle: 'Theo dõi dòng tiền theo đơn hàng' })
   const { showToast } = useToast()
   const { has } = usePermission()
-  const [preferredView, setView] = useState<'orders' | 'payments'>('orders')
-  const view = preferredView === 'orders' && has('ORDERS.READ') ? 'orders' : 'payments'
+  const [preferredView, setView] = useState<'orders' | 'payments' | 'cod'>('orders')
+  const view = preferredView === 'cod' && has('PAYMENTS.READ') ? 'cod' : preferredView === 'orders' && has('ORDERS.READ') ? 'orders' : 'payments'
   const [paymentId, setPaymentId] = useState<string | null>(null)
   const [ledgerRevision, setLedgerRevision] = useState(0)
   const [ledgerCount, setLedgerCount] = useState(0)
@@ -184,13 +185,13 @@ export default function PaymentsPage() {
     <div className="max-w-[1600px] mx-auto flex flex-col gap-space-lg p-space-md">
 
       <BusinessReportCards kind="payments" searchResult={{ count: view === 'orders' ? totalCount : ledgerCount, unit: view === 'orders' ? 'đơn hàng' : 'phiếu thanh toán' }} />
-      <SectionTabs<'orders' | 'payments'> label="Xem thanh toán" active={view} onChange={setView}
+      <SectionTabs<'orders' | 'payments' | 'cod'> label="Xem thanh toán" active={view} onChange={setView}
         items={[
           ...(has('ORDERS.READ') && has('PAYMENTS.READ') ? [{ id: 'orders' as const, label: 'Theo đơn hàng' }] : []),
-          ...(has('PAYMENTS.READ') ? [{ id: 'payments' as const, label: 'Phiếu thanh toán' }] : []),
+          ...(has('PAYMENTS.READ') ? [{ id: 'payments' as const, label: 'Phiếu thanh toán' }, { id: 'cod' as const, label: 'Đối soát COD' }] : []),
         ]}
       />
-      {view === 'payments' ? has('PAYMENTS.READ') ? <PaymentsLedger revision={ledgerRevision} onSelect={setPaymentId} onCountChange={setLedgerCount} /> : <p className="text-sm text-slate-500">Bạn chưa được cấp quyền xem thanh toán.</p> : <>
+      {view === 'cod' ? <CodReconciliation /> : view === 'payments' ? has('PAYMENTS.READ') ? <PaymentsLedger revision={ledgerRevision} onSelect={setPaymentId} onCountChange={setLedgerCount} /> : <p className="text-sm text-slate-500">Bạn chưa được cấp quyền xem thanh toán.</p> : <>
 
       <ListToolbar search={{ value: search, onChange: (val) => { setSearch(val); setPage(1) }, placeholder: "Tìm theo mã đơn, SĐT..." }} onClear={() => { setSearch(''); setStatus(''); setSource(''); setFromDate(''); setToDate(''); setPage(1) }}>
         <FilterSelect label="Trạng thái đơn hàng" labelPlacement="inside" value={status} onChange={value => { setStatus(value as OrderStatus | ''); setPage(1) }} options={ORDER_STATUS_OPTIONS} />

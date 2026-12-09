@@ -38,6 +38,7 @@ export interface DraftAddress {
 export interface OrderDraft {
   customer: DraftCustomer
   settlementType: 'FULL_PAYMENT' | 'CREDIT'
+  paymentTiming: 'PREPAID' | 'COD'
   fulfillmentType: 'PICKUP' | 'DELIVERY'
   address: DraftAddress
   note: string
@@ -48,6 +49,7 @@ export const EMPTY_ADDRESS: DraftAddress = { addressId: null, recipientName: '',
 export const newDraft = (): OrderDraft => ({
   customer: { kind: 'WALK_IN', name: '', phone: '' },
   settlementType: 'FULL_PAYMENT',
+  paymentTiming: 'PREPAID',
   fulfillmentType: 'PICKUP',
   address: EMPTY_ADDRESS,
   note: '',
@@ -77,22 +79,10 @@ export function creditUsable(customer: DraftCustomer): boolean {
   return customer.kind === 'REGISTERED' && customer.credit?.status === 'ACTIVE'
 }
 
-/**
- * Delivery is for a registered customer only: a walk-in buys and takes the goods at once. The delivery needs someone the
- * shop can follow afterwards (address book, tracking on the farmer web, payments, returns), which a walk-in is not.
- * The API would accept a typed address for a walk-in; this is the counter screen's own rule.
- */
-export function deliveryAllowed(customer: DraftCustomer): boolean {
-  return customer.kind === 'REGISTERED'
-}
-
 /** Field errors of the order options; empty when the draft can be sent. */
 export function validateDraft(draft: OrderDraft): Record<string, string> {
   const e: Record<string, string> = {}
   if (draft.customer.kind === 'REGISTERED' && !draft.customer.customer) e.customer = 'Chọn khách quen.'
-  if (draft.fulfillmentType === 'DELIVERY' && !deliveryAllowed(draft.customer)) {
-    e.fulfillmentType = 'Giao tận nơi chỉ dành cho khách quen: chọn tab "Khách quen" và thêm khách mới.'
-  }
   if (draft.settlementType === 'CREDIT' && !creditUsable(draft.customer)) e.settlementType = 'Khách này chưa được mua chịu.'
   if (draft.note.length > MAX_NOTE) e.note = `Ghi chú tối đa ${MAX_NOTE} ký tự.`
   if (draft.fulfillmentType === 'DELIVERY' && !draft.address.addressId) {
@@ -118,7 +108,7 @@ export function toCreateRequest(draft: OrderDraft, items: CartItem[]): CreateOrd
   }
   return {
     ...customerFields(draft.customer),
-    settlementType: draft.settlementType,
+    settlementType: delivery && draft.settlementType === 'FULL_PAYMENT' && draft.paymentTiming === 'COD' ? 'COD' : draft.settlementType,
     fulfillmentType: draft.fulfillmentType,
     note: draft.note.trim() || null,
     ...(delivery ? (a.addressId ? { addressId: a.addressId } : { deliveryAddress: typed }) : {}),

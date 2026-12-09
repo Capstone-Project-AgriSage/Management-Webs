@@ -13,7 +13,7 @@ export type PagedResult<T> = Paged<T>
 
 export type OrderStatus =
   | 'PENDING_CONFIRMATION' | 'CONFIRMED' | 'PREPARING' | 'READY_FOR_FULFILLMENT'
-  | 'PARTIALLY_FULFILLED' | 'COMPLETED' | 'CANCELLED' | 'PARTIALLY_CANCELLED'
+  | 'OUT_FOR_DELIVERY' | 'PARTIALLY_FULFILLED' | 'COMPLETED' | 'CANCELLED' | 'PARTIALLY_CANCELLED'
 
 export interface OrderItemResponse {
   id: Uuid; storeProductId: Uuid; productPackagingId: Uuid; sku: string; productName: string; packagingName: string
@@ -29,7 +29,7 @@ export interface OrderResponse {
   id: Uuid; orderNumber: string; source: 'COUNTER' | 'FARMER_WEB' | 'FARMER_MOBILE'
   customerType: 'REGISTERED' | 'WALK_IN'; farmerProfileId: Uuid | null; customerName: string; customerPhone: string | null
   customerGroupId: Uuid | null; priceListId: Uuid | null
-  settlementType: 'FULL_PAYMENT' | 'CREDIT'; creditTermDays: number | null
+  settlementType: 'FULL_PAYMENT' | 'CREDIT' | 'COD'; creditTermDays: number | null
   fulfillmentType: 'PICKUP' | 'DELIVERY'
   deliveryAddress: { recipientName: string; recipientPhone: string; addressLine: string; ward: string | null; district: string | null
                      province: string; latitude: number | null; longitude: number | null } | null

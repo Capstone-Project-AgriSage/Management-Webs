@@ -8,7 +8,7 @@ const { chromium } = await import(process.env.UI_PLAYWRIGHT_MODULE ? pathToFileU
 const browser = await chromium.launch({ headless: true, channel: process.env.UI_BROWSER_CHANNEL || 'msedge' })
 const base = process.env.UI_TEST_URL || 'http://127.0.0.1:5175'
 const errors = []
-const permissions = ['COUNTER_SALES.SELL', 'COUNTER_SALES.PREVIEW', 'ORDERS.CREATE', 'ORDERS.READ', 'PAYMENTS.READ', 'INVOICES.READ', 'INVOICES.CREATE', 'INVOICES.SEND_EMAIL']
+const permissions = ['COUNTER_SALES.SELL', 'COUNTER_SALES.PREVIEW', 'ORDERS.CREATE', 'ORDERS.READ', 'PAYMENTS.READ', 'PAYMENTS.RECEIVE_CASH', 'ORDERS.CONFIRM', 'ORDERS.PICKUP', 'INVOICES.READ', 'INVOICES.CREATE', 'INVOICES.SEND_EMAIL']
 const time = '2026-11-23T03:15:00Z'
 const product = { id: 'product-1', storeProductId: 'store-product-1', sku: 'SP-001', name: 'Phân bón kiểm thử', imageUrl: null, categoryId: 'category-1', categoryName: 'Phân bón', brandName: null, fromPrice: 100000 }
 const packaging = { id: 'pack-1', unitName: 'Bao', symbol: 'bao', packagingName: 'Bao 25 kg', conversionToBase: 25, isBaseUnit: false, barcode: null, price: 100000 }
@@ -51,6 +51,7 @@ async function session(role = 'SALES_STAFF', grantedPermissions = permissions) {
     if (path === '/api/me/permissions') return json({ permissions: grantedPermissions })
     if (path.endsWith('/unread-count')) return json({ count: 0 })
     if (path === '/api/me/notifications') return json(paged([]))
+    if (path === '/api/deliveries/drivers') return json([])
     if (path === '/api/catalog/categories') return json([])
     if (path === '/api/catalog/products') return json(paged([product]))
     if (path === `/api/catalog/products/${product.id}`) return json({ ...product, packagings: [packaging], ingredients: [] })
@@ -60,21 +61,21 @@ async function session(role = 'SALES_STAFF', grantedPermissions = permissions) {
         productName: product.name, packagingName: packaging.packagingName, quantity: 2, conversionToBase: 25,
         baseQuantity: 50, suggestedUnitPrice: 100000, unitPrice: 100000, lineTotalAmount: 200000,
         shortageBaseQuantity: 0, lots: [{ inventoryLotId: 'lot-1', lotNumber: 'LOT-1', expiryDate: '2027-12-31', availableBaseQuantity: 1000, suggestedBaseQuantity: 50 }] }] })
-    if (path === '/api/counter-sales' && method === 'POST') {
+    if (path === '/api/counter-sales/checkout' && method === 'POST') {
       if (state.failSale) return json({ title: 'Không đủ hàng', detail: 'Tồn kho đã thay đổi, vui lòng kiểm tra lại.' }, 422)
-      const order = makeOrder(String(state.orders.length + 1), body)
+      const order = makeOrder(String(state.orders.length + 1), body.order, body.defer ? 'PENDING_CONFIRMATION' : 'COMPLETED')
       const payment = { id: `payment-${order.id}`, paymentNumber: `PT-${order.id}`, paymentContext: 'ORDER_PAYMENT',
         paymentMethod: 'CASH', status: 'PAID', amount: order.totalAmount, payerName: order.customerName,
         confirmedAt: time, initiatedAt: time, currency: 'VND', allocations: [] }
-      state.orders.push(order); state.receipts.push(payment)
-      return json({ order, payment }, 201)
+      state.orders.push(order); if (body.collectCash) state.receipts.push(payment)
+      return json(order, 201)
     }
     if (path === '/api/orders' && method === 'POST') {
       const order = makeOrder(String(state.orders.length + 1), body, 'PENDING_CONFIRMATION')
       state.orders.push(order)
       return json(order, 201)
     }
-    if (path === '/api/orders') return json(paged(state.orders.map(order => ({ ...order, items: [] }))))
+    if (path === '/api/orders') return json(paged(state.orders.map(({ items, ...summary }) => summary)))
     const issue = path.match(/^\/api\/orders\/([^/]+)\/invoice$/)
     if (issue) {
       if (state.failInvoice) return json({ title: 'Invoice unavailable', detail: 'Chưa lưu được hóa đơn kiểm thử.' }, 503)
@@ -153,19 +154,20 @@ async function prepare({ page, area }) {
   await page.getByLabel('Tên khách lẻ', { exact: true }).fill('Nguyễn Văn <img src=x onerror=alert(1)>')
   await page.getByLabel('SĐT khách lẻ', { exact: true }).fill('0901234567')
   await page.getByLabel('Ghi chú đơn hàng').fill('Giao hàng cẩn thận <script>alert(1)</script>')
-  await page.getByRole('button', { name: 'BÁN NHANH', exact: true }).click()
-  await page.getByRole('heading', { name: 'Xác nhận thanh toán', exact: true }).waitFor()
+  await page.getByRole('button', { name: 'Thanh toán & bán hàng', exact: true }).click()
+  await page.getByRole('heading', { name: 'Thanh toán đơn hàng', exact: true }).waitFor()
+  await page.getByRole('checkbox').check()
 }
 const invoiceDialog = page => page.getByRole('dialog', { name: /^Hóa đơn bán hàng/ })
 const prints = page => page.evaluate(() => window.invoicePrintCalls)
-const saleCount = state => state.requests.filter(req => req.path === '/api/counter-sales' && req.method === 'POST').length
+const saleCount = state => state.requests.filter(req => req.path === '/api/counter-sales/checkout' && req.method === 'POST').length
 
 try {
   const sale = await session()
   await prepare(sale)
-  assert.equal(await sale.page.getByRole('radio', { name: 'Không in hóa đơn', exact: true }).isChecked(), true)
-  await sale.page.getByRole('button', { name: 'XÁC NHẬN & THU TIỀN', exact: true }).click()
-  await sale.page.getByRole('heading', { name: 'Đã bán và thu tiền', exact: true }).waitFor()
+  assert.equal(await prints(sale.page), 0)
+  await sale.page.getByRole('button', { name: 'Thu tiền & hoàn tất bán hàng', exact: true }).click()
+  await sale.page.getByRole('heading', { name: 'Đã hoàn tất bán hàng', exact: true }).waitFor()
   await sale.page.getByText('Đã lưu hóa đơn INV-1.', { exact: true }).waitFor()
   assert.equal(await prints(sale.page), 0)
   assert.equal(sale.state.orders.length, 1)
@@ -214,7 +216,8 @@ try {
   assert.equal(await sale.page.locator('.sales-invoice-print').count(), 0)
   console.log('PASS No-print sale, saved server prices, safe text, isolated printing, print failure and no duplicate sale')
 
-  await sale.page.getByRole('button', { name: 'Xem đơn', exact: true }).click()
+  await sale.page.getByRole('navigation', { name:'Menu chính' }).getByRole('link', { name:'Đơn hàng', exact:true }).click()
+  await sale.page.getByText('DH-1', { exact:true }).click()
   const detail = sale.page.getByRole('dialog', { name: 'Chi tiết đơn hàng', exact: true })
   await detail.getByRole('button', { name: 'Xem / In hóa đơn', exact: true }).click()
   dialog = invoiceDialog(sale.page)
@@ -241,8 +244,9 @@ try {
 
   const auto = await session('STORE_OWNER')
   await prepare(auto)
-  await auto.page.getByRole('radio', { name: 'In hóa đơn sau thanh toán', exact: true }).check()
-  await auto.page.getByRole('button', { name: 'THU TIỀN & IN HÓA ĐƠN', exact: true }).click()
+  await auto.page.getByRole('button', { name: 'Thu tiền & hoàn tất bán hàng', exact: true }).click()
+  await auto.page.getByRole('button', { name: 'Xem / In hóa đơn', exact: true }).click()
+  await invoiceDialog(auto.page).getByRole('button', { name: 'In hóa đơn', exact: true }).click()
   await invoiceDialog(auto.page).waitFor()
   await auto.page.waitForFunction(() => window.invoicePrintCalls === 1)
   assert.equal(saleCount(auto.state), 1)
@@ -250,7 +254,7 @@ try {
   await invoiceDialog(auto.page).getByRole('button', { name: 'Đóng', exact: true }).last().click()
   await auto.page.getByRole('button', { name: 'Xem / In hóa đơn', exact: true }).click()
   assert.equal(await prints(auto.page), 1, 'Reopening must not repeat automatic printing')
-  console.log('PASS Owner sale prints once after success; closing/cancelling print preserves the completed sale')
+  console.log('PASS Owner sale prints on request; closing/reopening preserves the completed sale')
 
   await auto.page.setViewportSize({ width: 390, height: 844 })
   dialog = invoiceDialog(auto.page)
@@ -280,8 +284,7 @@ try {
   const failed = await session()
   failed.state.failSale = true
   await prepare(failed)
-  await failed.page.getByRole('radio', { name: 'In hóa đơn sau thanh toán', exact: true }).check()
-  await failed.page.getByRole('button', { name: 'THU TIỀN & IN HÓA ĐƠN', exact: true }).click()
+  await failed.page.getByRole('button', { name: 'Thu tiền & hoàn tất bán hàng', exact: true }).click()
   await failed.page.getByRole('alert').filter({ hasText: 'Tồn kho đã thay đổi' }).waitFor()
   assert.equal(await prints(failed.page), 0)
   assert.equal(await invoiceDialog(failed.page).count(), 0)
@@ -291,8 +294,8 @@ try {
   const pending = await session()
   await pending.page.goto(`${base}/sales/counter-sales`)
   await pending.page.locator('.agrisage-counter-product').click()
-  await pending.page.getByRole('button', { name: 'TẠO ĐƠN', exact: true }).click()
-  await pending.page.getByRole('heading', { name: 'Đã tạo đơn hàng', exact: true }).waitFor()
+  await pending.page.getByRole('button', { name: 'Lưu đơn chờ xử lý', exact: true }).click()
+  await pending.page.getByRole('heading', { name: 'Đã lưu đơn chờ xử lý', exact: true }).waitFor()
   assert.equal(await pending.page.getByRole('button', { name: 'Xem / In hóa đơn', exact: true }).count(), 0)
   assert.equal(await prints(pending.page), 0)
   await pending.page.getByRole('button', { name: 'Mở đơn để xử lý', exact: true }).click()

@@ -3,7 +3,7 @@ import Select from '@/components/ui/Select'
 import { customerCreditApi } from '@/api/customerCreditApi'
 import { formatDay } from '@/utils/creditLabels'
 import { formatVnd } from '@/utils/money'
-import { EMPTY_ADDRESS, MAX_NOTE, creditUsable, deliveryAllowed, type OrderDraft } from './orderDraft'
+import { EMPTY_ADDRESS, MAX_NOTE, creditUsable, type OrderDraft } from './orderDraft'
 
 interface OrderOptionsProps {
   draft: OrderDraft
@@ -40,7 +40,6 @@ function Choice<T extends string>({ name, value, options, onChange }: { name: st
 export default function OrderOptions({ draft, total, errors, onChange }: OrderOptionsProps) {
   const set = (patch: Partial<OrderDraft>) => onChange({ ...draft, ...patch })
   const canCredit = creditUsable(draft.customer)
-  const canDeliver = deliveryAllowed(draft.customer)
   const credit = draft.customer.kind === 'REGISTERED' ? draft.customer.credit : null
   const overLimit = draft.settlementType === 'CREDIT' && credit !== null && total > credit.availableCredit
   const saved = draft.customer.kind === 'REGISTERED' ? draft.customer.addresses : []
@@ -85,7 +84,7 @@ export default function OrderOptions({ draft, total, errors, onChange }: OrderOp
           value={draft.settlementType}
           onChange={(v) => set({ settlementType: v })}
           options={[
-            { value: 'FULL_PAYMENT', label: 'Trả đủ', hint: 'Thu tiền trước khi xác nhận' },
+            { value: 'FULL_PAYMENT', label: 'Trả đủ', hint: 'Thanh toán toàn bộ đơn' },
             { value: 'CREDIT', label: 'Mua chịu', hint: creditHint, disabled: !canCredit },
           ]}
         />
@@ -112,14 +111,20 @@ export default function OrderOptions({ draft, total, errors, onChange }: OrderOp
             {
               value: 'DELIVERY',
               label: 'Giao tận nơi',
-              hint: canDeliver ? 'Lập phiếu giao sau khi xác nhận' : 'Chỉ khách quen: sang tab "Khách quen" để tạo khách mới',
-              disabled: !canDeliver,
+              hint: 'Tài xế giao hàng',
             },
           ]}
         />
         {errors.fulfillmentType && <p className="text-xs text-rose-600">{errors.fulfillmentType}</p>}
       </div>
 
+      {draft.fulfillmentType === 'DELIVERY' && draft.settlementType === 'FULL_PAYMENT' && <div className="space-y-1.5">
+        <div className="text-xs font-bold uppercase text-on-surface-variant">Thời điểm thanh toán</div>
+        <Choice name="Thời điểm thanh toán" value={draft.paymentTiming} onChange={v => set({ paymentTiming: v })} options={[
+          { value: 'PREPAID', label: 'Thanh toán trước', hint: 'Thu tiền trước khi giao hàng' },
+          { value: 'COD', label: 'Thanh toán khi nhận hàng (COD)', hint: 'Tài xế thu tiền khi giao hàng' },
+        ]} />
+      </div>}
       {draft.fulfillmentType === 'DELIVERY' && (
         <div className="space-y-2 p-3 rounded-lg bg-surface-container">
           {saved.length > 0 && (

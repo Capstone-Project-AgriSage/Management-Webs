@@ -116,10 +116,12 @@ interface CompleteAttemptModalProps {
   /** A PENDING cash refund (exchange at home): handed over with the goods, signed for by the recipient. */
   cashRefund?: { amount: number; status: string } | null
   /** One-trip exchange at home (EXCHANGES.md, 2026-12-07): all or nothing, and who decided on the video call. */
+  codDue?: number
   exchange?: DeliveryExchange | null
 }
 
-export function CompleteAttemptModal({ outcome, lines, loading, onClose, onSubmit, cashRefund, exchange }: CompleteAttemptModalProps) {
+export function CompleteAttemptModal({ outcome, lines, loading, onClose, onSubmit, cashRefund, exchange, codDue = 0 }: CompleteAttemptModalProps) {
+  const [codCash, setCodCash] = useState(0)
   const [decider, setDecider] = useState('')
   const [receiverName, setReceiverName] = useState('')
   const [photo, setPhoto] = useState<File | null>(null)
@@ -131,6 +133,7 @@ export function CompleteAttemptModal({ outcome, lines, loading, onClose, onSubmi
 
   useEffect(() => {
     if (!outcome) return
+    setCodCash(0)
     setReceiverName('')
     setPhoto(null)
     setCashGiven(false)
@@ -167,6 +170,7 @@ export function CompleteAttemptModal({ outcome, lines, loading, onClose, onSubmi
     onSubmit(
       {
         items,
+        codCashCollected: isFailed ? 0 : codCash,
         receiverName: isFailed ? null : receiverName.trim(),
         failureReasonCode: isRefused ? 'EXCHANGE_REFUSED' : reason || null,
         note: note.trim() || null,
@@ -190,6 +194,11 @@ export function CompleteAttemptModal({ outcome, lines, loading, onClose, onSubmi
         {loading ? 'Đang xử lý...' : isRefused ? 'Ghi nhận không đổi hàng' : isFailed ? 'Ghi nhận không giao được' : exchange ? 'Xác nhận đã đổi hàng' : 'Xác nhận đã giao'}
       </Button>}>
 
+        {!isFailed && codDue > 0 && <label className="block text-sm">COD còn cần thu: <strong>{formatVnd(codDue)}</strong>
+          <span className="block mt-2">Tiền mặt thực tế đã thu</span><input aria-label="Tiền mặt COD đã thu" type="number" min={0} max={codDue} value={codCash}
+            onChange={e => setCodCash(Math.max(0, Math.min(codDue, Number(e.target.value))))} className={inputClassName} />
+          <span className="block text-xs text-on-surface-variant mt-1">Khách chuyển khoản về cửa hàng: để tiền mặt bằng 0. Hệ thống tự xác minh; thu thiếu sẽ giữ đơn chờ xử lý.</span>
+        </label>}
         {exchange && (outcome === 'full' || isRefused) && (
           <div className="space-y-2 rounded border border-outline-variant p-3 text-sm" data-testid="exchange-old-goods">
             <p className="font-semibold">Hàng cũ {isRefused ? 'đã kiểm tra' : 'nhận lại'} ({exchange.returnNumber})</p>

@@ -20,6 +20,7 @@ import {
   labelOf,
   ATTEMPT_REASON_LABEL,
 } from '@/utils/deliveryLabels'
+import { paymentLink } from '@/features/payments/paymentLink'
 import { prepareProofPhoto } from './proofPhoto'
 import { CompleteAttemptModal, ReportIncidentModal, carriedLines, type AttemptOutcome } from './AttemptModals'
 
@@ -78,6 +79,7 @@ export default function DeliveryDetailPage() {
     subtitle: delivery?.deliveryAddress?.recipientName || '',
   })
 
+  const [codUrl, setCodUrl] = useState<string | null>(null)
   const activeAttempt = delivery?.attempts.find((a) => a.status === 'IN_PROGRESS') ?? null
   // Memoised: the modals reset their inputs whenever this array changes.
   const lines = useMemo(() => (delivery && activeAttempt ? carriedLines(delivery.items, activeAttempt) : []), [delivery, activeAttempt])
@@ -262,6 +264,19 @@ export default function DeliveryDetailPage() {
         </div>
       </Card>
 
+      {delivery.payment && <Card className="space-y-2 text-sm">
+        <div className="flex justify-between"><strong>{delivery.payment.settlementType === 'COD' ? 'COD cần thu' : delivery.payment.settlementType === 'CREDIT' ? 'Mua chịu · Không thu tiền' : 'Thanh toán trước'}</strong><strong>{delivery.payment.amountToCollect.toLocaleString('vi-VN')} đ</strong></div>
+        <p>Đã thanh toán: {delivery.payment.paidAmount.toLocaleString('vi-VN')} đ</p>
+        {activeAttempt && delivery.payment.settlementType === 'COD' && delivery.payment.amountToCollect > 0 && <>
+          <button type="button" className="text-primary font-bold" onClick={async () => {
+            try { const result = await deliveriesApi.createCodPayment(delivery.id); setCodUrl(paymentLink(result.checkoutUrl)) }
+            catch (e) { handleApiError(e, 'Không tạo được thanh toán COD') }
+          }}>Khách chuyển khoản về cửa hàng qua payOS</button>
+          {codUrl && <a href={codUrl} target="_blank" rel="noreferrer" className="block underline text-primary">Mở liên kết thanh toán</a>}
+          <button type="button" onClick={fetchDelivery} className="block text-primary">Cập nhật kết quả xác minh thanh toán</button>
+        </>}
+      </Card>}
+
       {delivery.attempts.length > 0 && (
         <Card className="space-y-2">
           <h3 className="font-label-sm text-label-sm uppercase text-on-surface-variant">Lịch sử các lần giao</h3>
@@ -335,7 +350,7 @@ export default function DeliveryDetailPage() {
         </StickyActionBar>
       )}
 
-      <PermissionAction codes={["DELIVERY_ATTEMPTS.COMPLETE"]}><CompleteAttemptModal outcome={outcome} lines={lines} loading={actionLoading} onClose={() => setOutcome(null)} onSubmit={handleComplete} cashRefund={delivery?.cashRefund} exchange={delivery?.exchange} /></PermissionAction>
+      <PermissionAction codes={["DELIVERY_ATTEMPTS.COMPLETE"]}><CompleteAttemptModal outcome={outcome} lines={lines} loading={actionLoading} onClose={() => setOutcome(null)} onSubmit={handleComplete} cashRefund={delivery?.cashRefund} exchange={delivery?.exchange} codDue={delivery?.payment?.amountToCollect} /></PermissionAction>
       <PermissionAction codes={["DELIVERY_INCIDENTS.REPORT"]}><ReportIncidentModal open={incidentOpen} lines={lines} loading={actionLoading} onClose={() => setIncidentOpen(false)} onSubmit={handleReportIncident} /></PermissionAction>
     </div>
   )
