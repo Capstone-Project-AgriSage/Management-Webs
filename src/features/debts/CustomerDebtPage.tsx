@@ -19,6 +19,7 @@ import ServerPagination from '@/components/ui/ServerPagination'
 import { formatVnd } from '@/utils/money';
 import { CUSTOMER_STATUS_LABEL, DEBT_TRANSACTION_LABEL, formatDay, formatDayTime, label, todayVn } from '@/utils/creditLabels';
 import DebtEntriesTable from './DebtEntriesTable'
+import { usePendingExtensions } from './usePendingExtensions'
 import { DebtGroupCards } from './DebtSeasonBits'
 import DebtEntryModal from './DebtEntryModal'
 import CollectCashModal from './CollectCashModal'
@@ -55,6 +56,7 @@ export default function CustomerDebtPage() {
   // Seasons a manual debt can be put in (not closed); only loaded when the owner opens the manual-entry dialog.
   const [seasons, setSeasons] = useState<CropSeason[]>([])
   const [entries, setEntries] = useState<PagedResult<DebtEntryListItem> | null>(null)
+  const extensionRequests = usePendingExtensions(entries)
   const [openEntries, setOpenEntries] = useState<DebtEntryListItem[]>([])
   const [ledger, setLedger] = useState<PagedResult<DebtTransaction> | null>(null)
   const [entriesPage, setEntriesPage] = useState(1)
@@ -256,7 +258,7 @@ export default function CustomerDebtPage() {
 
         {tab === 'entries' ? (
           <>
-            <DebtEntriesTable compact entries={entries?.items ?? []} loading={loading} showCustomer={false} onOpen={(e) => setSelectedEntryId(e.id)} />
+            <DebtEntriesTable compact entries={entries?.items ?? []} loading={loading} showCustomer={false} extensionRequests={extensionRequests} onOpen={(e) => setSelectedEntryId(e.id)} />
             {entries && (
               <ServerPagination page={entriesPage} pageSize={PAGE_SIZE} totalCount={entries.totalCount} totalPages={entries.totalPages} unitLabel="khoản nợ" onPageChange={setEntriesPage} />
             )}
