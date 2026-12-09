@@ -79,6 +79,7 @@ export const ROLLOVER_SKIP_LABEL: Record<string, string> = {
   NOT_LATER: 'Hạn hiện tại không sớm hơn hạn vụ đích',
   NEEDS_OWNER: 'Nhân viên hết lượt gia hạn, cần Chủ',
   EXCEEDS_TOTAL_EXTENSION: 'Vượt tổng thời gian gia hạn tối đa',
+  EXCEEDS_ROLLOVER_EXTENSION: 'Vượt số ngày gia hạn tối đa mỗi lần',
 }
 
 /** How a credit order's due date is worked out (FE_GUIDE_FLOW_3 §1, dueRule). */

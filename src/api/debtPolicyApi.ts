@@ -11,6 +11,8 @@ export interface DebtPolicy {
   onTimeSeasonsForLimitRaise: number
   maxCreditTermDays: number | null
   maxTotalExtensionDays: number
+  maxExtensionDaysPerRollover: number | null
+  creditSuspensionWarningDays: number | null
   /** 0 and isDefault when the store never saved a policy; required on every save (409 = someone else saved first). */
   version: number
   isDefault: boolean

@@ -5,6 +5,11 @@
 .debt-stats .agrisage-kpi-value > span:first-child { font-size: 20px; line-height: 28px; }
 .debt-stats .agrisage-kpi-note { min-height: 18px; line-height: 18px; }
 .customer-debt-page { min-width: 0; }
+.debt-policy { min-width: 0; }
+.debt-policy-section { padding: 20px 0; }
+.debt-policy-section + .debt-policy-section { border-top: 1px solid #e2e8f0; }
+.debt-policy input[type="number"] { appearance: textfield; -moz-appearance: textfield; }
+.debt-policy input[type="number"]::-webkit-inner-spin-button, .debt-policy input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 .modal-body:has(> .route-detail-content > .customer-debt-page) { display: flex; overflow: hidden; padding: 0; }
 .route-detail-content:has(> .customer-debt-page) { display: flex; flex: 1; min-height: 0; min-width: 0; }
 .customer-debt-scroll { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 16px 20px; }

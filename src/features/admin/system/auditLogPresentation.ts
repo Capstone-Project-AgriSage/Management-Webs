@@ -70,6 +70,11 @@ export const actionLabels: Record<string, string> = {
 }
 
 const fieldLabels: Record<string, string> = {
+  defaultGraceDays: 'Ân hạn sau thu hoạch', reminderOffsets: 'Mốc nhắc nợ', n2: 'Trước hạn', n4: 'Quá hạn lần 1', n5: 'Quá hạn lần 2',
+  staffRolloverLimit: 'Số lần nhân viên được gia hạn', ownerReviewAfterRollovers: 'Số lần gia hạn cần chủ xem lại',
+  onTimeSeasonsForLimitRaise: 'Số vụ trả đúng hạn để đề xuất tăng hạn mức', maxCreditTermDays: 'Kỳ hạn mua chịu tối đa',
+  maxTotalExtensionDays: 'Tổng thời gian gia hạn tối đa', maxExtensionDaysPerRollover: 'Số ngày gia hạn tối đa mỗi lần',
+  creditSuspensionWarningDays: 'Cảnh báo tạm ngừng mua chịu sau',
   fullName: 'Họ tên', email: 'Email', phoneNumber: 'Số điện thoại', role: 'Vai trò', status: 'Trạng thái',
   creditLimit: 'Hạn mức tín dụng', personalLimit: 'Hạn mức cá nhân', outstandingAmount: 'Dư nợ',
   amount: 'Số tiền', totalAmount: 'Tổng tiền', quantity: 'Số lượng', baseQuantity: 'Số lượng đơn vị cơ sở',

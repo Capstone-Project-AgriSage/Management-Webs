@@ -75,7 +75,7 @@ function RolloverFields({ seasons, currentDue, reasonCode, note, target, overrid
       {showOverride && (
         <label className="flex items-start gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
           <input type="checkbox" className="mt-0.5 h-4 w-4 accent-emerald-600" checked={override} disabled={disabled} onChange={e => onChange({ override: e.target.checked })} />
-          <span>Cho phép vượt tổng thời gian gia hạn tối đa.<span className="block text-xs text-amber-800">Chỉ Chủ cửa hàng được vượt; hãy chắc chắn trước khi xác nhận.</span></span>
+          <span>Cho phép vượt giới hạn thời gian gia hạn.<span className="block text-xs text-amber-800">Áp dụng cho giới hạn mỗi lần và tổng thời gian. Chỉ Chủ cửa hàng được phê duyệt.</span></span>
         </label>
       )}
     </div>
@@ -148,7 +148,7 @@ export function SeasonRolloverModal({ season, onClose, onDone }: { season: CropS
   // The preview only lists what would move; anything the owner un-ticks is left out of the real run.
   const chosen = useMemo(() => (preview?.rolledOver ?? []).filter(e => !excluded.has(e.entryId)), [preview, excluded])
   const chosenTotal = chosen.reduce((sum, e) => sum + e.outstandingAmount, 0)
-  const hasLimitSkips = !!preview?.skipped.some(s => s.reason === 'EXCEEDS_TOTAL_EXTENSION')
+  const hasLimitSkips = !!preview?.skipped.some(s => s.reason === 'EXCEEDS_TOTAL_EXTENSION' || s.reason === 'EXCEEDS_ROLLOVER_EXTENSION')
 
   const request = (dryRun: boolean, entryIds?: string[]) => {
     if (values.reasonCode === '') throw new Error('missing reason')

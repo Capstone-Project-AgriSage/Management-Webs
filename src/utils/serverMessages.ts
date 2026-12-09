@@ -51,6 +51,7 @@ const EXACT: Record<string, string> = {
 
   // Debt policy
   'The debt policy changed. Reload it before saving.': 'Chính sách công nợ vừa được thay đổi. Hãy tải lại rồi lưu.',
+  'The rollover exceeds the per-rollover extension limit; only the store owner can confirm an override.': 'Vượt số ngày gia hạn tối đa mỗi lần. Chỉ chủ cửa hàng được xác nhận vượt giới hạn.',
 
   // Rollover
   'A rollover needs a hardship reason code: MAT_MUA, THIEN_TAI, KHO_KHAN or KHAC.': 'Gia hạn cần mã lý do: Mất mùa, Thiên tai, Kinh tế khó khăn hoặc Khác.',
