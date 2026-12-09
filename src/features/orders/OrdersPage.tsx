@@ -246,7 +246,7 @@ export default function OrdersPage() {
   }
 
   useAutoRefresh(() => {
-    if (stepping || search !== debouncedSearch) return
+    if (isPaying || isCancelling || confirmFor || pickupFor || isDeliveryModalOpen || editingOrder || search !== debouncedSearch) return
     return Promise.all([fetchOrders(true), selectedOrder ? refreshOpenOrder(selectedOrder.id) : undefined])
   })
 
