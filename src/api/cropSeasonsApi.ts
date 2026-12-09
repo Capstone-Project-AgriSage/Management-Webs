@@ -95,7 +95,7 @@ export interface LimitSuggestions {
   items: { farmerProfileId: Uuid; fullName: string; phoneNumber: string | null; creditLimit: number; creditStatus: string; paidAmount: number; lastPaidOn: string }[]
 }
 
-export type RolloverSkipReason = 'NOT_FOUND' | 'NOT_IN_SEASON' | 'NOTHING_OWED' | 'DISPUTED' | 'NOT_LATER' | 'NEEDS_OWNER' | 'EXCEEDS_TOTAL_EXTENSION'
+export type RolloverSkipReason = 'NOT_FOUND' | 'NOT_IN_SEASON' | 'NOTHING_OWED' | 'DISPUTED' | 'NOT_LATER' | 'NEEDS_OWNER' | 'EXCEEDS_TOTAL_EXTENSION' | 'EXCEEDS_ROLLOVER_EXTENSION'
 
 export interface SeasonRolloverRequest {
   reasonCode: RolloverReasonCode

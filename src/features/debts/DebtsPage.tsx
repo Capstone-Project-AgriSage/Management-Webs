@@ -9,7 +9,7 @@ import BusinessReportCards from '@/features/agent/reports/BusinessReportCards'
 import { usePermission } from '@/context/PermissionContext';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { BarChart3, RefreshCw } from 'lucide-react';
+import { BarChart3, RefreshCw, Settings } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext'
 import { usePageHeader } from '@/context/PageHeaderContext';
 import { useToast } from '@/context/ToastContext';
@@ -61,7 +61,15 @@ export default function DebtsPage() {
 
   const [searchParams, setSearchParams] = useSearchParams()
   const availableTabs = debtTabs.filter(item => canViewDebtTab(item, has))
-  const tab = availableTabs.find(item => item.id === searchParams.get('tab'))?.id ?? availableTabs[0]?.id ?? 'overview'
+  const listTabs = availableTabs.filter(item => item.id !== 'policy')
+  const tab: Tab = listTabs.length === 0 ? 'policy' : listTabs.find(item => item.id === searchParams.get('tab'))?.id ?? listTabs[0].id
+  const policyOpen = has('DEBT_POLICY.READ') && (searchParams.get('policy') === 'open' || searchParams.get('tab') === 'policy')
+  const setPolicyOpen = (open: boolean) => setSearchParams(previous => {
+    const params = new URLSearchParams(previous)
+    if (open) params.set('policy', 'open')
+    else { params.delete('policy'); if (params.get('tab') === 'policy') params.delete('tab') }
+    return params
+  })
   const isListTab = tab === 'accounts' || tab === 'entries' || tab === 'transfers'
   const setTab = (next: Tab) => {
     setPage(1)
@@ -101,8 +109,8 @@ export default function DebtsPage() {
   }, [search])
 
   useEffect(() => {
-    if (tab === 'policy') setPolicyOpened(true)
-  }, [tab])
+    if (policyOpen) setPolicyOpened(true)
+  }, [policyOpen])
 
   useEffect(() => {
     if (tab !== 'entries' || !has('CROP_SEASONS.READ')) return
@@ -193,10 +201,13 @@ export default function DebtsPage() {
 
   return (
     <div className="max-w-[1600px] mx-auto flex flex-col gap-space-lg p-space-md">
-      <SectionTabs<Tab> label="Xem công nợ" active={tab} onChange={setTab}
-        items={availableTabs.map(item => ({ id: item.id, label: item.label, triggerId: `debt-tab-${item.id}`, panelId: `debt-panel-${item.id}` }))}
-      />
-      <div role="tabpanel" id={`debt-panel-${tab}`} aria-labelledby={`debt-tab-${tab}`} className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        {listTabs.length > 0 && <SectionTabs<Tab> label="Xem công nợ" active={tab} onChange={setTab}
+          items={listTabs.map(item => ({ id: item.id, label: item.label, triggerId: `debt-tab-${item.id}`, panelId: `debt-panel-${item.id}` }))}
+        />}
+        {has('DEBT_POLICY.READ') && <button type="button" onClick={() => setPolicyOpen(true)} aria-haspopup="dialog" className="ml-auto inline-flex h-9 shrink-0 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-50"><Settings size={15} aria-hidden="true" />Cấu hình công nợ</button>}
+      </div>
+      <div role={tab === 'policy' ? undefined : 'tabpanel'} id={`debt-panel-${tab}`} aria-labelledby={tab === 'policy' ? undefined : `debt-tab-${tab}`} className="space-y-4">
       {(tab === 'overview' || tab === 'accounts' || tab === 'entries') && canReadDashboard && <>
         <DebtSummaryCards dashboard={dashboard} overview={tab === 'overview'} />
         {dashboardError && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">Không tải được số liệu tổng hợp. <button type="button" onClick={loadDashboard} className="font-semibold underline">Thử lại</button></p>}
@@ -335,8 +346,10 @@ export default function DebtsPage() {
         </div>
         <PaymentsLedger revision={historyRevision} paymentContext="DEBT_REPAYMENT" initialStatus="PAID" onSelect={setPaymentId} onCountChange={setHistoryCount} />
       </section>}
-      {has('DEBT_POLICY.READ') && <div hidden={tab !== 'policy'}>{(policyOpened || tab === 'policy') && <DebtPolicyPanel />}</div>}
+
       </div>
+
+      {has('DEBT_POLICY.READ') && (policyOpened || policyOpen) && <DebtPolicyPanel popup={{ open: policyOpen, onClose: () => setPolicyOpen(false) }} />}
 
       <DebtEntryModal entryId={selectedEntryId} onClose={() => setSelectedEntryId(null)} onChanged={refresh} />
       {paymentId && has('PAYMENTS.READ') && <PaymentDetailModal key={paymentId} paymentId={paymentId} onClose={() => setPaymentId(null)} onChanged={refresh} />}
