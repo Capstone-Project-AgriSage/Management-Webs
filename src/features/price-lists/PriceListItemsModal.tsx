@@ -2,7 +2,7 @@ import SearchInput from '@/components/ui/SearchInput'
 import { LIST_PAGE_SIZE } from '@/utils/pagination'
 import ModalLayout from '@/components/ui/ModalLayout'
 import { useEffect, useId, useRef, useState } from 'react'
-import { AlertTriangle, ChevronDown, Info, Loader2, Plus, X } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, ChevronDown, Info, Loader2, Plus, X } from 'lucide-react'
 import DetailModal from '@/components/ui/DetailModal'
 import ConfirmModal from '@/components/ui/ConfirmModal'
 import RowActionsMenu from '@/components/ui/RowActionsMenu'
@@ -15,6 +15,7 @@ import { catalogApi, flattenCatalogCategories } from '@/api/catalogApi'
 import type { CatalogCategory, Paged } from '@/api/types'
 import { describeApiError, rowErrors } from '@/utils/apiError'
 import { formatDay } from '@/utils/creditLabels'
+import './priceListItems.css'
 
 type Line = PriceListItemOption & Partial<Pick<PriceListItem, 'id' | 'sellingPrice'>>
 type Draft = { line: Line; price: string }
@@ -46,6 +47,11 @@ export default function PriceListItemsModal({ list, canEdit, canDelete, onClose,
   const [result, setResult] = useState<{ key: string; data: Paged<PriceListItem> | null }>()
   const [page, setPage] = useState(1)
   const [search, setSearch] = useState('')
+  const [productFilter, setProductFilter] = useState('')
+  const [packagingFilter, setPackagingFilter] = useState('')
+  const [warningFilter, setWarningFilter] = useState('')
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({})
+  const groupsId = useId()
   const [debouncedSearch, setDebouncedSearch] = useState('')
   const [revision, setRevision] = useState(0)
   const [drafts, setDrafts] = useState<Record<string, Draft>>({})
@@ -97,6 +103,7 @@ export default function PriceListItemsModal({ list, canEdit, canDelete, onClose,
 
   const addItems = (options: PriceListItemOption[]) => {
     if (!canEdit || saving) return
+    setExpanded(previous => ({ ...previous, ...Object.fromEntries(options.map(line => [line.storeProductId, true])) }))
     setDrafts(previous => {
       const next = { ...previous }
       for (const line of options) {
@@ -180,6 +187,7 @@ export default function PriceListItemsModal({ list, canEdit, canDelete, onClose,
     })
     if (Object.keys(invalid).length) {
       setErrors(previous => ({ ...previous, ...invalid }))
+      setExpanded(previous => ({ ...previous, ...Object.fromEntries(readyDrafts.filter(draft => invalid[keyOf(draft.line)]).map(draft => [draft.line.storeProductId, true])) }))
       showToast(`Có ${Object.keys(invalid).length} giá không hợp lệ. Kiểm tra các dòng đã sửa, kể cả ở trang khác.`, 'error')
       return
     }
@@ -215,15 +223,34 @@ export default function PriceListItemsModal({ list, canEdit, canDelete, onClose,
   const priceOf = (line: Line) => parsePrice(drafts[keyOf(line)]?.price ?? (line.sellingPrice == null ? '' : String(line.sellingPrice)))
   const lossCount = [...reviewedLines.values()].filter(line => priceOf(line) > 0 && isBelowCost(line, priceOf(line))).length
   const showActions = canEdit || canDelete
-  const columns = 3 + (canEdit ? 3 : 0) + (showActions ? 1 : 0)
+  const productOptions = [...new Map(visibleLines.map(line => [line.storeProductId, line.productName])).entries()]
+  const packagingOptions = [...new Set(visibleLines.map(line => line.packagingName ?? 'Đơn vị cơ sở'))]
+  const filteredLines = visibleLines.filter(line => {
+    if (productFilter && line.storeProductId !== productFilter) return false
+    if (packagingFilter && (line.packagingName ?? 'Đơn vị cơ sở') !== packagingFilter) return false
+    const price = priceOf(line)
+    if (warningFilter === 'below-cost') return price > 0 && isBelowCost(line, price)
+    if (warningFilter === 'missing-cost') return line.averageCost == null
+    if (warningFilter === 'invalid') return !(price > 0) || Boolean(errors[keyOf(line)])
+    return true
+  })
+  const grouped = new Map<string, Line[]>()
+  for (const line of filteredLines) {
+    const group = grouped.get(line.storeProductId)
+    if (group) group.push(line)
+    else grouped.set(line.storeProductId, [line])
+  }
+  const groups = [...grouped.entries()]
+  const hasFilters = Boolean(productFilter || packagingFilter || warningFilter)
+  const clearFilters = () => { setProductFilter(''); setPackagingFilter(''); setWarningFilter('') }
 
   return (
     <>
       <DetailModal open title="Chi tiết bảng giá" onClose={close} busy={saving} widthClassName="max-w-4xl">
         <ModalLayout header={<div>
           <h2 className="text-lg font-semibold">Chi tiết bảng giá</h2>
-          <p className="mt-2 text-sm font-semibold">{list.name} · {list.code}</p>
-          <p className="mt-1 text-sm text-on-surface-variant">Hiệu lực {formatDay(list.effectiveFrom)} – {list.effectiveTo ? formatDay(list.effectiveTo) : 'Không giới hạn'}</p>
+          <p className="mt-2 text-sm text-on-surface-variant">{list.name} · {list.effectiveTo ? `${formatDay(list.effectiveFrom)} – ${formatDay(list.effectiveTo)}` : 'Không giới hạn hiệu lực'}</p>
+          <p className="mt-1 text-xs text-on-surface-variant">{list.code}{!list.effectiveTo && ` · Áp dụng từ ${formatDay(list.effectiveFrom)}`}</p>
         </div>} bodyClassName="space-y-4" footer={
           <div className="flex flex-wrap justify-end gap-2">
             <button type="button" onClick={close} disabled={saving} className="rounded-lg border border-outline-variant px-4 py-2 text-sm font-semibold disabled:opacity-50">
@@ -237,7 +264,7 @@ export default function PriceListItemsModal({ list, canEdit, canDelete, onClose,
           </div>
         }>
           <div className="flex flex-wrap items-center gap-2.5">
-            <SearchInput value={search} onChange={setSearch} placeholder="Tìm sản phẩm hoặc quy cách trong bảng giá..."
+            <SearchInput value={search} onChange={value => { setSearch(value); clearFilters() }} placeholder="Tìm sản phẩm, mã hàng..."
               className="relative min-w-0 flex-1 basis-52" />
             {search && <button type="button" aria-label="Xóa tìm kiếm" onClick={() => setSearch('')}
               className="rounded-lg p-2 text-on-surface-variant hover:bg-surface-container">
@@ -257,21 +284,64 @@ export default function PriceListItemsModal({ list, canEdit, canDelete, onClose,
           {canEdit && pickerOpen && <PriceListProductPicker id={pickerId} priceListId={list.id} drafts={drafts}
             disabled={saving} onClose={closePicker} onAdd={addItems} />}
           {addedLines.length > 0 && <p className="text-xs text-on-surface-variant">Nhập giá cho các quy cách mới cần thêm. Dòng mới để trống sẽ không được lưu.</p>}
-          <div className="rounded-xl border border-outline-variant">
-              <table role="table" className="w-full table-fixed text-sm max-md:block">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="price-list-filters">
+            <Select aria-label="Lọc sản phẩm trên trang" value={productFilter} onChange={event => setProductFilter(event.target.value)} disabled={loading}
+              className="max-w-52 rounded-lg border border-outline-variant bg-surface-container-lowest py-2 pl-3 pr-9 text-sm">
+              <option value="">Tất cả sản phẩm</option>
+              {productOptions.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+            </Select>
+            <Select aria-label="Lọc quy cách trên trang" value={packagingFilter} onChange={event => setPackagingFilter(event.target.value)} disabled={loading}
+              className="max-w-52 rounded-lg border border-outline-variant bg-surface-container-lowest py-2 pl-3 pr-9 text-sm">
+              <option value="">Tất cả quy cách</option>
+              {packagingOptions.map(name => <option key={name} value={name}>{name}</option>)}
+            </Select>
+            {canEdit && <Select aria-label="Cảnh báo giá trên trang" value={warningFilter} onChange={event => setWarningFilter(event.target.value)} disabled={loading}
+              className="max-w-52 rounded-lg border border-outline-variant bg-surface-container-lowest py-2 pl-3 pr-9 text-sm">
+              <option value="">Cảnh báo giá</option>
+              <option value="below-cost">Bán dưới giá vốn</option>
+              <option value="missing-cost">Chưa có giá vốn</option>
+              <option value="invalid">Giá chưa hợp lệ</option>
+            </Select>}
+            </div>
+            {hasFilters && <button type="button" onClick={clearFilters} className="rounded-lg px-2 py-2 text-sm font-semibold text-primary-dark hover:bg-surface-container">Xóa bộ lọc</button>}
+          </div>
+          {!loading && <p className="text-xs text-on-surface-variant" aria-live="polite">{groups.length} sản phẩm · {filteredLines.length} quy cách trên trang này. Bộ lọc áp dụng trong trang; tìm kiếm trên toàn bảng giá.</p>}
+          <div className="space-y-3">
+            {groups.length === 0 && <div role="status" className="rounded-xl border border-dashed border-outline-variant px-4 py-8 text-center text-sm text-on-surface-variant">
+              {loading ? 'Đang tải giá...' : loadError ? 'Không tải được bảng giá.' : hasFilters || debouncedSearch ? 'Không tìm thấy sản phẩm hoặc quy cách phù hợp.' : 'Bảng giá chưa có mặt hàng.'}
+              {loadError && <button type="button" onClick={() => setRevision(value => value + 1)} className="ml-2 font-semibold text-primary-dark underline">Thử lại</button>}
+            </div>}
+            {groups.map(([productId, lines], index) => {
+              const first = lines[0]
+              const open = expanded[productId] ?? index === 0
+              const groupLossCount = lines.filter(line => priceOf(line) > 0 && isBelowCost(line, priceOf(line))).length
+              const groupErrorCount = lines.filter(line => Boolean(errors[keyOf(line)])).length
+              const allAboveCost = lines.every(line => line.averageCost != null && priceOf(line) > 0 && !isBelowCost(line, priceOf(line)))
+              const bodyId = `${groupsId}-${index}`
+              return <section key={productId} className="price-list-product-group overflow-hidden rounded-xl border border-outline-variant">
+                <button type="button" aria-expanded={open} aria-controls={bodyId} onClick={() => setExpanded(previous => ({ ...previous, [productId]: !open }))}
+                  className="flex w-full items-center gap-2 bg-surface-container-low px-3 py-2 text-left transition-colors hover:bg-surface-container focus-visible:outline-2 focus-visible:outline-primary-dark focus-visible:-outline-offset-2">
+                  <ChevronDown size={16} aria-hidden="true" className={`shrink-0 text-on-surface-variant transition-transform ${open ? '' : '-rotate-90'}`} />
+                  <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                    <span className="block text-[13px] font-semibold">{first.productName}</span>
+                    <span className="mt-0.5 block text-[11px] text-on-surface-variant">{first.sku && `${first.sku} · `}{lines.length} quy cách{data && data.totalPages > 1 ? ' trên trang' : ' bán'}</span>
+                  </span>
+                  {canEdit && (groupLossCount > 0 || groupErrorCount > 0) && <AlertTriangle size={17} aria-label={groupErrorCount ? `${groupErrorCount} giá chưa hợp lệ` : `${groupLossCount} giá dưới giá vốn`} className="shrink-0 text-amber-700" />}
+                </button>
+                <div id={bodyId} hidden={!open}>
+              <table role="table" aria-label={`Giá theo quy cách ${first.productName}`} className="w-full table-fixed text-sm max-md:block">
                 <thead role="rowgroup" className="bg-surface-container-low text-left text-xs text-on-surface-variant max-md:sr-only">
                   <tr role="row" className="[&_th]:whitespace-normal">
-                    <th role="columnheader" scope="col" className="w-[28%] px-3 py-3">Sản phẩm · Quy cách</th>
-                    {canEdit && <th role="columnheader" scope="col" className="px-3 py-3 text-right">Giá vốn bình quân</th>}
-                    <th role="columnheader" scope="col" className="px-3 py-3 text-right">Giá mặc định</th>
-                    <th role="columnheader" scope="col" className="w-[17%] px-3 py-3 text-right">Giá bảng giá</th>
+                    <th role="columnheader" scope="col" className="w-[22%] px-3 py-3">Quy cách</th>
+                    {canEdit && <th role="columnheader" scope="col" className="px-3 py-3 text-right">Giá vốn</th>}
+                    <th role="columnheader" scope="col" className="w-[28%] px-3 py-3 text-right">Giá bán (đ)</th>
                     {canEdit && <><th role="columnheader" scope="col" className="px-3 py-3 text-right">Lãi gộp</th><th role="columnheader" scope="col" className="w-[10%] px-3 py-3 text-right">Biên LN</th></>}
-                    {showActions && <th role="columnheader" scope="col" className="w-16 px-2 py-3 text-right">Thao tác</th>}
+                    {showActions && <th role="columnheader" scope="col" className="w-16 px-2 py-3 text-right"><span className="sr-only">Thao tác</span></th>}
                   </tr>
                 </thead>
                 <tbody role="rowgroup" className="divide-y divide-outline-variant/60 max-md:block">
-                  {visibleLines.length === 0 && <EmptyTableRow className="text-on-surface-variant max-md:block" colSpan={columns} message={loading ? 'Đang tải giá...' : loadError ? 'Không tải được bảng giá.' : debouncedSearch ? 'Không tìm thấy sản phẩm hoặc quy cách phù hợp.' : 'Bảng giá chưa có mặt hàng.'} />}
-                  {visibleLines.map(line => {
+                  {lines.map(line => {
                     const key = keyOf(line)
                     const price = priceOf(line)
                     const profit = line.averageCost != null && price > 0 ? (cents(price) - cents(line.averageCost)) / 100 : null
@@ -279,26 +349,23 @@ export default function PriceListItemsModal({ list, canEdit, canDelete, onClose,
                     return (
                       <tr key={key} role="row" className={`max-md:grid max-md:grid-cols-[repeat(2,minmax(0,1fr))] max-md:py-1 ${drafts[key] ? 'bg-surface-container-low' : ''}`}>
                         <td role="cell" className="min-w-0 px-3 py-2 [overflow-wrap:anywhere] max-md:col-span-2 max-md:block">
-                          <div className="font-semibold">{line.productName}</div>
-                          <div className="text-xs text-on-surface-variant">{line.packagingName ?? 'Đơn vị cơ sở'}{line.sku ? ` · ${line.sku}` : ''}{!line.id && ' · Chưa lưu'}</div>
-                          {errors[key] && <p className="mt-1 text-xs text-rose-700">{errors[key]}</p>}
+                          <div className="font-semibold">{line.packagingName ?? 'Đơn vị cơ sở'}</div>
+                          {!line.id && <div className="mt-1 text-xs text-on-surface-variant">Chưa lưu</div>}
                         </td>
                         {canEdit && <td role="cell" className={metricCell}>
                           <MobileColumnLabel>Giá vốn bình quân</MobileColumnLabel>
                           {line.averageCost == null ? <span className="text-xs text-on-surface-variant">Chưa có giá vốn</span> : money.format(line.averageCost)}
                         </td>}
                         <td role="cell" className={metricCell}>
-                          <MobileColumnLabel>Giá mặc định</MobileColumnLabel>
-                          {line.defaultSellingPrice == null ? '—' : money.format(line.defaultSellingPrice)}
-                        </td>
-                        <td role="cell" className={metricCell}>
-                          <MobileColumnLabel>Giá bảng giá</MobileColumnLabel>
+                          <MobileColumnLabel>Giá bán (đ)</MobileColumnLabel>
                           {canEdit ? <input
                             aria-label={`Giá ${line.productName} ${line.packagingName ?? ''}`}
-                            aria-invalid={Boolean(errors[key])} inputMode="decimal" disabled={saving}
-                            className="h-9 w-full min-w-0 max-w-36 rounded-lg border border-outline-variant px-2 text-right tabular-nums"
+                            aria-invalid={Boolean(errors[key])} aria-describedby={errors[key] ? `${bodyId}-${line.productPackagingId}-error` : undefined} inputMode="decimal" disabled={saving}
+                            title={line.defaultSellingPrice == null ? undefined : `Giá mặc định: ${money.format(line.defaultSellingPrice)} đ`}
+                            className="h-9 w-full min-w-0 rounded-lg border border-outline-variant bg-surface-container-lowest px-3 text-right tabular-nums"
                             value={drafts[key]?.price ?? line.sellingPrice ?? ''} onChange={event => updatePrice(line, event.target.value)}
                           /> : money.format(line.sellingPrice ?? 0)}
+                          {errors[key] && <p id={`${bodyId}-${line.productPackagingId}-error`} role="alert" className="mt-1 text-left text-xs text-rose-700">{errors[key]}</p>}
                         </td>
                         {canEdit && <>
                           <td role="cell" className={`${metricCell} ${tone}`}>
@@ -327,8 +394,17 @@ export default function PriceListItemsModal({ list, canEdit, canDelete, onClose,
                   })}
                 </tbody>
               </table>
-            {data && data.totalPages > 1 && <ServerPagination page={page} pageSize={PAGE_SIZE} totalCount={data.totalCount} totalPages={data.totalPages} unitLabel="mặt hàng" onPageChange={setPage} />}
+                  {canEdit && <div className="border-t border-outline-variant/60 px-3 py-2 text-[11px]">
+                    {groupErrorCount > 0 ? <p className="flex items-center gap-2 text-rose-700"><AlertTriangle size={15} aria-hidden="true" />Có {groupErrorCount} giá chưa hợp lệ. Kiểm tra trước khi lưu.</p>
+                      : groupLossCount > 0 ? <p className="flex items-center gap-2 text-rose-700"><AlertTriangle size={15} aria-hidden="true" />Có {groupLossCount} quy cách đang bán dưới giá vốn.</p>
+                      : allAboveCost ? <p className="flex items-center gap-2 text-emerald-700"><CheckCircle2 size={15} aria-hidden="true" />Giá bán các quy cách không thấp hơn giá vốn.</p>
+                      : <p className="flex items-center gap-2 text-on-surface-variant"><Info size={15} aria-hidden="true" />Nhập giá bán và bổ sung giá vốn để kiểm tra lợi nhuận.</p>}
+                  </div>}
+                </div>
+              </section>
+            })}
           </div>
+          {data && data.totalPages > 1 && <ServerPagination page={page} pageSize={PAGE_SIZE} totalCount={data.totalCount} totalPages={data.totalPages} unitLabel="quy cách" onPageChange={value => { setPage(value); clearFilters() }} />}
           {canEdit && lossCount > 0 && <p role="status" className="flex items-center gap-2 text-sm font-medium text-rose-700">
             <AlertTriangle size={16} aria-hidden="true" /> Có {lossCount} dòng giá dưới giá vốn trong trang này hoặc trong phần đang sửa.
           </p>}

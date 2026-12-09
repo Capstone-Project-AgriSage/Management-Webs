@@ -1,0 +1,59 @@
+.price-list-filters {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 8px;
+  width: max-content;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.price-list-filters > .agrisage-select-field {
+  flex: 0 1 160px;
+  width: 160px;
+}
+
+.modal-body .price-list-filters .agrisage-select-field > select.agrisage-select {
+  height: 36px;
+  min-height: 36px;
+  max-width: 100%;
+  padding: 6px 28px 6px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  line-height: 20px;
+}
+
+.price-list-filters .agrisage-select-chevron {
+  right: 8px;
+  width: 14px;
+  height: 14px;
+}
+
+.modal-body .price-list-product-group table {
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.modal-body .price-list-product-group th {
+  padding-block: 8px;
+  font-size: 11px;
+}
+
+.modal-body .price-list-product-group td {
+  padding-block: 5px;
+}
+
+.modal-body .price-list-product-group input:not([type='checkbox']):not([type='radio']):not([type='file']):not([type='hidden']) {
+  height: 32px;
+  min-height: 32px;
+  padding: 4px 10px;
+  border-radius: 7px;
+  font-size: 13px;
+  line-height: 20px;
+}
+
+@media (pointer: fine) {
+  .price-list-product-group .agrisage-row-menu-trigger {
+    width: 32px;
+    height: 32px;
+  }
+}
