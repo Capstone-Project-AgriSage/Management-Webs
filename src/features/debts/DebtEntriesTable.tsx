@@ -2,7 +2,7 @@ import EmptyTableRow from '@/components/ui/EmptyTableRow'
 import StatusBadge from '@/components/ui/StatusBadge'
 import RowActionsMenu from '@/components/ui/RowActionsMenu'
 import type { DebtEntryListItem, DebtExtensionRequest } from '@/api/debtApi'
-import { CalendarClock } from 'lucide-react'
+import { CalendarClock, MessageSquareWarning } from 'lucide-react'
 import { formatVnd } from '@/utils/money'
 import { debtStatusLabel, DEBT_SOURCE_LABEL, formatDay, label } from '@/utils/creditLabels'
 import { DueStateBadge, EntryFlags, OriginalDue, SeasonPair } from './DebtSeasonBits'
@@ -19,6 +19,17 @@ interface DebtEntriesTableProps {
   /** Open requests from the farmers to extend an entry, by entry id: the entry gets a tag. */
   extensionRequests?: Record<string, DebtExtensionRequest>
   onOpen: (entry: DebtEntryListItem) => void
+}
+
+/** The farmer disputed this entry and the store has not settled it yet. It is easy to miss as a plain status word. */
+function DisputeTag({ entry }: { entry: DebtEntryListItem }) {
+  if (entry.status !== 'DISPUTED') return null
+  return (
+    <span className="mt-1 inline-flex items-center gap-1 rounded-full border border-amber-400 bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-950">
+      <MessageSquareWarning size={11} aria-hidden="true" />
+      Khách khiếu nại · cần xử lý
+    </span>
+  )
 }
 
 /** The farmer asked for more time on this entry and the store has not answered yet. */
@@ -54,6 +65,7 @@ export default function DebtEntriesTable({ entries, loading, showCustomer = true
         </div>
         <p className="mt-2 text-xs text-slate-500">Nợ gốc <span className="tabular-nums">{formatVnd(entry.originalAmount)}</span> · Đã trả <span className="tabular-nums">{formatVnd(entry.totalPaid)}</span> · {debtStatusLabel(entry)}</p>
         <EntryFlags entry={entry} />
+        <DisputeTag entry={entry} />
         <ExtensionTag request={extensionRequests?.[entry.id]} />
       </li>)}</ul>}
   </div>
@@ -106,6 +118,7 @@ export default function DebtEntriesTable({ entries, loading, showCustomer = true
                   <div className="mt-1"><DueStateBadge state={e.dueState} /></div>
                   {e.isOverdue && <div className="text-xs font-semibold text-rose-600">{e.dueState === 'OVERDUE' ? `Trễ ${e.overdueDays} ngày` : `Quá hạn ${e.overdueDays} ngày`}</div>}
                   <EntryFlags entry={e} />
+                  <DisputeTag entry={e} />
                   <ExtensionTag request={extensionRequests?.[e.id]} />
                 </td>
                 <td className="py-3 px-3 text-center">

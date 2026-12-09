@@ -253,7 +253,22 @@ export default function DebtEntryModal({ entryId, onClose, onChanged }: DebtEntr
             )}
             {!canManage && <p className="basis-full text-xs text-slate-500">Giảm hoặc hủy khoản nợ do Chủ cửa hàng thực hiện.</p>}
           </div>
-        )}{extension && (
+        )}{disputed && (() => {
+          // The farmer's own words are the newest DISPUTE in the history; the store reads them before it answers.
+          const dispute = [...entry.actions].reverse().find((a) => a.actionType === 'DISPUTE')
+          return (
+            <div className="px-5 py-3 border-b border-amber-300 bg-amber-50 space-y-1.5" role="status">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <strong className="text-sm text-amber-950">Khách khiếu nại khoản nợ này</strong>
+                {dispute && <span className="text-xs text-amber-900">{formatDayTime(dispute.createdAt)}</span>}
+              </div>
+              <p className="text-sm text-slate-900">{dispute?.reason ?? 'Khoản nợ đang ở trạng thái khiếu nại.'}</p>
+              <p className="text-xs text-slate-600">
+                Xem lại phiếu giao rồi chọn <strong>Giữ nguyên</strong> (số nợ đúng) hoặc <strong>Điều chỉnh giảm</strong> (do Chủ cửa hàng). Trong lúc chờ, máy ngừng nhắc nợ khoản này.
+              </p>
+            </div>
+          )
+        })()}{extension && (
           <div className="px-5 py-3 border-b border-sky-200 bg-sky-50 space-y-2" role="status">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <strong className="text-sm text-sky-900">Khách xin gia hạn khoản nợ này</strong>

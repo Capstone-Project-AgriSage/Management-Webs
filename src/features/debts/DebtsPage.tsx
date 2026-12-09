@@ -27,6 +27,7 @@ import { formatVnd } from '@/utils/money';
 import { DUE_STATE_OPTIONS, DEBT_ENTRY_STATUS_LABEL, PAYMENT_METHOD_LABEL, formatDay, label, useCanManage, useRoleBase } from '@/utils/creditLabels';
 import DebtEntriesTable from './DebtEntriesTable'
 import { usePendingExtensions } from './usePendingExtensions'
+import { useDisputedEntries } from './useDisputedEntries'
 import DebtEntryModal from './DebtEntryModal'
 import DebtSeasonPanels from './DebtSeasonPanels'
 import { cropSeasonsApi, type CropSeason } from '@/api/cropSeasonsApi'
@@ -103,6 +104,7 @@ export default function DebtsPage() {
   const [entries, setEntries] = useState<PagedResult<DebtEntryListItem> | null>(null)
   const extensionRequests = usePendingExtensions(entries)
   const pendingExtensionCount = Object.keys(extensionRequests).length
+  const disputed = useDisputedEntries(entries)
   const [transfers, setTransfers] = useState<PagedResult<PaymentListItem> | null>(null)
   const [selectedEntryId, setSelectedEntryId] = useState<string | null>(null)
   const [rejecting, setRejecting] = useState<PaymentListItem | null>(null)
@@ -216,6 +218,26 @@ export default function DebtsPage() {
         />}
         {has('DEBT_POLICY.READ') && <button type="button" onClick={() => setPolicyOpen(true)} aria-haspopup="dialog" className="ml-auto inline-flex h-9 shrink-0 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-50"><Settings size={15} aria-hidden="true" />Cấu hình công nợ</button>}
       </div>
+      {disputed.total > 0 && (
+        <div role="status" className="rounded-lg border border-amber-400 bg-amber-50 px-3 py-2 text-sm text-amber-950">
+          <p>
+            Có <strong>{disputed.total} khoản nợ đang bị khiếu nại</strong>, chờ cửa hàng xử lý. Trong lúc đó máy ngừng nhắc nợ các khoản này. Mở khoản nợ để xem lý do rồi Giữ nguyên hoặc Điều chỉnh.
+          </p>
+          <ul className="mt-1.5 flex flex-wrap gap-2">
+            {disputed.items.map((d) => (
+              <li key={d.id}>
+                <button
+                  type="button"
+                  onClick={() => setSelectedEntryId(d.id)}
+                  className="rounded-full border border-amber-400 bg-white px-3 py-1 text-xs font-medium text-amber-950 hover:bg-amber-100"
+                >
+                  {d.fullName ?? 'Khách'} · {d.entryNumber}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {pendingExtensionCount > 0 && (
         <div role="status" className="rounded-lg border border-sky-300 bg-sky-50 px-3 py-2 text-sm text-sky-900">
           <p>
