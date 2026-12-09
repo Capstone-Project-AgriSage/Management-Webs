@@ -1,3 +1,4 @@
+import RefundTransferForm from './RefundTransferForm'
 import OrderInvoiceModal from '@/features/orders/OrderInvoiceModal'
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
@@ -37,6 +38,7 @@ export default function ExchangeDetailPage() {
  const [dialog, setDialog] = useState<string | null>(null); const [reason, setReason] = useState(''); const [reference, setReference] = useState('')
  const [inspections, setInspections] = useState<Record<string, { condition: string; note: string }>>({})
  const [lots, setLots] = useState<Record<string, StockLot[]>>({}); const [picks, setPicks] = useState<Record<string, number>>({})
+ const [proofError, setProofError] = useState('')
  const [proof, setProof] = useState<{ url: string; name: string } | null>(null); const [uploading, setUploading] = useState(false)
  const [refundChoice, setRefundChoice] = useState<ExchangeRefundMethod>('CASH_ON_DELIVERY'); const [bank, setBank] = useState<RefundBank>(emptyBank)
  const load = useCallback(async () => { try { setData(await exchangesApi.get(id)); setError('') } catch(e) { setError(e instanceof Error ? e.message : 'Không tải được yêu cầu') } }, [id])
@@ -59,7 +61,7 @@ export default function ExchangeDetailPage() {
  }, [data, has])
  const run = async (call: () => Promise<Exchange>) => {
   setBusy(true); setError('')
-  try { setData(await call()); setDialog(null); setReason(''); setProof(null); return true } catch(e) { setError(e instanceof Error ? e.message : 'Không xử lý được đổi hàng'); return false } finally { setBusy(false) }
+  try { setData(await call()); setDialog(null); setReason(''); setProof(null); setProofError(''); return true } catch(e) { setError(e instanceof Error ? e.message : 'Không xử lý được đổi hàng'); return false } finally { setBusy(false) }
  }
  if (!data) return <ExchangeDialog title="Chi tiết đổi hàng" subtitle="Thông tin yêu cầu và tiến trình xử lý" footer={<div className="flex justify-end gap-3"><button type="button" className={exchangeSecondary} onClick={close}>Đóng</button>{error && <button type="button" className={exchangePrimary} onClick={load}>Tải lại</button>}</div>}><p role={error ? 'alert' : 'status'} className={error ? 'text-sm text-rose-700' : 'py-8 text-center text-sm text-on-surface-variant'}>{error || 'Đang tải yêu cầu đổi hàng...'}</p></ExchangeDialog>
  const atHome = data.method === 'AT_HOME'
@@ -96,8 +98,9 @@ export default function ExchangeDetailPage() {
  const ordersBase = base.replace('/exchanges', '/orders')
  const uploadProof = async (file: File | undefined) => {
   if (!file) return
-  setUploading(true); setError('')
-  try { setProof({ url: (await refundsApi.uploadProof(file)).url, name: file.name }) } catch(e) { setError(e instanceof Error ? e.message : 'Không tải được ảnh chuyển khoản') } finally { setUploading(false) }
+  if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 5 * 1024 * 1024) { setProofError('Chọn ảnh JPG, PNG hoặc WebP, tối đa 5 MB.'); return }
+  setUploading(true); setError(''); setProofError(''); setProof(null)
+  try { setProof({ url: (await refundsApi.uploadProof(file)).url, name: file.name }) } catch(e) { setProofError(e instanceof Error ? e.message : 'Không tải được ảnh chuyển khoản') } finally { setUploading(false) }
  }
  const openRefundDialog = () => { setRefundChoice(data.refundMethod ?? 'CASH_ON_DELIVERY'); setBank(data.refundBank ?? emptyBank); setDialog('refund') }
  const confirm = () => {
@@ -194,21 +197,15 @@ export default function ExchangeDetailPage() {
   </section>}
   <section className={exchangeSection}><h2 className="font-semibold text-on-surface">Lịch sử đổi hàng</h2><ol className="space-y-3">{data.history.map((history,index) => <li key={index} className="border-l-2 border-outline-variant pl-3 text-sm"><p className="font-medium text-on-surface">{historyLabels[history.action] ?? history.action}</p><p className="mt-1 text-xs text-on-surface-variant">{vnDateTime(history.occurredAt)}{history.actorName && ` · ${history.actorName}`}</p>{history.reason && <p className="mt-1 whitespace-pre-wrap text-on-surface-variant">{history.reason}</p>}</li>)}</ol></section>
   {showInvoice && data.replacementOrderId && <OrderInvoiceModal orderId={data.replacementOrderId} onClose={() => setShowInvoice(false)} />}
-  <ConfirmModal open={dialog !== null} title={actions[dialog ?? ''] ?? ''} confirmLabel="Xác nhận" busy={busy || uploading} tone={reasonRequired ? 'danger' : 'primary'} onClose={() => { setDialog(null); setReason(''); setProof(null) }} confirmDisabled={(reasonRequired && !reason.trim()) || (dialog === 'complete' && completeBlocked) || (dialog === 'complete-refund' && (!proof || !reference.trim())) || (dialog === 'refund' && !bankReady)} onConfirm={() => void confirm()}>
+  <ConfirmModal open={dialog !== null} title={dialog === 'complete-refund' ? 'Ghi nhận hoàn tiền' : actions[dialog ?? ''] ?? ''} confirmLabel={dialog === 'complete-refund' ? 'Xác nhận đã hoàn tiền' : 'Xác nhận'} busy={busy || uploading} tone={reasonRequired ? 'danger' : 'primary'} onClose={() => { setDialog(null); setReason(''); setProof(null) }} confirmDisabled={(reasonRequired && !reason.trim()) || (dialog === 'complete' && completeBlocked) || (dialog === 'complete-refund' && (!proof || !reference.trim())) || (dialog === 'refund' && !bankReady)} onConfirm={() => void confirm()}>
    {reasonRequired && <label className="block space-y-1.5 text-sm font-medium">Lý do<textarea className={input} maxLength={1000} rows={3} value={reason} onChange={event => setReason(event.target.value)} /></label>}
    {dialog === 'complete' && !atHome && <div className="space-y-4 text-sm"><p>{data.difference === 0 ? 'Đổi ngang giá.' : credit && data.difference! > 0 ? `Chênh lệch ${formatVnd(data.difference!)} cộng vào nợ của khách (đơn thay thế ghi nợ, trong hạn mức).` : credit ? `Giá trị hàng trả còn dư ${formatVnd(-data.difference!)}: trừ vào nợ đơn gốc trước, phần còn lại hoàn tiền mặt.` : `${data.difference! > 0 ? 'Xác nhận đã thu thêm' : 'Xác nhận đã hoàn khách'} ${formatVnd(Math.abs(data.difference!))} bằng tiền mặt.`}</p><p className="text-on-surface-variant">Hàng mới sẽ được xuất theo các lô đã chọn.</p><label className="block space-y-1.5 font-medium">Mã biên nhận / tham chiếu quyết toán<input className={input} maxLength={200} value={reference} onChange={event => setReference(event.target.value)} /></label>{!validLots && <p className="text-rose-700">Chọn đủ số lượng lô thực tế cho từng sản phẩm trước khi xác nhận.</p>}</div>}
    {dialog === 'complete' && atHome && <div className="space-y-4 text-sm">
     {difference > 0 && <p>Hàng mới đắt hơn: khách thanh toán <strong>{formatVnd(difference)}</strong> qua payOS trong đơn thay thế. Đơn chờ thanh toán; sau đó xác nhận đơn và tạo phiếu giao.</p>}
     {difference === 0 && <p>Đổi ngang giá. Đơn thay thế được xác nhận và giữ hàng ngay; tạo phiếu giao sau khi quyết toán.</p>}
     {difference < 0 && !bankRefund && <p>Cửa hàng hoàn <strong>{formatVnd(-difference)}</strong> tiền mặt qua tài xế: đưa tiền cho tài xế khi giao hàng mới. Tài xế giao tiền, chụp ảnh và lấy chữ ký người nhận.</p>}
-    {bankRefund && <>
-     <p>Chuyển khoản hoàn <strong>{formatVnd(-difference)}</strong> tới tài khoản của khách, rồi đính kèm ảnh chuyển khoản và mã giao dịch.</p>
-     {data.refundBank && <dl className="grid gap-3 sm:grid-cols-3"><CopyValue label="Ngân hàng" value={data.refundBank.bankName} /><CopyValue label="Số tài khoản" value={data.refundBank.accountNumber} /><CopyValue label="Chủ tài khoản" value={data.refundBank.accountHolder} /></dl>}
-     <label className="block space-y-1.5 font-medium">Ảnh chuyển khoản<input type="file" accept="image/jpeg,image/png,image/webp" aria-label="Ảnh chuyển khoản" disabled={uploading || busy} onChange={event => void uploadProof(event.target.files?.[0])} className="block w-full text-sm" /></label>
-     {uploading && <p className="text-on-surface-variant">Đang tải ảnh...</p>}
-     {proof && <p className="text-emerald-800">Đã đính kèm: {proof.name}</p>}
-    </>}
-    <label className="block space-y-1.5 font-medium">{bankRefund ? 'Mã giao dịch chuyển khoản' : 'Mã tham chiếu (tùy chọn, mặc định là số đơn thay thế)'}<input className={input} maxLength={200} value={reference} onChange={event => setReference(event.target.value)} /></label>
+    {bankRefund && <RefundTransferForm amount={-difference} bank={data.refundBank ?? null} proof={proof} uploading={uploading} busy={busy} reference={reference} onReference={setReference} onUpload={file => void uploadProof(file)} uploadError={proofError} />}
+    {!bankRefund && <label className="block space-y-1.5 font-medium">{bankRefund ? 'Mã giao dịch chuyển khoản' : 'Mã tham chiếu (tùy chọn, mặc định là số đơn thay thế)'}<input className={input} maxLength={200} value={reference} onChange={event => setReference(event.target.value)} /></label>}
     {bankRefund && (!proof || !reference.trim()) && <p className="text-rose-700">Cần ảnh chuyển khoản và mã giao dịch trước khi xác nhận.</p>}
    </div>}
    {dialog === 'refund' && <div className="space-y-4 text-sm">
@@ -219,15 +216,7 @@ export default function ExchangeDetailPage() {
      <label className="block space-y-1.5 font-medium">Chủ tài khoản<input className={input} maxLength={150} value={bank.accountHolder} onChange={event => setBank({ ...bank, accountHolder: event.target.value })} /></label>
     </div>}
    </div>}
-   {dialog === 'complete-refund' && <div className="space-y-4 text-sm">
-    <p>Chuyển khoản hoàn <strong>{formatVnd(transferDue)}</strong> tới tài khoản của khách, rồi đính kèm ảnh chuyển khoản và mã giao dịch.</p>
-    {data.refundBank && <dl className="grid gap-3 sm:grid-cols-3"><CopyValue label="Ngân hàng" value={data.refundBank.bankName} /><CopyValue label="Số tài khoản" value={data.refundBank.accountNumber} /><CopyValue label="Chủ tài khoản" value={data.refundBank.accountHolder} /></dl>}
-    <label className="block space-y-1.5 font-medium">Ảnh chuyển khoản<input type="file" accept="image/jpeg,image/png,image/webp" aria-label="Ảnh chuyển khoản" disabled={uploading || busy} onChange={event => void uploadProof(event.target.files?.[0])} className="block w-full text-sm" /></label>
-    {uploading && <p className="text-on-surface-variant">Đang tải ảnh...</p>}
-    {proof && <p className="text-emerald-800">Đã đính kèm: {proof.name}</p>}
-    <label className="block space-y-1.5 font-medium">Mã giao dịch chuyển khoản<input className={input} maxLength={200} value={reference} onChange={event => setReference(event.target.value)} /></label>
-    {(!proof || !reference.trim()) && <p className="text-rose-700">Cần ảnh chuyển khoản và mã giao dịch trước khi xác nhận.</p>}
-   </div>}
+   {dialog === 'complete-refund' && <RefundTransferForm amount={transferDue} bank={data.refundBank ?? null} proof={proof} uploading={uploading} busy={busy} reference={reference} onReference={setReference} onUpload={file => void uploadProof(file)} uploadError={proofError} />}
    {dialog === 'approve' && oneTrip && <p className="text-sm text-on-surface-variant">Duyệt sẽ kiểm tra tồn kho{credit ? ' và hạn mức tín dụng' : ''}, rồi tạo đơn thay thế giao tận nơi. {(data.difference ?? 0) > 0 && !credit ? 'Khách có 3 ngày để thanh toán chênh lệch qua payOS.' : 'Đơn được xác nhận và giữ hàng ngay.'}</p>}
    {dialog === 'complete-inspection' && <p className="text-sm text-on-surface-variant">Chỉ hàng còn bán được hoặc lỗi cửa hàng được giảm nợ và bù trừ tiền đổi hàng. Hàng còn bán được nhập lại lô cũ; các dòng bị từ chối không nhập kho, không bù trừ hay hoàn tiền. Nếu tất cả dòng bị từ chối, yêu cầu đổi kết thúc và không giao hàng mới.</p>}
   </ConfirmModal>

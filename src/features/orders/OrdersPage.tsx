@@ -1,3 +1,4 @@
+import { useAutoRefresh } from '@/hooks/useAutoRefresh'
 import { useExchangeEligibility } from '@/features/exchanges/useExchangeEligibility'
 import { usePermission } from '@/context/PermissionContext'
 import ListToolbar from '@/components/ui/ListToolbar'
@@ -138,11 +139,11 @@ export default function OrdersPage() {
   const [deliveryPlanOrderId, setDeliveryPlanOrderId] = useState<string | null>(null)
   const openOrderId = useRef<string | null>(null)
 
-  const fetchOrders = useCallback(async () => {
+  const fetchOrders = useCallback(async (silent = false) => {
     listRequest.current?.abort()
     const controller = new AbortController()
     listRequest.current = controller
-    setIsLoading(true)
+    if (!silent) setIsLoading(true)
     try {
       const res = await ordersApi.getOrders({
         page,
@@ -155,7 +156,7 @@ export default function OrdersPage() {
       }, controller.signal)
       if (controller.signal.aborted) return
       setOrders(res.items)
-      setRowPayments({})
+      if (!silent) setRowPayments({})
       // One payments call per visible row (≤ page size), as FE_GUIDE_FLOW_1 §M9 suggests until the list carries it.
       void Promise.allSettled(res.items.map((o) => paymentsApi.getOrderPayments(o.id, controller.signal))).then((all) => {
         if (!controller.signal.aborted) setRowPayments(Object.fromEntries(all.flatMap((r, i) => (r.status === 'fulfilled' ? [[res.items[i].id, r.value]] : []))))
@@ -163,7 +164,7 @@ export default function OrdersPage() {
       setTotalCount(res.totalCount)
       setTotalPages(res.totalPages)
     } catch (err: any) {
-      if (!controller.signal.aborted) showToast(err.detail || 'Lỗi tải danh sách đơn hàng', 'error')
+      if (!controller.signal.aborted && !silent) showToast(err.detail || 'Lỗi tải danh sách đơn hàng', 'error')
     } finally {
       if (!controller.signal.aborted) setIsLoading(false)
     }
@@ -234,6 +235,20 @@ export default function OrdersPage() {
       .catch(() => showToast('Không tìm thấy đơn hàng', 'error'))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openId])
+
+  // The open order follows what the driver and the cashier do to it.
+  const refreshOpenOrder = async (id: string) => {
+    const [full, summary] = await Promise.all([ordersApi.getById(id), paymentsApi.getOrderPayments(id)]).catch(() => [null, null] as const)
+    if (openOrderId.current !== id || !full || !summary) return
+    setSelectedOrder((previous) => (previous?.id === id ? full : previous))
+    setPaymentSummary(summary)
+    if (full.fulfillmentType === 'DELIVERY') await loadDeliveryPlan(id)
+  }
+
+  useAutoRefresh(() => {
+    if (stepping || search !== debouncedSearch) return
+    return Promise.all([fetchOrders(true), selectedOrder ? refreshOpenOrder(selectedOrder.id) : undefined])
+  })
 
   const buildActions = (order: OrderResponse): RowAction[] => {
     const actions: RowAction[] = [{ label: 'Xem chi tiết', icon: 'visibility', onClick: () => handleOpenDetail(order) }]

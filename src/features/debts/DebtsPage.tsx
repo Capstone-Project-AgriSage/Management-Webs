@@ -1,3 +1,4 @@
+import { useAutoRefresh } from '@/hooks/useAutoRefresh'
 import RowActionsMenu from '@/components/ui/RowActionsMenu'
 import SectionTabs from '@/components/ui/SectionTabs'
 import { useBusinessDataRefresh } from '@/hooks/useBusinessDataRefresh'
@@ -21,9 +22,12 @@ import type { PagedResult } from '@/api/types';
 import EmptyTableRow from '@/components/ui/EmptyTableRow'
 import ServerPagination from '@/components/ui/ServerPagination'
 import PromptModal from '@/components/ui/PromptModal'
+import ConfirmModal from '@/components/ui/ConfirmModal'
 import { formatVnd } from '@/utils/money';
 import { DUE_STATE_OPTIONS, DEBT_ENTRY_STATUS_LABEL, PAYMENT_METHOD_LABEL, formatDay, label, useCanManage, useRoleBase } from '@/utils/creditLabels';
 import DebtEntriesTable from './DebtEntriesTable'
+import { usePendingExtensions } from './usePendingExtensions'
+import { useDisputedEntries } from './useDisputedEntries'
 import DebtEntryModal from './DebtEntryModal'
 import DebtSeasonPanels from './DebtSeasonPanels'
 import { cropSeasonsApi, type CropSeason } from '@/api/cropSeasonsApi'
@@ -98,6 +102,9 @@ export default function DebtsPage() {
 
   const [accounts, setAccounts] = useState<PagedResult<DebtAccountListItem> | null>(null)
   const [entries, setEntries] = useState<PagedResult<DebtEntryListItem> | null>(null)
+  const extensionRequests = usePendingExtensions(entries)
+  const pendingExtensionCount = Object.keys(extensionRequests).length
+  const disputed = useDisputedEntries(entries)
   const [transfers, setTransfers] = useState<PagedResult<PaymentListItem> | null>(null)
   const [selectedEntryId, setSelectedEntryId] = useState<string | null>(null)
   const [rejecting, setRejecting] = useState<PaymentListItem | null>(null)
@@ -119,17 +126,17 @@ export default function DebtsPage() {
     return () => { active = false }
   }, [tab, has])
 
-  const loadDashboard = () => {
+  const loadDashboard = (silent = false) => {
     if (tab !== 'overview' && tab !== 'accounts' && tab !== 'entries') return
-    setDashboardError(false)
-    if (canReadDashboard) debtApi.getDashboard().then(setDashboard).catch(() => { setDashboard(null); setDashboardError(true) })
+    if (!silent) setDashboardError(false)
+    if (canReadDashboard) debtApi.getDashboard().then(data => { setDashboard(data); setDashboardError(false) }).catch(() => { if (!silent) { setDashboard(null); setDashboardError(true) } })
     else setDashboard(null)
   }
 
-  const load = async () => {
+  const load = async (silent = false) => {
     const request = ++loadRequest.current
     if (!isListTab) return
-    setLoading(true)
+    if (!silent) setLoading(true)
     try {
       if (tab === 'accounts') {
         const result = await debtApi.getDebtAccounts({ search: debounced || undefined, hasOutstanding: true, overdueOnly: overdueOnly || undefined, page, pageSize: PAGE_SIZE })
@@ -156,13 +163,13 @@ export default function DebtsPage() {
         if (request === loadRequest.current) setTransfers(result)
       }
     } catch (err) {
-      if (request === loadRequest.current) showToast(errorText(err, 'Không tải được dữ liệu công nợ'), 'error')
+      if (!silent && request === loadRequest.current) showToast(errorText(err, 'Không tải được dữ liệu công nợ'), 'error')
     } finally {
       if (request === loadRequest.current) setLoading(false)
     }
   }
 
-  useEffect(loadDashboard, [canReadDashboard, tab])
+  useEffect(() => loadDashboard(), [canReadDashboard, tab])
 
   useEffect(() => {
     load()
@@ -178,6 +185,10 @@ export default function DebtsPage() {
   }
 
   useBusinessDataRefresh(refresh)
+  useAutoRefresh(() => {
+    loadDashboard(true)
+    return load(true)
+  })
 
   // Always review the bank identity before approving, including legacy receipts without a code.
   const confirmTransfer = (p: PaymentListItem) => setPaymentId(p.id)
@@ -207,10 +218,50 @@ export default function DebtsPage() {
         />}
         {has('DEBT_POLICY.READ') && <button type="button" onClick={() => setPolicyOpen(true)} aria-haspopup="dialog" className="ml-auto inline-flex h-9 shrink-0 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 hover:bg-slate-50"><Settings size={15} aria-hidden="true" />Cấu hình công nợ</button>}
       </div>
+      {disputed.total > 0 && (
+        <div role="status" className="rounded-lg border border-amber-400 bg-amber-50 px-3 py-2 text-sm text-amber-950">
+          <p>
+            Có <strong>{disputed.total} khoản nợ đang bị khiếu nại</strong>, chờ cửa hàng xử lý. Trong lúc đó máy ngừng nhắc nợ các khoản này. Mở khoản nợ để xem lý do rồi Giữ nguyên hoặc Điều chỉnh.
+          </p>
+          <ul className="mt-1.5 flex flex-wrap gap-2">
+            {disputed.items.map((d) => (
+              <li key={d.id}>
+                <button
+                  type="button"
+                  onClick={() => setSelectedEntryId(d.id)}
+                  className="rounded-full border border-amber-400 bg-white px-3 py-1 text-xs font-medium text-amber-950 hover:bg-amber-100"
+                >
+                  {d.fullName ?? 'Khách'} · {d.entryNumber}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {pendingExtensionCount > 0 && (
+        <div role="status" className="rounded-lg border border-sky-300 bg-sky-50 px-3 py-2 text-sm text-sky-900">
+          <p>
+            Có <strong>{pendingExtensionCount} yêu cầu xin gia hạn</strong> đang chờ trả lời. Mở khoản nợ để đồng ý (nút Gia hạn) hoặc từ chối.
+          </p>
+          <ul className="mt-1.5 flex flex-wrap gap-2">
+            {Object.values(extensionRequests).slice(0, 6).map((r) => (
+              <li key={r.id}>
+                <button
+                  type="button"
+                  onClick={() => setSelectedEntryId(r.debtEntryId)}
+                  className="rounded-full border border-sky-300 bg-white px-3 py-1 text-xs font-medium text-sky-900 hover:bg-sky-100"
+                >
+                  {r.farmerName} · {r.entryNumber}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       <div role={tab === 'policy' ? undefined : 'tabpanel'} id={`debt-panel-${tab}`} aria-labelledby={tab === 'policy' ? undefined : `debt-tab-${tab}`} className="space-y-4">
       {(tab === 'overview' || tab === 'accounts' || tab === 'entries') && canReadDashboard && <>
         <DebtSummaryCards dashboard={dashboard} overview={tab === 'overview'} />
-        {dashboardError && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">Không tải được số liệu tổng hợp. <button type="button" onClick={loadDashboard} className="font-semibold underline">Thử lại</button></p>}
+        {dashboardError && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">Không tải được số liệu tổng hợp. <button type="button" onClick={() => loadDashboard()} className="font-semibold underline">Thử lại</button></p>}
         {dashboard && <DebtSeasonSummary dashboard={dashboard} />}
       </>}
       {tab === 'overview' && <>
@@ -286,7 +337,11 @@ export default function DebtsPage() {
           </div>
         )}
 
-        {tab === 'entries' && <DebtEntriesTable entries={entries?.items ?? []} loading={loading} showLastFollowUp={needsDecision} onOpen={(e) => setSelectedEntryId(e.id)} />}
+        {tab === 'entries' && (
+          <>
+            <DebtEntriesTable entries={entries?.items ?? []} loading={loading} showLastFollowUp={needsDecision} extensionRequests={extensionRequests} onOpen={(e) => setSelectedEntryId(e.id)} />
+          </>
+        )}
 
         {tab === 'transfers' && (
           <div className="overflow-x-auto">
