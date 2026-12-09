@@ -1,3 +1,4 @@
+import { useAutoRefresh } from '@/hooks/useAutoRefresh'
 import RowActionsMenu from '@/components/ui/RowActionsMenu'
 import SectionTabs from '@/components/ui/SectionTabs'
 import { useBusinessDataRefresh } from '@/hooks/useBusinessDataRefresh'
@@ -21,6 +22,7 @@ import type { PagedResult } from '@/api/types';
 import EmptyTableRow from '@/components/ui/EmptyTableRow'
 import ServerPagination from '@/components/ui/ServerPagination'
 import PromptModal from '@/components/ui/PromptModal'
+import ConfirmModal from '@/components/ui/ConfirmModal'
 import { formatVnd } from '@/utils/money';
 import { DUE_STATE_OPTIONS, DEBT_ENTRY_STATUS_LABEL, PAYMENT_METHOD_LABEL, formatDay, label, useCanManage, useRoleBase } from '@/utils/creditLabels';
 import DebtEntriesTable from './DebtEntriesTable'
@@ -119,17 +121,17 @@ export default function DebtsPage() {
     return () => { active = false }
   }, [tab, has])
 
-  const loadDashboard = () => {
+  const loadDashboard = (silent = false) => {
     if (tab !== 'overview' && tab !== 'accounts' && tab !== 'entries') return
-    setDashboardError(false)
-    if (canReadDashboard) debtApi.getDashboard().then(setDashboard).catch(() => { setDashboard(null); setDashboardError(true) })
+    if (!silent) setDashboardError(false)
+    if (canReadDashboard) debtApi.getDashboard().then(data => { setDashboard(data); setDashboardError(false) }).catch(() => { if (!silent) { setDashboard(null); setDashboardError(true) } })
     else setDashboard(null)
   }
 
-  const load = async () => {
+  const load = async (silent = false) => {
     const request = ++loadRequest.current
     if (!isListTab) return
-    setLoading(true)
+    if (!silent) setLoading(true)
     try {
       if (tab === 'accounts') {
         const result = await debtApi.getDebtAccounts({ search: debounced || undefined, hasOutstanding: true, overdueOnly: overdueOnly || undefined, page, pageSize: PAGE_SIZE })
@@ -156,13 +158,13 @@ export default function DebtsPage() {
         if (request === loadRequest.current) setTransfers(result)
       }
     } catch (err) {
-      if (request === loadRequest.current) showToast(errorText(err, 'Không tải được dữ liệu công nợ'), 'error')
+      if (!silent && request === loadRequest.current) showToast(errorText(err, 'Không tải được dữ liệu công nợ'), 'error')
     } finally {
       if (request === loadRequest.current) setLoading(false)
     }
   }
 
-  useEffect(loadDashboard, [canReadDashboard, tab])
+  useEffect(() => loadDashboard(), [canReadDashboard, tab])
 
   useEffect(() => {
     load()
@@ -178,6 +180,10 @@ export default function DebtsPage() {
   }
 
   useBusinessDataRefresh(refresh)
+  useAutoRefresh(() => {
+    loadDashboard(true)
+    return load(true)
+  })
 
   // Always review the bank identity before approving, including legacy receipts without a code.
   const confirmTransfer = (p: PaymentListItem) => setPaymentId(p.id)
@@ -210,7 +216,7 @@ export default function DebtsPage() {
       <div role={tab === 'policy' ? undefined : 'tabpanel'} id={`debt-panel-${tab}`} aria-labelledby={tab === 'policy' ? undefined : `debt-tab-${tab}`} className="space-y-4">
       {(tab === 'overview' || tab === 'accounts' || tab === 'entries') && canReadDashboard && <>
         <DebtSummaryCards dashboard={dashboard} overview={tab === 'overview'} />
-        {dashboardError && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">Không tải được số liệu tổng hợp. <button type="button" onClick={loadDashboard} className="font-semibold underline">Thử lại</button></p>}
+        {dashboardError && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">Không tải được số liệu tổng hợp. <button type="button" onClick={() => loadDashboard()} className="font-semibold underline">Thử lại</button></p>}
         {dashboard && <DebtSeasonSummary dashboard={dashboard} />}
       </>}
       {tab === 'overview' && <>
