@@ -144,11 +144,13 @@ export default function GoodsReceiptDetailPage() {
           <span className={`text-[11px] font-bold px-2 py-0.5 rounded uppercase tracking-wide ${RECEIPT_STATUS_BADGE_CLASS[receipt.status]}`}>{RECEIPT_STATUS_LABEL[receipt.status]}</span>
           <span className="text-xs text-slate-500">{RECEIPT_SOURCE_LABEL[receipt.sourceType] ?? receipt.sourceType}</span>
         </div>
+        {receipt.status === 'CONFIRMED' && pendingRejectedItems.length > 0 && <PermissionAction codes={['GOODS_RECEIPTS.UPDATE']}>
+          <button type="button" disabled={busy} onClick={() => setHandlingItemId('all')}
+            className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 text-sm font-semibold text-amber-800"><PackageMinus size={16} /> Xử lý hàng lỗi</button>
+        </PermissionAction>}
         {receipt.status === 'CONFIRMED' && (currentRole === 'agent' || currentRole === 'admin') &&
           <PermissionAction codes={['GOODS_RECEIPTS.CONFIRM']}>
             <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
-              {pendingRejectedItems.length > 0 && <button type="button" disabled={busy} onClick={() => setHandlingItemId('all')}
-                className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 text-sm font-semibold text-amber-800"><PackageMinus size={16} /> Xử lý hàng lỗi</button>}
               {receipt.items.some(item => item.baseQuantity > 0) && <button type="button" disabled={busy} onClick={() => setCorrection('return')}
                 className="inline-flex h-10 items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-emerald-200 bg-emerald-50 px-4 text-sm font-semibold text-emerald-700 shadow-sm transition-colors hover:border-emerald-300 hover:bg-emerald-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50">
                 <PackageMinus size={16} aria-hidden="true" /> Trả hàng đã nhập kho
@@ -299,7 +301,7 @@ export default function GoodsReceiptDetailPage() {
             <PermissionAction codes={['GOODS_RECEIPTS.DELETE']}><button type="button" aria-label={`Xóa lô ${line.lot || line.productName}`} className="rounded-lg border border-rose-200 px-3 py-2 text-sm text-rose-700" onClick={() => setItemToRemove(item)}>Xóa lô</button></PermissionAction>
           </>
         } : receipt.status === 'CONFIRMED' ? line => (line.rejected - (line.returnedRejected ?? 0) > 0 &&
-          <PermissionAction codes={['GOODS_RECEIPTS.CONFIRM']}><button type="button" onClick={() => setHandlingItemId('all')}
+          <PermissionAction codes={['GOODS_RECEIPTS.UPDATE']}><button type="button" onClick={() => setHandlingItemId('all')}
             className="rounded-lg border border-amber-200 px-3 py-2 text-sm font-medium text-amber-800">Xử lý hàng lỗi lô {line.lot || 'không có số lô'}</button></PermissionAction>) : undefined} />}
       {(!hasReceivedItems || plannedItems.length > 0) && <div className="bg-surface-container-lowest rounded-xl border border-outline-variant shadow-sm overflow-hidden">
         <div className="flex items-center justify-between px-4 py-3 border-b border-outline-variant">
