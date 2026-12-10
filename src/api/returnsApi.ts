@@ -95,6 +95,8 @@ export interface SalesReturn {
   cancelReason: string | null
   reasonSummary: string | null
   note: string | null
+  /** Customer's required photo of the goods when the return was requested. */
+  evidenceImageUrl: string | null
   totalReturnAmount: number
   /** Unpaid debt of the order reduced first. */
   totalDebtAdjustment: number
