@@ -24,7 +24,7 @@ try {
   await context.addInitScript(()=>localStorage.setItem('agrisage_token','unit-test'))
   let saved
   const product={id:'sp-unit',name:'Kiểm tra đơn vị',sku:'UNIT',storeSku:null,baseUnit:conversion===50?'KG':unit,
-   displayPackaging:conversion===50?{unitCode:unit,conversionToBase:conversion}:null,minStockLevelBase:2*conversion,
+   displayPackaging:conversion===50?{unitCode:unit,conversionToBase:conversion}:unit==='BOTTLE'?{unitCode:'CARTON',conversionToBase:40}:null,minStockLevelBase:2*conversion,
    replenishment:{enabled:true,method:'MIN_MAX',targetStockLevelBase:10*conversion,maxStockLevelBase:20*conversion,
     leadTimeDays:7,safetyStockBase:conversion,targetCoverageDays:14,fallbackMinStockLevelBase:2*conversion,preferredSupplierId:null}}
   const stock={storeProductId:product.id,productName:product.name,sku:product.sku,baseUnit:product.baseUnit,displayPackaging:product.displayPackaging,
@@ -57,25 +57,24 @@ try {
   const dialog=page.getByRole('dialog')
   await dialog.getByRole('spinbutton',{name:'Tồn tối thiểu',exact:true}).waitFor()
   assert.equal(await dialog.getByRole('spinbutton',{name:'Tồn tối thiểu',exact:true}).inputValue(),'2')
-  assert.equal(await dialog.getByRole('spinbutton',{name:'Tồn kho mục tiêu',exact:true}).inputValue(),'10')
-  assert.equal(await dialog.getByRole('spinbutton',{name:'Ngưỡng cảnh báo tồn tối đa',exact:true}).inputValue(),'20')
-  assert.equal(await dialog.getByText(label,{exact:true}).count(),3)
+  assert.equal(await dialog.getByRole('spinbutton',{name:'Tồn mục tiêu',exact:true}).inputValue(),'10')
+  assert.equal(await dialog.getByRole('spinbutton',{name:'Ngưỡng cảnh báo tồn tối đa',exact:true}).count(),0)
+  assert.equal(await dialog.getByText(`Tồn tối thiểu (${label})`,{exact:true}).count(),1)
   if(unit==='BAG' && process.env.UI_SCREENSHOT_DIR){
    await mkdir(process.env.UI_SCREENSHOT_DIR,{recursive:true})
    await dialog.screenshot({path:join(process.env.UI_SCREENSHOT_DIR,'config-bag.png')})
   }
   await dialog.getByRole('spinbutton',{name:'Tồn tối thiểu',exact:true}).fill(conversion===50?'2.5':'3')
-  await dialog.getByRole('spinbutton',{name:'Ngưỡng cảnh báo tồn tối đa',exact:true}).fill('21')
   const response=page.waitForResponse(r=>r.request().method()==='PUT' && new URL(r.url()).pathname==='/api/store-products/sp-unit')
   await dialog.getByRole('button',{name:'Lưu cấu hình'}).click();await response
   assert.equal(saved.minStockLevelBase,conversion===50?125:3)
   assert.equal(saved.replenishment.targetStockLevelBase,10*conversion)
-  assert.equal(saved.replenishment.maxStockLevelBase,21*conversion)
+  assert.equal(saved.replenishment.maxStockLevelBase,undefined)
   assert.equal(saved.replenishment.leadTimeDays,7)
   console.log('PASS configuration displays '+label+' and saves exact base quantities')
   await page.getByRole('button',{name:'Thao tác tồn kho Kiểm tra đơn vị'}).click()
   await page.getByText('Cấu hình nhập hàng',{exact:true}).click()
-  await dialog.getByRole('radio',{name:'Theo tốc độ bán hàng (khuyến nghị)',exact:true}).check()
+  await dialog.getByRole('radio',{name:'Theo nhu cầu bán hàng (Tự động)'}).check()
   assert.equal(await dialog.getByRole('spinbutton',{name:/Tồn an toàn/}).count(),0)
   const advanced=dialog.locator('details').filter({hasText:'Cấu hình nâng cao'})
   if(!await advanced.evaluate(el=>el.open))await advanced.locator('summary').click()
