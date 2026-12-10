@@ -111,7 +111,8 @@ export default function OrderOptions({ draft, total, errors, onChange }: OrderOp
             {
               value: 'DELIVERY',
               label: 'Giao tận nơi',
-              hint: 'Tài xế giao hàng',
+              hint: draft.customer.kind === 'WALK_IN' ? 'Chỉ khách quen' : 'Tài xế giao hàng',
+              disabled: draft.customer.kind === 'WALK_IN',
             },
           ]}
         />
