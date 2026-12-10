@@ -37,13 +37,16 @@ try {
         calls++
         const body = route.request().postDataJSON(); payloads.push(body)
         if (failed) return route.fulfill({ status: 503, json: { message: 'Không tải được kết quả xem trước.' } })
-        const safety = body.autoSafetyStock ? sparse ? 0 : Math.ceil(250 * body.leadTimeDays) : body.safetyStockBase
-        const target = sparse ? body.fallbackMinStockLevelBase : 250 * (body.leadTimeDays + body.targetCoverageDays) + safety
+        const fixed = body.method === 'MIN_MAX'
+        const safety = fixed ? 0 : body.autoSafetyStock ? sparse ? 0 : Math.ceil(250 * body.leadTimeDays) : body.safetyStockBase
+        const target = fixed ? body.targetStockLevelBase ?? body.minStockLevelBase : sparse ? body.fallbackMinStockLevelBase : 250 * (body.leadTimeDays + body.targetCoverageDays) + safety
+        const threshold = fixed ? body.minStockLevelBase : sparse ? body.fallbackMinStockLevelBase : 250 * body.leadTimeDays + safety
+        const shortage = target == null ? null : !fixed || 3000 < threshold ? Math.max(0, Math.ceil((target - 3000) / 50) * 50) : 0
         return json({ effectiveSafetyStockBase: safety, item: { ...stock, sellableBaseQuantity: 3000, pendingBaseQuantity: 0, incomingInTimeBaseQuantity: 0,
           observedDays: sparse ? 5 : 90, saleDays: sparse ? 1 : 30, averageDailySales: sparse ? null : 250, soldBaseQuantity: 22500,
           dataStatus: sparse ? 'INSUFFICIENT_HISTORY' : 'SUFFICIENT', seasons: [], purchasePackagingId: 'bag', purchaseUnit: 'BAG', purchaseConversionToBase: 50,
-          targetBaseQuantity: target, suggestedBaseQuantity: target == null ? null : Math.max(0, target - 3000) },
-          orderThresholdBaseQuantity: sparse ? body.fallbackMinStockLevelBase : 250 * body.leadTimeDays + safety,
+          method: body.method, targetBaseQuantity: target, suggestedBaseQuantity: shortage, estimatedStockoutDate: sparse ? null : '2026-12-17' },
+          orderThresholdBaseQuantity: threshold,
           fromDate: '2026-09-06', toDate: '2026-12-04', generatedAt: '2026-12-05T00:00:00Z' })
       }
       return json(paged([]))
@@ -53,26 +56,18 @@ try {
     await page.getByRole('button', { name: 'Thao tác tồn kho Phân bón demo' }).click()
     await page.getByRole('menuitem', { name: 'Cấu hình nhập hàng' }).click()
     const preview = page.getByRole('region', { name: 'Xem trước kết quả tính toán' })
-    await preview.getByText('95 bao', { exact: true }).waitFor()
-    const safetyInput = page.getByRole('spinbutton', { name: 'Tồn an toàn (bao)', exact: true })
-    assert.equal(await safetyInput.inputValue(), '50')
-    for (const text of ['5 bao/ngày', '50 bao', '85 bao', '155 bao', '60 bao', '0 bao']) assert.ok((await preview.innerText()).includes(text))
-    for (const text of ['250 kg/ngày', '4.250 kg', '7.750 kg', '3.000 kg', '0 kg']) assert.ok((await preview.innerText()).includes(text))
-    await safetyInput.fill('2.5')
-    await page.waitForResponse(r => r.url().endsWith('/sp/preview') && r.request().postDataJSON().safetyStockBase === 125)
-    assert.equal(payloads.at(-1).safetyStockBase, 125)
-    await safetyInput.fill('50')
-    await preview.getByText('95 bao', { exact: true }).waitFor()
+    await preview.getByText('80 bao', { exact: true }).waitFor()
+    assert.equal(await page.getByRole('spinbutton', { name: /Tồn an toàn/ }).count(), 0)
+    assert.equal(await page.getByRole('checkbox', { name: 'Tự động tính tồn an toàn' }).count(), 0)
+    assert.equal(payloads.at(-1).autoSafetyStock, true)
+    assert.equal(await page.getByText('Thứ tự ưu tiên', { exact: true }).count(), 1)
+    for (const text of ['5 bao/ngày', '35 bao', '70 bao', '140 bao', '60 bao', '0 bao', '17/12/2026']) assert.ok((await preview.innerText()).includes(text))
+    for (const text of ['250 kg/ngày', '3.500 kg', '7.000 kg', '3.000 kg', '0 kg']) assert.ok((await preview.innerText()).includes(text))
     await page.getByRole('spinbutton', { name: 'Thời gian chờ nhập' }).fill('10')
     await preview.getByText('110 bao', { exact: true }).waitFor()
     assert.equal(payloads.at(-1).leadTimeDays, 10)
-    assert.equal(payloads.at(-1).safetyStockBase, 2500)
-    await page.getByRole('checkbox', { name: 'Tự động tính tồn an toàn' }).check()
-    await page.waitForFunction(() => document.querySelector('input[placeholder="Tính từ lịch sử bán hàng"]')?.value === '50')
+    assert.equal(payloads.at(-1).safetyStockBase, 0)
     assert.equal(payloads.at(-1).autoSafetyStock, true)
-    assert.equal(await safetyInput.isDisabled(), true)
-    await page.getByRole('checkbox', { name: 'Tự động tính tồn an toàn' }).uncheck()
-    await preview.getByText('110 bao', { exact: true }).waitFor()
     if (output) { await preview.scrollIntoViewIfNeeded(); await page.screenshot({ path: `${output}/preview-${mobile ? 'mobile' : 'desktop'}.png` }) }
     const before = calls
     await page.getByRole('spinbutton', { name: 'Thời gian chờ nhập' }).fill('-1')
@@ -85,6 +80,7 @@ try {
     failed = false; sparse = true
     await preview.getByRole('button', { name: 'Thử lại' }).click()
     await preview.getByText('Chưa đủ lịch sử bán', { exact: true }).waitFor()
+    await page.getByText('Cấu hình nâng cao', { exact: true }).click()
     await page.getByRole('spinbutton', { name: 'Tồn dự phòng khi thiếu lịch sử bán' }).fill('100')
     await preview.getByText('40 bao', { exact: true }).waitFor()
     assert.equal(payloads.at(-1).fallbackMinStockLevelBase, 5000)
@@ -92,8 +88,16 @@ try {
     await preview.getByText(/Đây là kết quả mô phỏng/).waitFor()
     assert.equal(writes, 0)
     assert.deepEqual(errors, [])
-    await page.getByRole('checkbox', { name: 'Tự động tính tồn an toàn' }).check()
-    await page.waitForFunction(() => document.querySelector('input[placeholder="Tính từ lịch sử bán hàng"]')?.value === '0')
+    await page.getByRole('radio', { name: 'Theo mức tồn kho cố định' }).check()
+    await page.getByRole('spinbutton', { name: 'Tồn tối thiểu', exact: true }).fill('100')
+    const fixedResponse = page.waitForResponse(r => r.url().endsWith('/sp/preview') && r.request().postDataJSON().targetStockLevelBase === 6000)
+    await page.getByRole('spinbutton', { name: 'Tồn kho mục tiêu', exact: true }).fill('120')
+    await fixedResponse
+    await preview.getByText('120 bao', { exact: true }).waitFor()
+    assert.equal(payloads.at(-1).method, 'MIN_MAX')
+    assert.equal(payloads.at(-1).minStockLevelBase, 5000)
+    await page.getByRole('radio', { name: 'Theo tốc độ bán hàng (khuyến nghị)', exact: true }).check()
+    await preview.getByText('40 bao', { exact: true }).waitFor()
     await page.getByRole('button', { name: 'Lưu cấu hình', exact: true }).click()
     await page.getByRole('heading', { name: 'Cấu hình nhập hàng', exact: true }).waitFor({ state: 'hidden' })
     assert.equal(writes, 1)
