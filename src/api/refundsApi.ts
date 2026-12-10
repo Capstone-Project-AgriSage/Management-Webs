@@ -67,7 +67,7 @@ export interface CancelledOrderRow {
 
 export const refundsApi = {
   returnPayments: (returnId: Uuid) => api<ReturnRefundPayment[]>(`/api/returns/${returnId}/refund-payments`),
-  /** An image (jpg, png, webp, up to 3 MB) of the bank transfer or the signed receipt; its url goes into `proofFileUrl`. */
+  /** An image (jpg, png, webp, up to 5 MB) of the bank transfer or the signed receipt; its url goes into `proofFileUrl`. */
   uploadProof: (file: File) => {
     const form = new FormData()
     form.append('file', file)

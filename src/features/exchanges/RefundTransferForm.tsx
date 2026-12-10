@@ -47,7 +47,7 @@ export default function RefundTransferForm({ amount, bank, proof, uploading, bus
     {proof && <div className="mt-3 flex items-center gap-3 rounded-lg border border-emerald-100 bg-emerald-50 p-3"><img src={proof.url} alt="Ảnh xác nhận chuyển khoản đã tải" className="h-16 w-20 rounded-md object-contain" /><p className="min-w-0 break-all text-emerald-800">Đã đính kèm: {proof.name}</p></div>}
     {uploadError && <p role="alert" className="mt-2 text-rose-700">{uploadError}</p>}
    </div>
-   <label className="block space-y-1.5 font-medium">Mã giao dịch chuyển khoản <span className="text-rose-600">*</span><input aria-label="Mã giao dịch chuyển khoản" className={exchangeField} maxLength={200} placeholder="Nhập mã giao dịch từ ngân hàng" disabled={disabled} value={reference} onChange={event => onReference(event.target.value)} /></label>
+   <label className="block space-y-1.5 font-medium">Mã giao dịch chuyển khoản (không bắt buộc)<input aria-label="Mã giao dịch chuyển khoản" className={exchangeField} maxLength={200} placeholder="Nhập mã giao dịch từ ngân hàng" disabled={disabled} value={reference} onChange={event => onReference(event.target.value)} /></label>
    <p className="text-xs text-slate-500">Mã tham chiếu trên biên lai chuyển khoản.</p>
   </section>
   <div className="flex gap-2 rounded-xl border border-amber-100 bg-amber-50 p-3 text-amber-900"><AlertCircle size={18} className="mt-0.5 shrink-0" /><p><strong className="block font-medium">Lưu ý trước khi xác nhận</strong>Kiểm tra đúng tài khoản và số tiền. Chỉ xác nhận sau khi đã chuyển khoản thành công cho khách hàng.</p></div>

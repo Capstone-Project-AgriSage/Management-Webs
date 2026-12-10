@@ -27,7 +27,7 @@ export interface Exchange {
  replacementOrderId: string | null; replacementOrderNumber: string | null; settlementReference: string | null; createdAt: string; completedAt: string | null
  replacements: ReplacementLine[]; originalItems: { orderItemId: string; productName: string; packagingName: string }[]
  history: { action: string; occurredAt: string; reason: string | null; actorName?: string | null }[]
- return: { id: string; returnNumber: string; customerName: string; status: string; totalReturnAmount: number; totalDebtAdjustment: number; totalRefundAmount: number; items: ExchangeReturnLine[]; refunds: { id: string; refundNumber: string; amount: number; refundMethod: string; status: string; proofFileUrl?: string | null; externalReference?: string | null }[]; collection?: SalesReturn['collection'] }
+ return: { evidenceImageUrl?: string | null; id: string; returnNumber: string; customerName: string; status: string; totalReturnAmount: number; totalDebtAdjustment: number; totalRefundAmount: number; items: ExchangeReturnLine[]; refunds: { id: string; refundNumber: string; amount: number; refundMethod: string; status: string; proofFileUrl?: string | null; externalReference?: string | null }[]; collection?: SalesReturn['collection'] }
  method?: ExchangeMethod; refundMethod?: ExchangeRefundMethod | null; refundBank?: RefundBank | null; replacement?: ExchangeReplacement | null
  settlement?: ExchangeSettlement | null
 }
@@ -47,6 +47,7 @@ export const exchangesApi = {
  list: (params: { page?: number; orderId?: string; status?: string; search?: string } = {}) => api<ExchangePage>(`${base}?${new URLSearchParams(Object.entries(params).filter(([,v]) => v !== undefined && v !== '').map(([k,v]) => [k, String(v)]))}`),
  get: (id: string) => api<Exchange>(`${base}/${id}`),
  exchangeable: (id: string) => api<Exchangeable>(`/api/orders/${id}/exchangeable`),
+ checkReplacements: (orderId: string, replacements: ExchangeRequest['replacements']) => post<void>(`${base}/check-replacements`, { orderId, replacements }),
  create: (data: ExchangeRequest) => post<Exchange>(base, data),
  action: (id: string, action: string, reason?: string) => post<Exchange>(`${base}/${id}/${action}`, reason ? { reason } : undefined),
  inspect: (id: string, itemId: string, conditionStatus: string, inspectionNote: string) => api<Exchange>(`${base}/${id}/items/${itemId}/inspection`, { method: 'PUT', body: JSON.stringify({ conditionStatus, inspectionNote }) }),
@@ -55,7 +56,7 @@ export const exchangesApi = {
  cancelPickup: (id: string, reason: string) => post<Exchange>(`${base}/${id}/cancel-pickup`, { reason }),
  changeMethod: (id: string, data: ExchangeMethodChange) => post<Exchange>(`${base}/${id}/method`, data),
  // One trip: the store's bank transfer of the refund, with its reference and screenshot.
- completeRefund: (id: string, data: { settlementReference: string; refundProofUrl: string }) => post<Exchange>(`${base}/${id}/complete-refund`, data),
+ completeRefund: (id: string, data: { settlementReference?: string | null; refundProofUrl: string }) => post<Exchange>(`${base}/${id}/complete-refund`, data),
 }
 export const isOneTrip = (e: Exchange) => e.settlement?.oneTrip === true
 // A CREDIT original: what the replacement order still lacks becomes debt when it is delivered, nothing is paid by payOS.

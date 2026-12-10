@@ -21,7 +21,7 @@ interface RefundsPanelProps {
   refunds: Refund[]
   /** Return refunds: the amount that has to be paid back in total (the inspection fixes it). Cancelled orders have no single total. */
   refundable?: number
-  /** Only the store owner pays refunds out; others see the list. */
+  /** Staff with refund permissions may record the transfer and its proof. */
   canManage: boolean
   /** Called after any change so the parent reloads (the return changes status when the last refund completes). */
   onChanged: () => void
@@ -33,7 +33,7 @@ const inputClassName =
 
 type Action = null | { kind: 'complete' | 'fail' | 'cancel'; refund: Refund } | { kind: 'request' }
 
-const MAX_PROOF_BYTES = 3 * 1024 * 1024
+const MAX_PROOF_BYTES = 5 * 1024 * 1024
 
 /**
  * Refunds of a return or of a cancelled order. Staff pay the customer back outside the system (cash or bank
@@ -210,13 +210,14 @@ function CompleteRefundModal({ scope, refund, onClose, onDone }: { scope: Refund
   const [uploading, setUploading] = useState(false)
   const [busy, setBusy] = useState(false)
   const fileInput = useRef<HTMLInputElement>(null)
-  const needsBankProof = scope.kind === 'return' && refund.refundMethod === 'BANK_TRANSFER'
+  const needsBankProof = refund.refundMethod === 'BANK_TRANSFER'
 
   const upload = async (file: File | null) => {
     if (!file) return
     setProofUrl(null)
-    if (!file.type.startsWith('image/') || file.size > MAX_PROOF_BYTES) {
-      showToast('Chứng từ phải là ảnh (jpg, png, webp) tối đa 3 MB', 'warning')
+    setProofName(null)
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > MAX_PROOF_BYTES) {
+      showToast('Chứng từ phải là ảnh (jpg, png, webp) tối đa 5 MB', 'warning')
       return
     }
     setUploading(true)
@@ -232,7 +233,7 @@ function CompleteRefundModal({ scope, refund, onClose, onDone }: { scope: Refund
   }
 
   const submit = async () => {
-    if (busy || uploading || (needsBankProof && (!reference.trim() || !proofUrl))) return
+    if (busy || uploading || (needsBankProof && !proofUrl)) return
     setBusy(true)
     const body = { externalReference: reference.trim() || null, proofFileUrl: proofUrl, note: note.trim() || null }
     try {
@@ -256,12 +257,12 @@ function CompleteRefundModal({ scope, refund, onClose, onDone }: { scope: Refund
         <button type="button" className="px-4 py-2 rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50 font-medium text-sm shadow-sm disabled:opacity-50" onClick={onClose} disabled={busy}>
           Hủy
         </button>
-        <PermissionAction codes={[scope.kind === 'return' ? 'REFUNDS.COMPLETE_RETURN' : 'REFUNDS.COMPLETE_ORDER']}><button type="button" className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-medium text-sm shadow-sm disabled:opacity-50" onClick={submit} disabled={busy || uploading || (needsBankProof && (!reference.trim() || !proofUrl))}>
+        <PermissionAction codes={[scope.kind === 'return' ? 'REFUNDS.COMPLETE_RETURN' : 'REFUNDS.COMPLETE_ORDER']}><button type="button" className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-medium text-sm shadow-sm disabled:opacity-50" onClick={submit} disabled={busy || uploading || (needsBankProof && !proofUrl)}>
           {busy ? 'Đang ghi...' : 'Đã hoàn tiền'}
         </button></PermissionAction>
       </div>} bodyClassName="space-y-4"><div className="space-y-1">
           <label className="text-sm font-medium text-slate-700" htmlFor="rf-ref">
-            Mã giao dịch / số chứng từ {needsBankProof ? '*' : '(không bắt buộc)'}
+            Mã giao dịch / số chứng từ (không bắt buộc)
           </label>
           <input id="rf-ref" className={inputClassName} maxLength={200} value={reference} onChange={(e) => setReference(e.target.value)} placeholder="Ví dụ: mã chuyển khoản ngân hàng" />
         </div><div className="space-y-1">
@@ -271,6 +272,7 @@ function CompleteRefundModal({ scope, refund, onClose, onDone }: { scope: Refund
             <button type="button" className="h-9 px-3 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-sm font-medium shadow-sm disabled:opacity-50" onClick={() => fileInput.current?.click()} disabled={uploading || busy}>
               {uploading ? 'Đang tải ảnh...' : proofUrl ? 'Chọn ảnh khác' : 'Chọn ảnh'}
             </button>
+            {proofUrl && <a href={proofUrl} target="_blank" rel="noreferrer" aria-label="Mở ảnh chuyển khoản"><img src={proofUrl} alt="Ảnh chứng từ hoàn tiền đã tải" className="h-20 w-20 rounded-lg border object-contain" /></a>}
             <span className="text-sm text-slate-600 truncate">{proofName ? `Đã tải lên: ${proofName}` : 'Chưa có ảnh'}</span>
           </div>
         </div><div className="space-y-1">
