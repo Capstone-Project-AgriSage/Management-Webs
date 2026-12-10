@@ -15,11 +15,12 @@ import ProductSearchPanel from './ProductSearchPanel'
 import CustomerSection from './CustomerSection'
 import CounterSalesReportCards from './CounterSalesReportCards'
 import CartLines from './CartLines'
+import DiscountPanel from './DiscountPanel'
 import OrderOptions from './OrderOptions'
 import CheckoutPaymentPanel from './CheckoutPaymentPanel'
 import PreparationModal from '@/features/orders/PreparationModal'
 import SaleResult from './SaleResult'
-import { MAX_LINES, creditRefusal, customerFields, newDraft, toCreateRequest, toItemRequests, validateDraft, type CartItem, type OrderDraft } from './orderDraft'
+import { MAX_LINES, creditRefusal, customerFields, discountedUnitPrice, newDraft, toCreateRequest, toItemRequests, validateDraft, type CartItem, type OrderDraft } from './orderDraft'
 
 export default function CounterSalesPage() {
   usePageHeader({ title: 'Bán tại quầy', subtitle: 'Bán hàng, thanh toán và chuẩn bị giao hàng' })
@@ -27,6 +28,7 @@ export default function CounterSalesPage() {
   const navigate = useNavigate()
   const base = useRoleBase()
   const [items, setItems] = useState<CartItem[]>([])
+  const [discounting, setDiscounting] = useState<{ productId: string; packagingId: string } | null>(null)
   const [stockRevision, setStockRevision] = useState(0)
   const [draft, setDraft] = useState<OrderDraft>(newDraft)
   const [preview, setPreview] = useState<CounterSalePreviewResponse | null>(null)
@@ -64,13 +66,14 @@ export default function CounterSalesPage() {
     })
   }, [showToast])
   function reset() {
+    setDiscounting(null)
     operation.clear(); setItems([]); setDraft(newDraft()); setResult(null); setReview(null); setDelivery(null); setPreparing(false)
     setError(''); setLineErrors({}); setFieldErrors({})
   }
   const deliveryMode = draft.fulfillmentType === 'DELIVERY'
   const cod = deliveryMode && draft.settlementType === 'FULL_PAYMENT' && draft.paymentTiming === 'COD'
   const credit = draft.settlementType === 'CREDIT'
-  const total = preview?.totalAmount ?? items.reduce((sum, i) => sum + (i.override?.unitPrice ?? i.price) * i.quantity, 0)
+  const total = preview?.totalAmount ?? items.reduce((sum, i) => sum + discountedUnitPrice(i.price, i.discount) * i.quantity, 0)
   const label = credit ? deliveryMode ? 'Xác nhận đơn mua chịu' : 'Xác nhận bán chịu'
     : cod ? 'Tạo đơn & xác nhận' : deliveryMode ? 'Thanh toán & tạo đơn' : 'Thanh toán & bán hàng'
   function showOrder(order: OrderResponse) {
@@ -93,7 +96,15 @@ export default function CounterSalesPage() {
     } catch (e) { setLineErrors(rowErrors(e)); setError(creditRefusal(e) ?? describeApiError(e)) }
     finally { locked.current = false; setBusy(false) }
   }
-  const right = review
+  const discountItem = discounting ? items.find(i => i.product.id === discounting.productId && i.packagingId === discounting.packagingId) : undefined
+  const right = discountItem
+    ? <DiscountPanel key={`${discountItem.product.id}-${discountItem.packagingId}`} item={discountItem}
+        listed={preview?.items.find(i => i.storeProductId === discountItem.product.id && i.productPackagingId === discountItem.packagingId)?.suggestedUnitPrice ?? discountItem.price}
+        onClose={() => setDiscounting(null)} onApply={discount => {
+          setItems(prev => prev.map(i => i.product.id === discountItem.product.id && i.packagingId === discountItem.packagingId ? { ...i, discount } : i))
+          setDiscounting(null)
+        }} />
+    : review
     ? <CheckoutPaymentPanel draft={draft} items={items} preview={review}
         onBack={pending => { setReview(null); if (pending) setResult(pending) }}
         onDone={order => { setReview(null); showOrder(order) }} />
@@ -116,7 +127,8 @@ export default function CounterSalesPage() {
               : <CartLines items={items} preview={preview} errors={lineErrors}
                 onStockChanged={() => setStockRevision(r => r + 1)}
                 onQuantity={(index, quantity) => setItems(prev => prev.map((i, k) => k === index ? { ...i, quantity } : i))}
-                onOverride={(index, override) => setItems(prev => prev.map((i, k) => k === index ? { ...i, override } : i))}
+                onDiscount={(index, discount) => setItems(prev => prev.map((i, k) => k === index ? { ...i, discount } : i))}
+                onEditDiscount={index => setDiscounting({ productId: items[index].product.id, packagingId: items[index].packagingId })}
                 onRemove={index => setItems(prev => prev.filter((_, k) => k !== index))} />}
             {!!items.length && <OrderOptions draft={draft} total={total} errors={fieldErrors} onChange={setDraft} />}
           </div>

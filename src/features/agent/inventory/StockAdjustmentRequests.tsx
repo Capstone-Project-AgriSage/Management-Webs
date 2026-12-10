@@ -1,22 +1,32 @@
-import { useEffect, useState } from 'react'
-import { stockAdjustmentsApi, type AdjustmentView } from '@/api/stockAdjustmentsApi'
+import { useEffect, useState, type ReactNode } from 'react'
+import { stockAdjustmentsApi, type AdjustmentView, type AdjustmentPage } from '@/api/stockAdjustmentsApi'
 import { describeError } from '@/api/client'
-import type { Paged } from '@/api/types'
 import { useAuth } from '@/context/AuthContext'
 import DetailModal from '@/components/ui/DetailModal'
 import ModalLayout from '@/components/ui/ModalLayout'
 import RowActionsMenu from '@/components/ui/RowActionsMenu'
 import ServerPagination from '@/components/ui/ServerPagination'
+import EmptyTableRow from '@/components/ui/EmptyTableRow'
+import FilterSelect from '@/components/ui/FilterSelect'
+import ListToolbar from '@/components/ui/ListToolbar'
+import StatusBadge from '@/components/ui/StatusBadge'
+import { useDebouncedValue } from '@/hooks/useDebouncedValue'
+import { RefreshCw } from 'lucide-react'
 import { formatQty, formatDateTime, unitLabel } from '@/utils/units'
 import { formatVnd } from '@/utils/money'
 import { movementReasonLabel } from './stockLabels'
 import { useBusinessDataRefresh } from '@/hooks/useBusinessDataRefresh'
+import StockHistorySummary from './StockHistorySummary'
 
 const labels = { PENDING_APPROVAL: 'Chờ duyệt', APPROVED: 'Đã duyệt', REJECTED: 'Đã từ chối' }
-export default function StockAdjustmentRequests({ lotId, onChanged }: { lotId?: string; onChanged?: () => void }) {
+const statusClasses = { PENDING_APPROVAL: 'text-amber-700', APPROVED: 'text-emerald-600', REJECTED: 'text-rose-600' }
+export default function StockAdjustmentRequests({ lotId, onChanged, navigation }: { lotId?: string; onChanged?: () => void; navigation?: ReactNode }) {
   const [page, setPage] = useState(1)
+  const [search, setSearch] = useState('')
+  const term = useDebouncedValue(search.trim())
+  const [status, setStatus] = useState('')
   const [revision, setRevision] = useState(0)
-  const [data, setData] = useState<Paged<AdjustmentView> | null>(null)
+  const [data, setData] = useState<AdjustmentPage | null>(null)
   const [selected, setSelected] = useState<AdjustmentView | null>(null)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
@@ -26,7 +36,7 @@ export default function StockAdjustmentRequests({ lotId, onChanged }: { lotId?: 
     async function load() {
       setLoading(true); setError('')
       try {
-        const result = await stockAdjustmentsApi.list(page, lotId)
+        const result = await stockAdjustmentsApi.list({ page, inventoryLotId: lotId, search: term || undefined, status: status || undefined })
         if (!active) return
         if (page > Math.max(1, result.totalPages)) { setPage(Math.max(1, result.totalPages)); return }
         setData(result)
@@ -35,14 +45,39 @@ export default function StockAdjustmentRequests({ lotId, onChanged }: { lotId?: 
     }
     void load()
     return () => { active = false }
-  }, [page, lotId, revision])
-  return <section className="space-y-3"><h3 className="font-semibold">Yêu cầu điều chỉnh kho</h3>
-    {error ? <p role="alert" className="text-error">{error}</p> : loading ? <p aria-live="polite">Đang tải yêu cầu…</p>
-      : !data?.items.length ? <p className="text-sm text-on-surface-variant">Chưa có yêu cầu điều chỉnh kho.</p>
-      : <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr>{['Mã yêu cầu', 'Người tạo', 'Ngày tạo', 'Trạng thái', 'Thao tác'].map(h => <th key={h} className="p-3">{h}</th>)}</tr></thead>
-        <tbody>{data.items.map(r => <tr key={r.id} className="border-t border-outline-variant"><td className="p-3">{r.number}</td><td className="p-3">{r.createdByName}</td><td className="p-3">{formatDateTime(r.createdAt)}</td><td className="p-3">{labels[r.status]}</td>
-          <td className="p-3 text-right"><RowActionsMenu triggerLabel={`Thao tác yêu cầu ${r.number}`} actions={[{ label: 'Xem chi tiết', icon: 'visibility', onClick: () => setSelected(r) }]} /></td></tr>)}</tbody></table></div>}
-    {data && !loading && !error && <ServerPagination page={page} pageSize={10} totalCount={data.totalCount} totalPages={data.totalPages} unitLabel="yêu cầu" onPageChange={setPage} />}
+  }, [page, lotId, revision, term, status])
+  return <section aria-label="Yêu cầu điều chỉnh kho" className="flex min-w-0 flex-col gap-space-md">
+    <StockHistorySummary label="Tổng hợp yêu cầu điều chỉnh kho" loading={loading} unit="yêu cầu" metrics={[
+      { title: 'Tổng yêu cầu', value: error ? undefined : data?.totalCount },
+      { title: 'Chờ duyệt', value: error ? undefined : data?.summary?.pendingApproval },
+      { title: 'Đã duyệt', value: error ? undefined : data?.summary?.approved },
+      { title: 'Đã từ chối', value: error ? undefined : data?.summary?.rejected },
+    ]} />
+    {navigation}
+    <ListToolbar search={{ value: search, onChange: value => { setSearch(value.slice(0, 150)); setPage(1) }, placeholder: 'Tìm mã yêu cầu, sản phẩm, số lô hoặc người tạo…' }}
+      onClear={() => { setSearch(''); setStatus(''); setPage(1) }}
+      actions={<button type="button" disabled={loading} onClick={() => setRevision(r => r + 1)} className="inline-flex h-10 items-center gap-2 rounded-lg border border-outline-variant px-3 text-sm font-medium text-on-surface-variant hover:bg-surface-container disabled:opacity-50"><RefreshCw size={16} className={loading ? 'animate-spin' : ''} />Làm mới</button>}>
+      <FilterSelect label="Trạng thái" value={status} onChange={value => { setStatus(value); setPage(1) }} options={[{ value: '', label: 'Tất cả trạng thái' }, ...Object.entries(labels).map(([value, label]) => ({ value, label }))]} />
+    </ListToolbar>
+    <p className="text-sm text-on-surface-variant">Yêu cầu chờ duyệt chưa làm thay đổi tồn kho. Chủ cửa hàng phê duyệt sau khi đối chiếu số lượng thực tế.</p>
+    {error && <p role="alert" className="text-sm text-error">{error} <button type="button" onClick={() => setRevision(r => r + 1)} className="underline">Thử lại</button></p>}
+    <div className="flex flex-col overflow-hidden rounded-xl border border-outline-variant bg-surface-container-lowest shadow-sm">
+      <div className="overflow-x-auto"><table className="w-full min-w-[900px] text-left text-sm" aria-label="Danh sách yêu cầu điều chỉnh kho">
+        <thead className="border-b border-outline-variant bg-surface-container-low text-xs uppercase tracking-wider text-on-surface-variant"><tr>{['Mã yêu cầu', 'Sản phẩm / Lô', 'Lý do điều chỉnh', 'Người tạo / Ngày tạo', 'Trạng thái', 'Thao tác'].map((h, index) => <th key={h} scope="col" className={`whitespace-nowrap px-4 py-3 font-medium ${index === 5 ? 'w-16 text-right' : ''}`}>{h}</th>)}</tr></thead>
+        <tbody className="divide-y divide-outline-variant/50">{loading ? <EmptyTableRow colSpan={6} message="Đang tải yêu cầu điều chỉnh…" />
+          : error ? <EmptyTableRow colSpan={6} message="Chưa tải được dữ liệu." />
+          : !data?.items.length ? <EmptyTableRow colSpan={6} message={term || status ? 'Không có yêu cầu phù hợp với bộ lọc.' : 'Chưa có yêu cầu điều chỉnh kho.'} />
+          : data.items.map(r => <tr key={r.id} className="hover:bg-surface-container-low">
+            <td className="whitespace-nowrap px-4 py-3"><button type="button" className="font-semibold text-primary hover:underline" onClick={() => setSelected(r)}>{r.number}</button></td>
+            <td className="min-w-52 px-4 py-3"><div className="space-y-2">{r.lines.map(line => <div key={line.inventoryLotId}><p className="font-semibold">{line.productName}</p><p className="text-xs text-on-surface-variant">Lô {line.lotNumber ?? 'Không có số lô'}</p></div>)}</div></td>
+            <td className="min-w-44 px-4 py-3">{movementReasonLabel(r.reasonCode)}</td>
+            <td className="whitespace-nowrap px-4 py-3"><p>{r.createdByName || '—'}</p><p className="mt-1 text-xs text-on-surface-variant">{formatDateTime(r.createdAt)}</p></td>
+            <td className="whitespace-nowrap px-4 py-3"><StatusBadge label={labels[r.status]} className={statusClasses[r.status]} /></td>
+            <td className="px-4 py-3 text-right"><RowActionsMenu triggerLabel={`Thao tác yêu cầu ${r.number}`} actions={[{ label: 'Xem chi tiết', icon: 'visibility', onClick: () => setSelected(r) }]} /></td>
+          </tr>)}</tbody>
+      </table></div>
+      <ServerPagination page={page} pageSize={10} totalCount={error ? 0 : data?.totalCount ?? 0} totalPages={error ? 1 : Math.max(1, data?.totalPages ?? 1)} unitLabel="yêu cầu" onPageChange={setPage} />
+    </div>
     {selected && <AdjustmentReview request={selected} onClose={() => setSelected(null)} onDone={() => { setSelected(null); setRevision(r => r + 1); onChanged?.() }} />}
   </section>
 }
@@ -62,7 +97,7 @@ function AdjustmentReview({ request, onClose, onDone }: { request: AdjustmentVie
     finally { setBusy(false) }
   }
   return <DetailModal open title="Chi tiết yêu cầu điều chỉnh kho" busy={busy} onClose={onClose} widthClassName="max-w-2xl">
-    <ModalLayout header={<div><h3 className="text-lg font-bold">Chi tiết yêu cầu điều chỉnh kho</h3><div className="mt-2 flex justify-between text-sm"><span>{request.number}</span><span className="rounded-lg bg-surface-container-high px-2 py-1">{labels[request.status]}</span></div></div>}
+    <ModalLayout header={<div><h3 className="text-lg font-bold">Chi tiết yêu cầu điều chỉnh kho</h3><div className="mt-2 flex items-center justify-between gap-3 text-sm"><span>{request.number}</span><StatusBadge label={labels[request.status]} className={statusClasses[request.status]} /></div></div>}
       footer={canReview ? <div className="flex justify-end gap-3"><button type="button" className="rounded-lg border border-error px-4 py-2 text-error" disabled={busy} onClick={() => void decide(false)}>Từ chối</button><button type="button" className="rounded-lg bg-primary px-4 py-2 text-on-primary" disabled={busy} onClick={() => void decide(true)}>{busy ? 'Đang xử lý…' : 'Phê duyệt'}</button></div> : <button type="button" onClick={onClose} className="rounded-lg border px-4 py-2">Đóng</button>}
       bodyClassName="space-y-4">
       <dl className="grid grid-cols-2 gap-3 text-sm"><div><dt className="text-on-surface-variant">Người tạo</dt><dd>{request.createdByName}</dd></div><div><dt className="text-on-surface-variant">Ngày tạo</dt><dd>{formatDateTime(request.createdAt)}</dd></div></dl>

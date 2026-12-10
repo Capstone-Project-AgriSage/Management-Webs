@@ -29,5 +29,5 @@ export default function StockHistoryPage() {
     return { ...item, to: { pathname: INVENTORY_PATH, search: next.toString() } }
   })
   const navigation = <SectionTabs label="Lịch sử kho" active={active} items={items} />
-  return adjustments ? <div className="space-y-4">{navigation}<StockAdjustmentRequests /></div> : card ? <StockCardPage navigation={navigation} /> : <StockMovementsPage navigation={navigation} />
+  return adjustments ? <StockAdjustmentRequests navigation={navigation} /> : card ? <StockCardPage navigation={navigation} /> : <StockMovementsPage navigation={navigation} />
 }

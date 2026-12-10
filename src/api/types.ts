@@ -44,6 +44,7 @@ export interface OrderResponse {
 
 export interface OrderItemRequest {
   storeProductId: Uuid; productPackagingId: Uuid; quantity: number; unitPrice?: Money | null; overrideReason?: string | null
+  discount?: { type: 'PERCENT' | 'AMOUNT'; value: number; reason: string } | null
 }
 
 export interface FefoLotSuggestion { 

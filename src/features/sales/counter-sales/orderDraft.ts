@@ -15,8 +15,7 @@ export interface CartItem {
   quantity: number
   /** Walk-in catalogue price, shown until the server preview answers. */
   price: number
-  /** Staff price with its mandatory reason; the server records the suggested price next to it. */
-  override?: { unitPrice: number; reason: string }
+  discount?: { type: 'PERCENT' | 'AMOUNT'; value: number; reason: string }
 }
 
 export type DraftCustomer =
@@ -63,8 +62,14 @@ export function toItemRequests(items: CartItem[]): OrderItemRequest[] {
     storeProductId: i.product.id,
     productPackagingId: i.packagingId,
     quantity: i.quantity,
-    ...(i.override ? { unitPrice: i.override.unitPrice, overrideReason: i.override.reason } : {}),
+    ...(i.discount ? { discount: i.discount } : {}),
   }))
+}
+
+export function discountedUnitPrice(listed: number, discount?: CartItem['discount']) {
+  if (!discount) return listed
+  const amount = discount.type === 'PERCENT' ? Math.floor(listed * discount.value + 1e-7) / 100 : discount.value
+  return Math.round((listed - amount) * 100) / 100
 }
 
 /** Customer fields shared by the preview, the quick sale and the order. */

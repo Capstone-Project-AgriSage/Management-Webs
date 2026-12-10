@@ -1,9 +1,9 @@
 import { useState } from 'react'
-import { Minus, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react'
+import { Minus, Pencil, Plus, Trash2 } from 'lucide-react'
 import { formatVnd } from '@/utils/money'
 import ProductThumb from '@/components/ui/ProductThumb'
 import type { CounterSalePreviewResponse } from '@/api/types'
-import type { CartItem } from './orderDraft'
+import { discountedUnitPrice, type CartItem } from './orderDraft'
 import OpeningPackagesSuggestion from './OpeningPackagesSuggestion'
 
 type PreviewLine = CounterSalePreviewResponse['items'][number]
@@ -15,21 +15,21 @@ interface CartLinesProps {
   /** Row index → server message (422 errors["items[i]"]). */
   errors: Record<number, string>
   onQuantity: (index: number, quantity: number) => void
-  onOverride: (index: number, override: CartItem['override']) => void
+  onDiscount: (index: number, discount: CartItem['discount']) => void
+  onEditDiscount: (index: number) => void
   onRemove: (index: number) => void
   onStockChanged: () => void
 }
 
-/** Order lines: packaging and quantity, the server price (read-only) and an optional price override with its reason. */
-export default function CartLines({ items, preview, errors, onQuantity, onOverride, onRemove, onStockChanged }: CartLinesProps) {
-  const [editing, setEditing] = useState<number | null>(null)
+/** Listed prices remain read-only; discount editing happens in the POS side panel. */
+export default function CartLines({ items, preview, errors, onQuantity, onDiscount, onEditDiscount, onRemove, onStockChanged }: CartLinesProps) {
 
   return (
     <ul className="space-y-3">
       {items.map((item, idx) => {
         const line: PreviewLine | undefined = preview?.items.find((l) => l.storeProductId === item.product.id && l.productPackagingId === item.packagingId)
         const suggested = line?.suggestedUnitPrice ?? item.price
-        const unitPrice = item.override?.unitPrice ?? line?.unitPrice ?? item.price
+        const unitPrice = item.discount ? discountedUnitPrice(suggested, item.discount) : line?.unitPrice ?? item.price
         const shortage = line?.shortageBaseQuantity ?? 0
         return (
           <li key={`${item.product.id}-${item.packagingId}`} className={`p-3 rounded-xl border bg-surface ${errors[idx] ? 'border-rose-400' : 'border-outline-variant/60'}`}>
@@ -48,23 +48,24 @@ export default function CartLines({ items, preview, errors, onQuantity, onOverri
 
             <div className="flex justify-between items-end gap-2 mt-2">
               <div>
-                {item.override ? (
+                {item.discount ? (
                   <>
                     <div className="text-xs text-on-surface-variant line-through tabular-nums">{formatVnd(suggested)}</div>
                     <div className="text-emerald-700 font-bold tabular-nums">
-                      {formatVnd(unitPrice)} <span className="ml-1 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-semibold align-middle">đã sửa giá</span>
+                      {formatVnd(unitPrice)} <span className="ml-1 text-xs font-semibold text-error">-{item.discount.type === 'PERCENT' ? `${item.discount.value}%` : formatVnd(item.discount.value)}</span>
                     </div>
+                    <p className="mt-1 text-xs text-on-surface-variant">{item.discount.reason}</p>
                   </>
                 ) : (
                   <div className="text-emerald-700 font-bold tabular-nums">{formatVnd(unitPrice)}</div>
                 )}
                 <div className="flex gap-2 mt-1">
-                  <button type="button" onClick={() => setEditing(editing === idx ? null : idx)} className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline">
-                    <Pencil size={12} /> Sửa giá
+                  <button type="button" onClick={() => onEditDiscount(idx)} className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline">
+                    <Pencil size={12} /> {item.discount ? 'Chỉnh sửa giảm giá' : 'Giảm giá'}
                   </button>
-                  {item.override && (
-                    <button type="button" onClick={() => onOverride(idx, undefined)} className="inline-flex items-center gap-1 text-xs font-medium text-on-surface-variant hover:underline">
-                      <RotateCcw size={12} /> Giá gợi ý
+                  {item.discount && (
+                    <button type="button" onClick={() => onDiscount(idx, undefined)} className="inline-flex items-center gap-1 text-xs font-medium text-on-surface-variant hover:underline">
+                      Xóa giảm giá
                     </button>
                   )}
                 </div>
@@ -80,7 +81,7 @@ export default function CartLines({ items, preview, errors, onQuantity, onOverri
               </div>
             </div>
 
-            {line && <div className="mt-1 text-right text-xs text-on-surface-variant tabular-nums">Thành tiền {formatVnd(item.override ? unitPrice * item.quantity : line.lineTotalAmount)}</div>}
+            {line && <div className="mt-1 text-right text-xs text-on-surface-variant tabular-nums">Thành tiền {formatVnd(item.discount ? unitPrice * item.quantity : line.lineTotalAmount)}</div>}
             {shortage > 0 && (
               <p className="mt-1.5 text-xs font-medium text-amber-700">
                 Thiếu {shortage} đơn vị cơ sở trong kho
@@ -90,48 +91,10 @@ export default function CartLines({ items, preview, errors, onQuantity, onOverri
             {errors[idx] && <p className="mt-1.5 text-xs font-medium text-rose-600">{errors[idx]}</p>}
             {shortage > 0 && item.conversionToBase === 1 && <OpeningPackagesSuggestion item={item} items={items} onOpened={onStockChanged} />}
 
-            {editing === idx && (
-              <PriceOverrideForm
-                suggested={suggested}
-                current={item.override}
-                onCancel={() => setEditing(null)}
-                onApply={(o) => {
-                  onOverride(idx, o.unitPrice === suggested ? undefined : o)
-                  setEditing(null)
-                }}
-              />
-            )}
           </li>
         )
       })}
     </ul>
-  )
-}
-
-/** New unit price plus the mandatory reason (FE_GUIDE_FLOW_1 §M3). */
-function PriceOverrideForm({ suggested, current, onApply, onCancel }: { suggested: number; current?: CartItem['override']; onApply: (o: { unitPrice: number; reason: string }) => void; onCancel: () => void }) {
-  const [price, setPrice] = useState(String(current?.unitPrice ?? suggested))
-  const [reason, setReason] = useState(current?.reason ?? '')
-  const [error, setError] = useState('')
-  const value = Number(price.replace(/[^\d]/g, ''))
-
-  const apply = () => {
-    if (!(value > 0)) return setError('Giá phải lớn hơn 0.')
-    if (value !== suggested && !reason.trim()) return setError('Nhập lý do sửa giá.')
-    onApply({ unitPrice: value, reason: reason.trim() })
-  }
-
-  return (
-    <div className="mt-2.5 p-2.5 rounded-lg bg-surface-container space-y-2">
-      <div className="text-xs text-on-surface-variant">Giá gợi ý {formatVnd(suggested)}</div>
-      <input aria-label="Giá mới" inputMode="numeric" className="w-full h-8 px-2.5 rounded-md border border-outline-variant bg-surface-container-lowest text-sm tabular-nums" value={value ? value.toLocaleString('vi-VN') : ''} onChange={(e) => setPrice(e.target.value)} />
-      <input aria-label="Lý do sửa giá" maxLength={500} className="w-full h-8 px-2.5 rounded-md border border-outline-variant bg-surface-container-lowest text-sm" placeholder="Lý do (bắt buộc), VD: Khách mua số lượng lớn" value={reason} onChange={(e) => setReason(e.target.value)} />
-      {error && <p className="text-xs text-rose-600">{error}</p>}
-      <div className="flex justify-end gap-2">
-        <button type="button" onClick={onCancel} className="h-8 px-3 rounded-md text-xs font-semibold text-on-surface-variant hover:bg-surface-container-high">Huỷ</button>
-        <button type="button" onClick={apply} className="h-8 px-3 rounded-md text-xs font-semibold bg-primary text-on-primary hover:bg-primary/90">Áp dụng giá</button>
-      </div>
-    </div>
   )
 }
 

@@ -46,7 +46,13 @@ async function fixture(role) {
         lines: [{ inventoryLotId: 'lot-1', productName: product.name, lotNumber: 'DAUTRA2612B-11', baseUnit: 'KG', conversion: 50, packageUnit: 'BAG', delta: -5, estimatedValue: 44400, snapshot: { quantity: 150, version: 1, whole: 2, loose: 50, countedWhole: 2, countedLoose: 45 } }] }
       return json({ id: adjustment.id, movementNumber: adjustment.number, status: 'DRAFT' })
     }
-    if (path === '/api/inventory/adjustments') return json(paged(adjustment ? [adjustment] : []))
+    if (path === '/api/inventory/adjustments') {
+      const term = (url.searchParams.get('search') || '').toLowerCase()
+      const status = url.searchParams.get('status')
+      const rows = adjustment && (!status || status === adjustment.status)
+        && (!term || [adjustment.number, adjustment.createdByName, ...adjustment.lines.flatMap(l => [l.productName, l.lotNumber])].some(v => v.toLowerCase().includes(term))) ? [adjustment] : []
+      return json({ ...paged(rows), summary: { pendingApproval: rows.filter(r => r.status === 'PENDING_APPROVAL').length, approved: rows.filter(r => r.status === 'APPROVED').length, rejected: rows.filter(r => r.status === 'REJECTED').length } })
+    }
     if (path === '/api/inventory/adjustments/adj-1/approve') { assert.equal(role, 'STORE_OWNER'); stock = 145; adjustment.status = 'APPROVED'; return json(adjustment) }
     if (path === '/api/inventory/adjustments/adj-1/reject') { assert.equal(role, 'STORE_OWNER'); assert.ok(r.postDataJSON().note); adjustment.status = 'REJECTED'; return json(adjustment) }
     if (path === '/api/counter-sales/preview') return json({ totalAmount: 12000, items: r.postDataJSON().items.map(i => ({ ...i, sku: product.sku, productName: product.name, quantity: i.quantity, conversionToBase: 1, baseQuantity: i.quantity, unitPrice: 12000, suggestedUnitPrice: 12000, lineTotalAmount: i.quantity * 12000, lots: [], shortageBaseQuantity: opened ? 0 : i.quantity })) })
@@ -92,6 +98,16 @@ try {
 
   const owner = await fixture('STORE_OWNER')
   await owner.page.goto(`${base}/agent/inventory?section=history&tab=adjustments`)
+  await owner.page.getByRole('region', { name: 'Tổng hợp yêu cầu điều chỉnh kho' }).waitFor()
+  await owner.page.getByPlaceholder('Tìm mã yêu cầu, sản phẩm, số lô hoặc người tạo…').fill('no-matching-request')
+  await owner.page.getByText('Không có yêu cầu phù hợp với bộ lọc.', { exact: true }).waitFor()
+  await owner.page.getByRole('button', { name: 'Xóa lọc', exact: true }).click()
+  await owner.page.getByRole('button', { name: 'Thao tác yêu cầu ADJ-20261210-0001' }).waitFor()
+  await owner.page.getByLabel('Trạng thái', { exact: true }).selectOption('REJECTED')
+  await owner.page.getByText('Không có yêu cầu phù hợp với bộ lọc.', { exact: true }).waitFor()
+  await owner.page.getByRole('button', { name: 'Xóa lọc', exact: true }).click()
+  await owner.page.getByRole('button', { name: 'Thao tác yêu cầu ADJ-20261210-0001' }).waitFor()
+  await owner.page.screenshot({ path: new URL('request-list.png', output).pathname.replace(/^\//, ''), fullPage: true })
   await owner.page.getByRole('button', { name: 'Thao tác yêu cầu ADJ-20261210-0001' }).click()
   await owner.page.getByRole('menuitem', { name: 'Xem chi tiết', exact: true }).click()
   await owner.page.screenshot({ path: new URL('review-popup.png', output).pathname.replace(/^\//, ''), fullPage: true })
@@ -99,7 +115,7 @@ try {
   await owner.page.getByText('Nhập lý do từ chối.', { exact: true }).waitFor()
   assert.equal(stock, 150)
   await owner.page.getByRole('button', { name: 'Phê duyệt', exact: true }).click()
-  await owner.page.getByText('Đã duyệt', { exact: true }).waitFor()
+  await owner.page.getByRole('table', { name: 'Danh sách yêu cầu điều chỉnh kho' }).getByText('Đã duyệt', { exact: true }).waitFor()
   assert.equal(stock, 145)
   await owner.context.close()
   console.log('PASS Owner sees before/after quantities and approval updates stock')
