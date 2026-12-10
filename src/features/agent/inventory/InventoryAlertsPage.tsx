@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { catalogApi } from '@/api/catalogApi'
 import { describeError } from '@/api/client'
 import { replenishmentApi, type ExpiryRiskItem } from '@/api/replenishmentApi'
@@ -11,6 +11,7 @@ import ListToolbar from '@/components/ui/ListToolbar'
 import QuantityDisplay from '@/components/ui/QuantityDisplay'
 import ServerPagination from '@/components/ui/ServerPagination'
 import SectionTabs from '@/components/ui/SectionTabs'
+import RowActionsMenu from '@/components/ui/RowActionsMenu'
 import { usePermission } from '@/context/PermissionContext'
 import { useToast } from '@/context/ToastContext'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
@@ -52,6 +53,7 @@ export default function InventoryAlertsPage({ type, onTypeChange, onChanged }: {
   type: InventoryAlertFilter; onTypeChange: (type: InventoryAlertFilter) => void; onChanged: () => void
 }) {
   const { has } = usePermission()
+  const navigate = useNavigate()
   const { showToast } = useToast()
   const canReadInventory = has('INVENTORY.READ')
   const canReadReports = has('REPORTS.READ')
@@ -158,7 +160,7 @@ export default function InventoryAlertsPage({ type, onTypeChange, onChanged }: {
             const expired = row.type === 'EXPIRED'
             const shortage = row.type === 'LOW_STOCK' || row.type === 'OUT_OF_STOCK'
             const canDetail = expiry && (!!row.risk || canReadInventory)
-            const canWriteOff = expired && canReadInventory && has('STOCK_ADJUSTMENTS.CREATE')
+            const canWriteOff = expired && canReadInventory && has('STOCK_DISPOSALS.CREATE')
             return <tr key={`${row.type}:${row.inventoryLotId ?? row.storeProductId}`} className="hover:bg-surface-container-low">
               <td className="min-w-56 px-4 py-3">{canDetail ? <button type="button" className="text-left font-semibold hover:text-primary hover:underline" disabled={opening !== null} onClick={() => void open(row)}>{row.productName}</button> : <strong>{row.productName}</strong>}<p className="text-xs text-on-surface-variant">{row.sku}</p><p className="text-xs text-on-surface-variant">{row.inventoryLotId ? `Lô ${row.lotNumber ?? 'không số lô'}` : 'Tổng sản phẩm'}</p></td>
               <td className="whitespace-nowrap px-4 py-3">{row.expiryDate ? formatDate(row.expiryDate) : '—'}</td>
@@ -169,12 +171,12 @@ export default function InventoryAlertsPage({ type, onTypeChange, onChanged }: {
                 {expiry && row.expiryDate ? (row.risk ? expiryRiskDeadline(row.risk) : expiryLabel(row.daysToExpiry).replace(/^./, c => c.toUpperCase())) : row.type === 'LOW_STOCK' || row.type === 'OVERSTOCK' ? <>{row.type === 'LOW_STOCK' ? 'Tối thiểu ' : 'Tối đa '}{quantityDisplay({ value: row.type === 'LOW_STOCK' ? row.minStockLevelBase : row.maxStockLevelBase, baseUnit: row.baseUnit, packaging: row.displayPackaging, intent: 'threshold' }).primary}</> : 'Không còn hàng có thể bán'}
                 {row.risk && (row.risk.dataStatus === 'HELD_STOCK' || row.risk.dataStatus === 'PACKAGING_UNVERIFIED') && <p>{expiryRiskStatus(row.risk)}</p>}
               </div></td>
-              <td className="px-4 py-3 text-right"><div className="flex justify-end gap-2">
-                {canWriteOff ? <button type="button" disabled={opening !== null} className="whitespace-nowrap rounded-lg border border-rose-500/60 px-3 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-500/10 disabled:opacity-50" onClick={() => void open(row, true)}>Lập phiếu xuất hủy</button>
-                  : canDetail ? <button type="button" disabled={opening !== null} className="whitespace-nowrap rounded-lg border border-primary/50 px-3 py-2 text-xs font-semibold text-primary hover:bg-primary/5 disabled:opacity-50" onClick={() => void open(row)}>Xem chi tiết</button>
-                    : shortage && has('REPLENISHMENT.READ') ? <Link className="whitespace-nowrap rounded-lg border border-primary/50 px-3 py-2 text-xs font-semibold text-primary hover:bg-primary/5" to={`${inventoryPlanningPath}?section=suggestions&tab=suggestions&search=${encodeURIComponent(row.sku)}`}>Lập kế hoạch nhập</Link>
-                      : row.type === 'OVERSTOCK' && has('REPLENISHMENT.READ') ? <Link className="whitespace-nowrap text-xs font-semibold text-primary underline" to={`${inventoryPlanningPath}?section=purchase-plans`}>Xem kế hoạch nhập</Link> : <span className="text-on-surface-variant">—</span>}
-              </div></td>
+              <td className="px-4 py-3 text-right"><RowActionsMenu triggerLabel={`Thao tác lô ${row.lotNumber ?? row.sku}`} disabled={opening !== null} actions={[
+                ...(canDetail ? [{ label: 'Xem chi tiết', icon: 'visibility', onClick: () => void open(row) }] : []),
+                ...(shortage && has('REPLENISHMENT.READ') ? [{ label: 'Lập kế hoạch nhập', icon: 'shopping_cart', onClick: () => navigate(`${inventoryPlanningPath}?section=suggestions&tab=suggestions&search=${encodeURIComponent(row.sku)}`) }] : []),
+                ...(row.type === 'OVERSTOCK' && has('REPLENISHMENT.READ') ? [{ label: 'Xem kế hoạch nhập', icon: 'shopping_cart', onClick: () => navigate(`${inventoryPlanningPath}?section=purchase-plans`) }] : []),
+                ...(canWriteOff ? [{ label: 'Lập phiếu xuất hủy', icon: 'delete_outline', tone: 'danger' as const, onClick: () => void open(row, true) }] : []),
+              ]} /></td>
             </tr>
           })}
         </tbody>
