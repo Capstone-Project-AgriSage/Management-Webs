@@ -29,7 +29,7 @@ export default function ExchangeCreatePage() {
   useEffect(() => {
     if (pinnedOrderId) return
     const controller = new AbortController()
-    ordersApi.getOrders({ status: 'COMPLETED', search: keyword, page: 1, pageSize: 100 }, controller.signal)
+    ordersApi.getOrders({ status: 'COMPLETED', search: keyword, page: 1, pageSize: 100, excludeExchangeReplacements: true }, controller.signal)
       .then(result => { if (!controller.signal.aborted) { setOrders(result.items); setError('') } })
       .catch(error => { if (!controller.signal.aborted) setError(error instanceof Error ? error.message : 'Không tải được đơn hàng') })
       .finally(() => { if (!controller.signal.aborted) setLoading(false) })
