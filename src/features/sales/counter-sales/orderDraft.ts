@@ -89,6 +89,7 @@ export function validateDraft(draft: OrderDraft): Record<string, string> {
   const e: Record<string, string> = {}
   if (draft.customer.kind === 'REGISTERED' && !draft.customer.customer) e.customer = 'Chọn khách quen.'
   if (draft.settlementType === 'CREDIT' && !creditUsable(draft.customer)) e.settlementType = 'Khách này chưa được mua chịu.'
+  if (draft.fulfillmentType === 'DELIVERY' && draft.customer.kind === 'WALK_IN') e.fulfillmentType = 'Khách lẻ chỉ nhận hàng tại quầy.'
   if (draft.note.length > MAX_NOTE) e.note = `Ghi chú tối đa ${MAX_NOTE} ký tự.`
   if (draft.fulfillmentType === 'DELIVERY' && !draft.address.addressId) {
     const a = draft.address

@@ -8,7 +8,7 @@ import ExchangeDialog from './ExchangeDialog'
 import { useExchangeBase } from './exchangePaths'
 import { exchangeField as input, exchangePrimary, exchangeSecondary, exchangeDanger, exchangeSection } from './exchangeStyles'
 import { vnDateTime } from '@/utils/date'
-import { exchangesApi, exchangeMethod, exchangeOriginal, exchangeProgress, exchangeRefundMethod, isOneTrip, type Exchange, type ExchangeRefundMethod, type RefundBank } from '@/api/exchangesApi'
+import { exchangesApi, exchangeMethod, exchangeOriginal, exchangeProgress, exchangeRefundMethod, isCreditOriginal, isOneTrip, payOsDue, type Exchange, type ExchangeRefundMethod, type RefundBank } from '@/api/exchangesApi'
 import type { SalesReturn } from '@/api/returnsApi'
 import { refundsApi } from '@/api/refundsApi'
 import { stockApi, type StockLot } from '@/api/stockApi'
@@ -136,7 +136,7 @@ export default function ExchangeDetailPage() {
       : settlement?.originalSettlement === 'ONLINE' ? 'hàng đắt hơn thì khách trả qua payOS trước khi giao; rẻ hơn thì cửa hàng chuyển khoản và ghi nhận ảnh + mã giao dịch.'
       : 'hàng đắt hơn thì khách trả qua payOS trước khi giao; rẻ hơn thì hoàn tiền mặt qua tài xế (khách ký nhận) hoặc chuyển khoản.'}
     </p>}
-    {oneTrip && settlement?.paymentDueAt && data.status === 'APPROVED' && (data.replacement?.remainingToPay ?? 0) > 0 && <p className="text-amber-800" data-testid="one-trip-due">Hạn khách thanh toán chênh lệch: <strong>{vnDateTime(settlement.paymentDueAt)}</strong>. Quá hạn, yêu cầu và đơn thay thế tự hủy.</p>}
+    {oneTrip && settlement?.paymentDueAt && data.status === 'APPROVED' && payOsDue(data) > 0 && <p className="text-amber-800" data-testid="one-trip-due">Hạn khách thanh toán chênh lệch: <strong>{vnDateTime(settlement.paymentDueAt)}</strong>. Quá hạn, yêu cầu và đơn thay thế tự hủy.</p>}
    </div>}
    {oneTrip && settlement?.doorDecidedByName && <div data-testid="door-result" className={`space-y-1 rounded-lg border p-4 text-sm ${data.status === 'COMPLETED' ? 'border-emerald-200 bg-emerald-50' : 'border-rose-200 bg-rose-50'}`}>
     <p className="font-semibold">{data.status === 'COMPLETED' ? 'Đã đổi tại nhà' : 'Không đổi được tại nhà'}</p>
@@ -181,15 +181,15 @@ export default function ExchangeDetailPage() {
   </section>
   {oneTrip && data.replacement && data.status === 'APPROVED' && <section className={exchangeSection} data-testid="one-trip-order">
    <h2 className="font-semibold text-on-surface">Đơn thay thế — {data.replacement.orderNumber}</h2>
-   <p className="text-sm">Trạng thái <strong>{data.replacement.orderStatus}</strong>{data.replacement.remainingToPay > 0 && <> · khách còn phải trả <strong>{formatVnd(data.replacement.remainingToPay)}</strong> qua payOS</>}</p>
-   <p className="text-sm text-on-surface-variant">{data.replacement.remainingToPay > 0 ? 'Khi khách thanh toán xong, xác nhận đơn rồi tạo phiếu giao.' : 'Tạo phiếu giao và phân công tài xế. Khi giao, tài xế gọi video để chủ cửa hàng hoặc nhân viên bán hàng kiểm tra hàng cũ: đạt hết thì đổi, có món không đạt thì không đổi và mang hàng mới về.'}</p>
+   <p className="text-sm">Trạng thái <strong>{data.replacement.orderStatus}</strong>{payOsDue(data) > 0 && <> · khách còn phải trả <strong>{formatVnd(payOsDue(data))}</strong> qua payOS</>}{isCreditOriginal(data) && (data.difference ?? 0) > 0 && <> · chênh lệch <strong>{formatVnd(data.difference ?? 0)}</strong> cộng vào nợ khi đổi xong</>}</p>
+   <p className="text-sm text-on-surface-variant">{payOsDue(data) > 0 ? 'Khi khách thanh toán xong, xác nhận đơn rồi tạo phiếu giao.' : 'Tạo phiếu giao và phân công tài xế. Khi giao, tài xế gọi video để chủ cửa hàng hoặc nhân viên bán hàng kiểm tra hàng cũ: đạt hết thì đổi, có món không đạt thì không đổi và mang hàng mới về.'}</p>
    {has('ORDERS.READ') && <button type="button" className={exchangeSecondary} onClick={() => navigate(`${ordersBase}?open=${data.replacement!.orderId}`)}>Mở đơn thay thế</button>}
   </section>}
   {data.replacementOrderId && (!oneTrip || data.status === 'COMPLETED') && <section className={exchangeSection}>
    <h2 className="font-semibold text-on-surface">Chứng từ hoàn tất</h2><dl className="grid gap-3 text-sm sm:grid-cols-2"><div><dt className="text-on-surface-variant">Đơn thay thế</dt><dd className="mt-1 font-mono font-semibold">{data.replacementOrderNumber}</dd></div><div><dt className="text-on-surface-variant">Tham chiếu quyết toán</dt><dd className="mt-1 break-words">{data.settlementReference}</dd></div></dl>
    {atHome && data.replacement && <div className="space-y-2 rounded-lg bg-surface-container-low p-4 text-sm">
-    <p>Đơn thay thế giao tận nơi · trạng thái <strong>{data.replacement.orderStatus}</strong>{data.replacement.remainingToPay > 0 && <> · khách còn phải trả <strong>{formatVnd(data.replacement.remainingToPay)}</strong> (payOS trong ứng dụng)</>}</p>
-    <p className="text-on-surface-variant">{data.replacement.remainingToPay > 0 ? 'Khi khách thanh toán xong, xác nhận đơn rồi tạo phiếu giao.' : data.replacement.orderStatus === 'COMPLETED' ? 'Đã giao hàng mới cho khách.' : 'Tạo phiếu giao và phân công tài xế ở trang đơn hàng.'}</p>
+    <p>Đơn thay thế giao tận nơi · trạng thái <strong>{data.replacement.orderStatus}</strong>{payOsDue(data) > 0 && <> · khách còn phải trả <strong>{formatVnd(payOsDue(data))}</strong> (payOS trong ứng dụng)</>}</p>
+    <p className="text-on-surface-variant">{payOsDue(data) > 0 ? 'Khi khách thanh toán xong, xác nhận đơn rồi tạo phiếu giao.' : data.replacement.orderStatus === 'COMPLETED' ? 'Đã giao hàng mới cho khách.' : 'Tạo phiếu giao và phân công tài xế ở trang đơn hàng.'}</p>
     {has('ORDERS.READ') && <button type="button" className={exchangeSecondary} onClick={() => navigate(`${ordersBase}?open=${data.replacement!.orderId}`)}>Mở đơn thay thế</button>}
    </div>}
    {has('INVOICES.READ') && <button type="button" disabled={busy} className={exchangeSecondary} onClick={() => setShowInvoice(true)}>Xem / lập hóa đơn đơn thay thế</button>}
