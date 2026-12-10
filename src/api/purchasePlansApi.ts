@@ -61,7 +61,7 @@ export interface PurchasePlanInput {
   commit: boolean
 }
 
-type PlanQuery = { page: number; pageSize?: number; search?: string; status?: PurchasePlanStatus; supplierId?: string; fromDate?: string; toDate?: string }
+type PlanQuery = { page: number; pageSize?: number; search?: string; status?: PurchasePlanStatus; supplierId?: string; fromDate?: string; toDate?: string; storeProductId?: string; pendingOnly?: boolean }
 type PlanPage = Paged<PurchasePlanListItem> & {
   summary: {
     draft: number

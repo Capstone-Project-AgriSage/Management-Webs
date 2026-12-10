@@ -1,6 +1,6 @@
 import RowActionsMenu from '@/components/ui/RowActionsMenu'
 import { useCallback, useEffect, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { replenishmentApi, type PlanningView, type ReplenishmentItem } from '@/api/replenishmentApi'
 import { catalogApi } from '@/api/catalogApi'
 import ListToolbar from '@/components/ui/ListToolbar'
@@ -26,6 +26,7 @@ import type { QuantityIntent } from '@/utils/quantityDisplay'
 import { planningPackaging } from './replenishmentDisplay'
 import ReplenishmentDetailModal from './ReplenishmentDetailModal'
 import { roundPurchasePrice } from './purchasePrice'
+import { pendingPurchasePlansPath } from './inventoryPlanningNavigation'
 
 function PlanningQuantity({ value, row, highlight = false, intent = 'demand' }: { value: number | null; row: ReplenishmentItem; highlight?: boolean; intent?: QuantityIntent }) {
   return <QuantityDisplay value={value} baseUnit={row.baseUnit} intent={intent}
@@ -46,6 +47,7 @@ const priorityClass = { HIGH: 'bg-rose-100 text-rose-700', MEDIUM: 'bg-amber-100
 export default function ReplenishmentPage() {
   const { has } = usePermission()
   const [params, setParams] = useSearchParams()
+  const navigate = useNavigate()
   const view = views.some(v => v.value === params.get('tab')) ? params.get('tab') as PlanningView : 'suggestions'
   const [search, setSearch] = useState(() => params.get('search') ?? '')
   const term = useDebouncedValue(search)
@@ -166,13 +168,18 @@ export default function ReplenishmentPage() {
           <td className="px-4 py-3"><PlanningQuantity value={row.sellableBaseQuantity} row={row} intent="physical" /></td>
           {showTarget && <td className="px-4 py-3"><PlanningQuantity value={row.targetBaseQuantity} row={row} /></td>}
           <td className="px-4 py-3"><PlanningQuantity value={view === 'forecast' ? row.expectedDemandBaseQuantity : row.suggestedBaseQuantity} row={row} intent={view === 'forecast' ? 'demand' : 'purchase'} highlight /></td>
-          <td className="px-4 py-3"><PlanningQuantity value={row.pendingBaseQuantity ?? 0} row={row} intent="purchase" />
+          <td className="px-4 py-3">{(row.pendingBaseQuantity ?? 0) > 0 ? <Link to={pendingPurchasePlansPath(row.storeProductId, row.productName)}
+            aria-label={`Xem kế hoạch chờ nhập ${row.productName}`} className="text-primary underline decoration-dotted underline-offset-4">
+            <PlanningQuantity value={row.pendingBaseQuantity ?? 0} row={row} intent="purchase" />
+          </Link> : <PlanningQuantity value={0} row={row} intent="purchase" />}
             {row.daysOfStock != null && <div className="text-xs text-slate-500">Đủ bán {row.daysOfStock} ngày</div>}</td>
           <td className="px-4 py-3 whitespace-nowrap">{row.estimatedStockoutDate ? formatDate(row.estimatedStockoutDate) : 'Chưa xác định'}</td>
           <td className="px-4 py-3"><div>{row.reasonCodes.map(r => reasonLabels[r] ?? r).join(' · ') || 'Theo dõi'}</div><span className="text-xs text-slate-500">{dataLabels[row.dataStatus] ?? row.dataStatus}</span></td>
           <td className="px-4 py-3 whitespace-nowrap"><span className={`inline-flex items-center whitespace-nowrap px-2 py-1 rounded text-xs font-semibold ${priorityClass[row.priority]}`}>{priorityLabels[row.priority]}</span></td>
           <td className="px-4 py-3 text-right whitespace-nowrap"><RowActionsMenu triggerLabel={`Thao tác kế hoạch ${row.productName}`} actions={[
             { label: 'Xem chi tiết', icon: 'visibility', onClick: () => setSelected(row) },
+            ...((row.pendingBaseQuantity ?? 0) > 0 ? [{ label: 'Xem kế hoạch chờ nhập', icon: 'receipt_long',
+              onClick: () => navigate(pendingPurchasePlansPath(row.storeProductId, row.productName)) }] : []),
             ...(showTarget && eligible(row)
               ? [{ label: 'Lập kế hoạch nhập', icon: 'add', permissionCodes: ['GOODS_RECEIPTS.CREATE'], onClick: () => setPlanItems([row]) }]
               : []),

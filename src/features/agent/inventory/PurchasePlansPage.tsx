@@ -60,12 +60,16 @@ export default function PurchasePlansPage() {
   const [editingDraft, setEditingDraft] = useState<PurchasePlan | null>(null)
   const navigate = useNavigate()
   const id = params.get('plan')
+  const storeProductId = params.get('storeProductId') || undefined
+  const pendingOnly = params.get('pendingOnly') === 'true'
+  const productName = params.get('productName') || 'Sản phẩm đã chọn'
   const term = useDebouncedValue(search)
   const problem = fromDate && toDate && fromDate > toDate ? 'Ngày kết thúc phải sau hoặc bằng ngày bắt đầu.' : null
   const loadList = useCallback((signal: AbortSignal) => purchasePlansApi.list({
     page, search: term.trim() || undefined, status: status || undefined, supplierId: supplierId || undefined,
     fromDate: fromDate || undefined, toDate: toDate || undefined,
-  }, signal), [page, term, status, supplierId, fromDate, toDate])
+    storeProductId, pendingOnly: pendingOnly || undefined,
+  }, signal), [page, term, status, supplierId, fromDate, toDate, storeProductId, pendingOnly])
   const loadDetail = useCallback((signal: AbortSignal) => id ? purchasePlansApi.get(id, signal) : Promise.resolve(null), [id])
   const list = useReportData(loadList, problem, true)
   const detail = useReportData(loadDetail, null, true)
@@ -80,6 +84,15 @@ export default function PurchasePlansPage() {
       const next = new URLSearchParams(previous)
       if (planId) next.set('plan', planId)
       else next.delete('plan')
+      return next
+    })
+  }
+
+  function clearProductFilter() {
+    setPage(1)
+    setParams(previous => {
+      const next = new URLSearchParams(previous)
+      for (const key of ['storeProductId', 'productName', 'pendingOnly']) next.delete(key)
       return next
     })
   }
@@ -100,8 +113,8 @@ export default function PurchasePlansPage() {
         value={summary?.remainingEstimatedTotal == null ? '—' : formatVnd(summary.remainingEstimatedTotal)}
         subtitle={summary?.draftsMissingUnitCost ? `${summary.draftsMissingUnitCost} bản nháp chưa đủ đơn giá, không tính vào tổng` : undefined} />
     </section>
-    <ListToolbar search={{ value: search, onChange: changeFilter(setSearch), label: 'Tìm kiếm kế hoạch', placeholder: 'Tìm theo mã kế hoạch hoặc nhà cung cấp…' }}
-      onClear={() => { setSearch(''); setSupplierId(''); setStatus(''); setFromDate(''); setToDate(''); setPage(1) }}>
+    <ListToolbar search={{ value: search, onChange: changeFilter(setSearch), label: 'Tìm kiếm kế hoạch', placeholder: 'Tìm mã kế hoạch, nhà cung cấp, mã hoặc tên sản phẩm…' }}
+      onClear={() => { setSearch(''); setSupplierId(''); setStatus(''); setFromDate(''); setToDate(''); clearProductFilter() }}>
       <FilterSelect label="Trạng thái" value={status} onChange={value => changeFilter(setStatus)(value as '' | PurchasePlanStatus)}
         options={[{ value: '', label: 'Tất cả trạng thái' }, ...Object.entries(statusLabels).map(([value, label]) => ({ value, label }))]} />
       <div className="agrisage-filter relative" data-label-placement="inside">
@@ -114,6 +127,10 @@ export default function PurchasePlansPage() {
       <DateFilter label="Ngày nhận đến" value={toDate} min={fromDate || undefined}
         onChange={event => changeFilter(setToDate)(event.target.value)} />
     </ListToolbar>
+    {storeProductId && <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-outline-variant bg-surface-container-low px-4 py-3 text-sm">
+      <span>{pendingOnly ? 'Kế hoạch còn chờ nhập' : 'Kế hoạch nhập'}: <strong>{productName}</strong></span>
+      <button type="button" onClick={clearProductFilter} className="font-semibold text-primary underline">Bỏ lọc sản phẩm</button>
+    </div>}
     {problem && <p role="alert" className="text-rose-700">{problem}</p>}
     {list.error && <p role="alert" className="text-rose-700">{list.error} <button className="underline" onClick={list.refresh}>Thử lại</button></p>}
     {list.data && !summary && <p role="status" className="text-sm text-on-surface-variant">API đang chạy chưa cung cấp số liệu tổng hợp và mã kế hoạch.</p>}
