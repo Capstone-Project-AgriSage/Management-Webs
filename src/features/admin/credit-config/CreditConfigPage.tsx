@@ -106,7 +106,7 @@ export default function CreditConfigPage() {
       const lastPage = Math.max(1, Math.ceil((activeTab === 'GROUPS' ? g.totalCount : t.totalCount) / LIST_PAGE_SIZE))
       if (page > lastPage) { setPage(lastPage); return }
       setTiers(t.items || []); setTierCount(t.totalCount)
-      setGroups((g.items || []).sort((a, b) => a.priority - b.priority)); setGroupCount(g.totalCount)
+      setGroups((g.items || []).sort((a, b) => Number(b.isActive) - Number(a.isActive) || a.priority - b.priority)); setGroupCount(g.totalCount)
       setPriceLists(((p.items || []) as { id: string; code: string; name: string; status: string }[]).filter((x) => x.status !== 'INACTIVE'))
     } catch (err) {
       if (request === requestVersion.current) showToast(errorText(err, 'Không tải được cấu hình'), 'error')
