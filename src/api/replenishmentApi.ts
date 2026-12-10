@@ -70,6 +70,7 @@ export interface PlanningPage extends Paged<ReplenishmentItem> {
 }
 export interface ReplenishmentPreviewRequest {
   leadTimeDays: number; safetyStockBase: number; targetCoverageDays: number; fallbackMinStockLevelBase: number | null; autoSafetyStock?: boolean
+  method?: ReplenishmentMethod; minStockLevelBase?: number | null; targetStockLevelBase?: number | null
 }
 export interface ReplenishmentPreview {
   effectiveSafetyStockBase?: number

@@ -101,7 +101,7 @@ export default function ReplenishmentDetailModal({ row, onClose, onConfigure, on
           {onConfigure && <button type="button" onClick={onConfigure} className="inline-flex items-center gap-1 text-xs font-medium text-primary"><Settings size={14} />Chỉnh sửa</button>}</div>
         <dl><DetailLine label="Phương pháp">{methodLabel}</DetailLine>
           {configStatus === 'loading' ? <p className="text-xs text-on-surface-variant" role="status">Đang tải cấu hình…</p> : configStatus === 'failed' ? <p className="text-xs text-amber-700">Không tải được cấu hình hiện tại.</p> : product && (method === 'DEMAND_BASED' ? <>
-            <DetailLine label="Tồn an toàn">{packages(product.replenishment.safetyStockBase)} ({base(product.replenishment.safetyStockBase)})</DetailLine>
+            <DetailLine label="Tồn an toàn">{product.replenishment.autoSafetyStock ? 'Tự động theo lịch sử bán hàng' : `${packages(product.replenishment.safetyStockBase)} (${base(product.replenishment.safetyStockBase)})`}</DetailLine>
             <DetailLine label="Dự trữ thêm">{product.replenishment.targetCoverageDays} ngày</DetailLine>
             <DetailLine label="Tồn tối thiểu dự phòng">{packages(product.replenishment.fallbackMinStockLevelBase)}</DetailLine>
           </> : <DetailLine label="Tồn mục tiêu">{packages(product.replenishment.targetStockLevelBase)}{product.replenishment.targetStockLevelBase != null && packaging && ` (${base(product.replenishment.targetStockLevelBase)})`}</DetailLine>)}
