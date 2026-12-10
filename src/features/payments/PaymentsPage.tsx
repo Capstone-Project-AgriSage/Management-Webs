@@ -1,3 +1,4 @@
+import { useAutoRefresh } from '@/hooks/useAutoRefresh'
 import ListToolbar from '@/components/ui/ListToolbar'
 import FilterSelect from '@/components/ui/FilterSelect'
 import DateFilter from '@/components/ui/DateFilter'
@@ -29,6 +30,7 @@ import { describeApiError } from '@/utils/apiError'
 import PaymentDetailModal from './PaymentDetailModal'
 import { paymentLink } from './paymentLink'
 import PaymentsLedger from './PaymentsLedger'
+import CodReconciliation from './CodReconciliation'
 import { vnDateTime } from '@/utils/date'
 
 type PaymentStatusLabel = 'Chưa thanh toán' | 'Thanh toán 1 phần' | 'Đã thanh toán đủ' | 'Đang tải...'
@@ -44,8 +46,8 @@ export default function PaymentsPage() {
   usePageHeader({ title: 'Thanh toán', subtitle: 'Theo dõi dòng tiền theo đơn hàng' })
   const { showToast } = useToast()
   const { has } = usePermission()
-  const [preferredView, setView] = useState<'orders' | 'payments'>('orders')
-  const view = preferredView === 'orders' && has('ORDERS.READ') ? 'orders' : 'payments'
+  const [preferredView, setView] = useState<'orders' | 'payments' | 'cod'>('orders')
+  const view = preferredView === 'cod' && has('PAYMENTS.READ') ? 'cod' : preferredView === 'orders' && has('ORDERS.READ') ? 'orders' : 'payments'
   const [paymentId, setPaymentId] = useState<string | null>(null)
   const [ledgerRevision, setLedgerRevision] = useState(0)
   const [ledgerCount, setLedgerCount] = useState(0)
@@ -73,16 +75,18 @@ export default function PaymentsPage() {
   const [paymentAmount, setPaymentAmount] = useState('')
   const [isPaying, setIsPaying] = useState(false)
 
-  const fetchOrdersAndPayments = useCallback(async () => {
+  const fetchOrdersAndPayments = useCallback(async (silent = false) => {
     listRequest.current?.abort()
     const controller = new AbortController()
     listRequest.current = controller
-    setIsLoading(true)
+    if (!silent) setIsLoading(true)
     try {
       const res = await ordersApi.getOrders({ page, pageSize: 10, search: debouncedSearch, status: status || undefined, source: source || undefined, fromDate: fromDate || undefined, toDate: toDate || undefined }, controller.signal)
       if (controller.signal.aborted) return
       setOrders(res.items)
-      setPaymentSummaries({})
+      if (!silent) setPaymentSummaries({})
+      // The open dialog follows its order too: a delivery can complete it meanwhile.
+      setSelectedOrder((previous) => (previous ? res.items.find((o) => o.id === previous.id) ?? previous : previous))
       setTotalCount(res.totalCount)
       setTotalPages(res.totalPages)
       // Show the list while its per-order payment summaries load in parallel.
@@ -105,7 +109,7 @@ export default function PaymentsPage() {
       if (!controller.signal.aborted) setPaymentSummaries(newSummaries)
 
     } catch (err: any) {
-      if (!controller.signal.aborted) showToast(err.detail || 'Lỗi tải danh sách', 'error')
+      if (!controller.signal.aborted && !silent) showToast(err.detail || 'Lỗi tải danh sách', 'error')
     } finally {
       if (!controller.signal.aborted) setIsLoading(false)
     }
@@ -118,6 +122,8 @@ export default function PaymentsPage() {
     void Promise.resolve().then(() => { if (active) void fetchOrdersAndPayments() })
     return () => { active = false; listRequest.current?.abort() }
   }, [fetchOrdersAndPayments, search, debouncedSearch, view, has])
+
+  useAutoRefresh(() => (view === 'orders' && has('ORDERS.READ') && has('PAYMENTS.READ') && !isPaying && search === debouncedSearch ? fetchOrdersAndPayments(true) : undefined))
 
   const getPaymentStatus = (summary?: OrderPaymentsSummary): PaymentStatusLabel => {
     if (!summary) return 'Đang tải...'
@@ -184,13 +190,13 @@ export default function PaymentsPage() {
     <div className="max-w-[1600px] mx-auto flex flex-col gap-space-lg p-space-md">
 
       <BusinessReportCards kind="payments" searchResult={{ count: view === 'orders' ? totalCount : ledgerCount, unit: view === 'orders' ? 'đơn hàng' : 'phiếu thanh toán' }} />
-      <SectionTabs<'orders' | 'payments'> label="Xem thanh toán" active={view} onChange={setView}
+      <SectionTabs<'orders' | 'payments' | 'cod'> label="Xem thanh toán" active={view} onChange={setView}
         items={[
           ...(has('ORDERS.READ') && has('PAYMENTS.READ') ? [{ id: 'orders' as const, label: 'Theo đơn hàng' }] : []),
-          ...(has('PAYMENTS.READ') ? [{ id: 'payments' as const, label: 'Phiếu thanh toán' }] : []),
+          ...(has('PAYMENTS.READ') ? [{ id: 'payments' as const, label: 'Phiếu thanh toán' }, { id: 'cod' as const, label: 'Đối soát COD' }] : []),
         ]}
       />
-      {view === 'payments' ? has('PAYMENTS.READ') ? <PaymentsLedger revision={ledgerRevision} onSelect={setPaymentId} onCountChange={setLedgerCount} /> : <p className="text-sm text-slate-500">Bạn chưa được cấp quyền xem thanh toán.</p> : <>
+      {view === 'cod' ? <CodReconciliation /> : view === 'payments' ? has('PAYMENTS.READ') ? <PaymentsLedger revision={ledgerRevision} onSelect={setPaymentId} onCountChange={setLedgerCount} /> : <p className="text-sm text-slate-500">Bạn chưa được cấp quyền xem thanh toán.</p> : <>
 
       <ListToolbar search={{ value: search, onChange: (val) => { setSearch(val); setPage(1) }, placeholder: "Tìm theo mã đơn, SĐT..." }} onClear={() => { setSearch(''); setStatus(''); setSource(''); setFromDate(''); setToDate(''); setPage(1) }}>
         <FilterSelect label="Trạng thái đơn hàng" labelPlacement="inside" value={status} onChange={value => { setStatus(value as OrderStatus | ''); setPage(1) }} options={ORDER_STATUS_OPTIONS} />
@@ -390,6 +396,7 @@ export default function PaymentsPage() {
                 value={paymentAmount}
                 onChange={(e) => setPaymentAmount(e.target.value)}
               />
+              {Number(paymentAmount) > 0 && <p aria-live="polite" className="mt-1 text-sm font-medium tabular-nums text-on-surface-variant">= {formatVnd(Number(paymentAmount))}</p>}
             </div><div className="flex gap-2">
               <button
                 className="flex-1 py-2 bg-surface-container-high hover:bg-surface-container-highest text-sm font-bold rounded-lg border border-outline-variant transition-colors text-on-surface"

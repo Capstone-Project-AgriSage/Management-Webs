@@ -37,3 +37,21 @@
 
 .modal-panel.purchase-plan-detail-panel { max-width: 800px; }
 .modal-panel.purchase-plan-decision-panel { max-width: 620px; }
+
+.pos-dialog-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; width: 100%; }
+.delivery-progress { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 0; margin: 0; list-style: none; }
+.delivery-progress li { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 10px 6px; font-size: 12px; white-space: nowrap; border-radius: 8px; color: #64748b; background: #f1f5f9; }
+.delivery-progress li.is-active { background: #eaf7ee; color: #15803d; font-weight: 600; }
+.delivery-workflow-progress { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); list-style: none; padding: 0; margin: 0; gap: 6px; }
+.delivery-workflow-progress li { display: flex; justify-content: center; align-items: center; gap: 4px; border-radius: 8px; background: #f1f5f9; padding: 9px 4px; font-size: 12px; white-space: nowrap; color: #64748b; }
+.delivery-workflow-progress li.is-active { background: #eaf7ee; color: #15803d; font-weight: 600; }
+.delivery-detail-panel .modal-header { padding-bottom: 16px; }
+.delivery-detail-panel { max-width: 680px; }
+.delivery-detail-panel .modal-footer > .pos-dialog-actions { justify-content: space-between; }
+@media (max-width: 639px) {
+  .pos-workflow-modal .modal-footer button { flex: 1 1 auto; }
+  .delivery-progress li { font-size: 11px; padding-inline: 3px; }
+  .delivery-workflow-progress li { font-size: 10px; padding-inline: 2px; }
+  .delivery-detail-panel .modal-footer .ml-auto { flex: 1; min-width: 0; }
+  .delivery-detail-panel .modal-footer button { font-size: 12px; padding-inline: 10px; }
+}

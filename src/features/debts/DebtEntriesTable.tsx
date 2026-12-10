@@ -1,7 +1,8 @@
 import EmptyTableRow from '@/components/ui/EmptyTableRow'
 import StatusBadge from '@/components/ui/StatusBadge'
 import RowActionsMenu from '@/components/ui/RowActionsMenu'
-import type { DebtEntryListItem } from '@/api/debtApi'
+import type { DebtEntryListItem, DebtExtensionRequest } from '@/api/debtApi'
+import { CalendarClock, MessageSquareWarning } from 'lucide-react'
 import { formatVnd } from '@/utils/money'
 import { debtStatusLabel, DEBT_SOURCE_LABEL, formatDay, label } from '@/utils/creditLabels'
 import { DueStateBadge, EntryFlags, OriginalDue, SeasonPair } from './DebtSeasonBits'
@@ -15,10 +16,37 @@ interface DebtEntriesTableProps {
   /** F3.23: the customer's latest reminder, under the customer ("Cần quyết định"). */
   showLastFollowUp?: boolean
   compact?: boolean
+  /** Open requests from the farmers to extend an entry, by entry id: the entry gets a tag. */
+  extensionRequests?: Record<string, DebtExtensionRequest>
   onOpen: (entry: DebtEntryListItem) => void
 }
 
-export default function DebtEntriesTable({ entries, loading, showCustomer = true, showLastFollowUp = false, compact = false, onOpen }: DebtEntriesTableProps) {
+/** The farmer disputed this entry and the store has not settled it yet. It is easy to miss as a plain status word. */
+function DisputeTag({ entry }: { entry: DebtEntryListItem }) {
+  if (entry.status !== 'DISPUTED') return null
+  return (
+    <span className="mt-1 inline-flex items-center gap-1 rounded-full border border-amber-400 bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-950">
+      <MessageSquareWarning size={11} aria-hidden="true" />
+      Khách khiếu nại · cần xử lý
+    </span>
+  )
+}
+
+/** The farmer asked for more time on this entry and the store has not answered yet. */
+function ExtensionTag({ request }: { request?: DebtExtensionRequest }) {
+  if (!request) return null
+  return (
+    <span
+      className="mt-1 inline-flex items-center gap-1 rounded-full border border-sky-300 bg-sky-50 px-2 py-0.5 text-[11px] font-semibold text-sky-900"
+      title={`Khách xin gia hạn ngày ${formatDay(request.requestedAt)}: ${request.note}`}
+    >
+      <CalendarClock size={11} aria-hidden="true" />
+      Xin gia hạn · chờ trả lời
+    </span>
+  )
+}
+
+export default function DebtEntriesTable({ entries, loading, showCustomer = true, showLastFollowUp = false, compact = false, extensionRequests, onOpen }: DebtEntriesTableProps) {
   if (compact) return <div className="debt-entries-list px-4">
     {loading && !entries.length ? <p role="status" className="py-6 text-center text-sm text-slate-500">Đang tải khoản nợ…</p>
       : !entries.length ? <p className="py-6 text-center text-sm text-slate-500">Không có khoản nợ nào.</p>
@@ -37,6 +65,8 @@ export default function DebtEntriesTable({ entries, loading, showCustomer = true
         </div>
         <p className="mt-2 text-xs text-slate-500">Nợ gốc <span className="tabular-nums">{formatVnd(entry.originalAmount)}</span> · Đã trả <span className="tabular-nums">{formatVnd(entry.totalPaid)}</span> · {debtStatusLabel(entry)}</p>
         <EntryFlags entry={entry} />
+        <DisputeTag entry={entry} />
+        <ExtensionTag request={extensionRequests?.[entry.id]} />
       </li>)}</ul>}
   </div>
   const cols = showCustomer ? 9 : 8
@@ -88,6 +118,8 @@ export default function DebtEntriesTable({ entries, loading, showCustomer = true
                   <div className="mt-1"><DueStateBadge state={e.dueState} /></div>
                   {e.isOverdue && <div className="text-xs font-semibold text-rose-600">{e.dueState === 'OVERDUE' ? `Trễ ${e.overdueDays} ngày` : `Quá hạn ${e.overdueDays} ngày`}</div>}
                   <EntryFlags entry={e} />
+                  <DisputeTag entry={e} />
+                  <ExtensionTag request={extensionRequests?.[e.id]} />
                 </td>
                 <td className="py-3 px-3 text-center">
                   <StatusBadge label={debtStatusLabel(e)} />

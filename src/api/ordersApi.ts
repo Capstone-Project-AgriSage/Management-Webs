@@ -21,7 +21,7 @@ export interface CreateOrderRequest {
   customerName?: string | null
   customerPhone?: string | null
   note?: string | null
-  settlementType: 'FULL_PAYMENT' | 'CREDIT'
+  settlementType: 'FULL_PAYMENT' | 'CREDIT' | 'COD'
   fulfillmentType: 'PICKUP' | 'DELIVERY'
   addressId?: Uuid | null
   deliveryAddress?: DeliveryAddressRequest | null

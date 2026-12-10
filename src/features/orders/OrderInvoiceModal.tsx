@@ -42,7 +42,7 @@ function InvoiceDocument({ invoice }: { invoice: InvoiceResponse }) {
         <div><dt>Ngày bán</dt><dd>{vnDateTime(order.completedAt ?? order.createdAt)}</dd></div>
         <div><dt>Khách hàng</dt><dd>{order.customerName || 'Khách lẻ'}</dd></div>
         {order.customerPhone && <div><dt>Điện thoại</dt><dd>{order.customerPhone}</dd></div>}
-        <div><dt>Thanh toán</dt><dd>{order.settlementType === 'CREDIT' ? 'Mua chịu' : 'Trả đủ'}</dd></div>
+        <div><dt>Thanh toán</dt><dd>{order.settlementType === 'CREDIT' ? 'Mua chịu' : order.settlementType === 'COD' ? 'Thanh toán khi nhận hàng (COD)' : 'Trả đủ'}</dd></div>
         <div><dt>Nhân viên lập</dt><dd>{cashierName}</dd></div>
       </dl>
       <table className="sales-invoice-lines">

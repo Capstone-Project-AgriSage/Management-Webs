@@ -21,26 +21,27 @@ interface SaleResultProps {
 export default function SaleResult({ result, printOnComplete, onOpenOrder, onNew }: SaleResultProps) {
   const { order } = result
   const sale = result.kind === 'SALE'
+  const completed = order.status === 'COMPLETED'
   const { has } = usePermission()
   const [savedInvoice, setSavedInvoice] = useState('')
   const [invoiceError, setInvoiceError] = useState('')
   useEffect(() => {
-    if (!sale || !has('INVOICES.READ') || !has('INVOICES.CREATE')) return
+    if (!completed || !has('INVOICES.READ') || !has('INVOICES.CREATE')) return
     let active = true
     invoicesApi.ensureForOrder(order.id, true).then(value => { if (active) setSavedInvoice(value.invoiceNumber) })
       .catch(error => { if (active) setInvoiceError(describeError(error, 'Chưa lưu được hóa đơn. Mở hóa đơn để thử lại.')) })
     return () => { active = false }
-  }, [order.id, sale, has])
-  const [invoice, setInvoice] = useState<{ autoPrint: boolean } | null>(() => sale && printOnComplete ? { autoPrint: true } : null)
+  }, [order.id, completed, has])
+  const [invoice, setInvoice] = useState<{ autoPrint: boolean } | null>(() => completed && printOnComplete ? { autoPrint: true } : null)
   return (
     <>
       <div className="flex flex-col h-full z-10" role="status" aria-live="polite" aria-label="Kết quả bán hàng">
         <div className="flex-1 overflow-y-auto p-6">
           <div className="flex flex-col items-center text-center gap-2 mb-6">
             <CheckCircle2 size={44} className="text-emerald-600" />
-            <h2 className="text-lg font-bold text-on-surface">{sale ? 'Đã bán và thu tiền' : 'Đã tạo đơn hàng'}</h2>
+            <h2 className="text-lg font-bold text-on-surface">{completed ? 'Đã hoàn tất bán hàng' : 'Đã lưu đơn chờ xử lý'}</h2>
             <p className="text-sm text-on-surface-variant">
-              {sale
+              {completed
                 ? 'Đơn đã hoàn thành, hàng đã xuất kho.'
                 : order.settlementType === 'CREDIT'
                   ? 'Đơn mua chịu đang chờ xác nhận. Xác nhận đơn sẽ giữ hạn mức của khách.'
@@ -51,7 +52,7 @@ export default function SaleResult({ result, printOnComplete, onOpenOrder, onNew
             {[
               ['Mã đơn', order.orderNumber],
               ['Khách', order.customerName || 'Khách lẻ'],
-              ['Thanh toán', order.settlementType === 'CREDIT' ? `Mua chịu${order.creditTermDays ? ` · ${order.creditTermDays} ngày` : ''}` : 'Trả đủ'],
+              ['Thanh toán', order.settlementType === 'CREDIT' ? `Mua chịu${order.creditTermDays ? ` · ${order.creditTermDays} ngày` : ''}` : order.settlementType === 'COD' ? 'Thanh toán khi nhận hàng (COD)' : 'Trả đủ'],
               ['Nhận hàng', order.fulfillmentType === 'DELIVERY' ? 'Giao tận nơi' : 'Tại quầy'],
               ...(sale ? [['Mã thanh toán', result.payment.paymentNumber]] : []),
             ].map(([k, v]) => (
@@ -78,18 +79,18 @@ export default function SaleResult({ result, printOnComplete, onOpenOrder, onNew
           {invoiceError && <p role="alert" className="mt-4 text-sm text-amber-800">Đơn đã bán thành công. {invoiceError} Bạn có thể mở hóa đơn để thử lại.</p>}
         </div>
         <div className="p-5 border-t border-outline-variant grid grid-cols-2 gap-3">
-          {sale && <PermissionAction codes={['INVOICES.READ']}><button type="button" onClick={() => setInvoice({ autoPrint: false })} className="col-span-2 h-11 rounded-xl border border-primary text-primary font-semibold text-sm hover:bg-primary/5 flex items-center justify-center gap-2">
+          {completed && <PermissionAction codes={['INVOICES.READ']}><button type="button" onClick={() => setInvoice({ autoPrint: false })} className="col-span-2 h-11 rounded-xl border border-primary text-primary font-semibold text-sm hover:bg-primary/5 flex items-center justify-center gap-2">
             <ReceiptText size={18} /> Xem / In hóa đơn
           </button></PermissionAction>}
           <button type="button" onClick={() => onOpenOrder(order.id)} className="h-11 rounded-xl border border-outline-variant font-semibold text-sm hover:bg-surface-container">
-            {sale ? 'Xem đơn' : 'Mở đơn để xử lý'}
+            {completed ? 'Xem đơn' : 'Mở đơn để xử lý'}
           </button>
           <button type="button" onClick={onNew} className="h-11 rounded-xl bg-primary text-on-primary font-semibold text-sm hover:bg-primary/90">
             Soạn đơn mới
           </button>
         </div>
       </div>
-      {invoice && result.kind === 'SALE' && <OrderInvoiceModal
+      {invoice && completed && <OrderInvoiceModal
         orderId={order.id}
         autoPrint={invoice.autoPrint}
         onClose={() => setInvoice(null)}

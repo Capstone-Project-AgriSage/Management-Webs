@@ -1,3 +1,4 @@
+import { useAutoRefresh } from '@/hooks/useAutoRefresh'
 import { debtAmountProblem, dueDateProblem, latestDebtDay } from '@/utils/debtLimits'
 import { describeError } from '@/api/client'
 import PermissionAction from '@/components/auth/PermissionAction'
@@ -66,11 +67,12 @@ export default function DebtEntryModal({ entryId, onClose, onChanged }: DebtEntr
   const loadExtension = (id: string) =>
     debtApi.getExtensionRequests({ debtEntryId: id, status: 'PENDING' }).then((list) => setExtension(list[0] ?? null)).catch(() => setExtension(null))
 
-  const load = async (id: string) => {
+  const load = async (id: string, silent = false) => {
     try {
       setEntry(await debtApi.getEntry(id))
       void loadExtension(id)
     } catch (err) {
+      if (silent) return
       showToast(errorText(err, 'Không tải được khoản nợ'), 'error')
       onClose()
     }
@@ -83,6 +85,8 @@ export default function DebtEntryModal({ entryId, onClose, onChanged }: DebtEntr
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [entryId])
+
+  useAutoRefresh(() => (entryId && entry && !busy ? load(entryId, true) : undefined))
 
   const closed = entry ? ['PAID', 'CANCELLED'].includes(entry.status) : true
   const disputed = entry?.status === 'DISPUTED'
@@ -118,7 +122,7 @@ export default function DebtEntryModal({ entryId, onClose, onChanged }: DebtEntr
         description: `Nhập số tiền cần GIẢM (tối đa ${formatVnd(entry.outstandingAmount)}). Muốn tăng nợ thì tạo khoản nợ thủ công.`,
         fields: [
           REASON_CODE_FIELD,
-          { key: 'amount', label: 'Số tiền giảm (đ)', type: 'number', required: true, min: '0.01', step: '0.01', max: String(entry.outstandingAmount), check: (v) => debtAmountProblem(v, entry.outstandingAmount) },
+          { key: 'amount', label: 'Số tiền giảm (đ)', type: 'money', required: true, min: '1', max: String(entry.outstandingAmount), check: (v) => debtAmountProblem(v, entry.outstandingAmount) },
           { key: 'reason', label: 'Lý do', type: 'textarea', required: true },
         ],
         submitLabel: 'Điều chỉnh',
@@ -249,7 +253,22 @@ export default function DebtEntryModal({ entryId, onClose, onChanged }: DebtEntr
             )}
             {!canManage && <p className="basis-full text-xs text-slate-500">Giảm hoặc hủy khoản nợ do Chủ cửa hàng thực hiện.</p>}
           </div>
-        )}{extension && (
+        )}{disputed && (() => {
+          // The farmer's own words are the newest DISPUTE in the history; the store reads them before it answers.
+          const dispute = [...entry.actions].reverse().find((a) => a.actionType === 'DISPUTE')
+          return (
+            <div className="px-5 py-3 border-b border-amber-300 bg-amber-50 space-y-1.5" role="status">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <strong className="text-sm text-amber-950">Khách khiếu nại khoản nợ này</strong>
+                {dispute && <span className="text-xs text-amber-900">{formatDayTime(dispute.createdAt)}</span>}
+              </div>
+              <p className="text-sm text-slate-900">{dispute?.reason ?? 'Khoản nợ đang ở trạng thái khiếu nại.'}</p>
+              <p className="text-xs text-slate-600">
+                Xem lại phiếu giao rồi chọn <strong>Giữ nguyên</strong> (số nợ đúng) hoặc <strong>Điều chỉnh giảm</strong> (do Chủ cửa hàng). Trong lúc chờ, máy ngừng nhắc nợ khoản này.
+              </p>
+            </div>
+          )
+        })()}{extension && (
           <div className="px-5 py-3 border-b border-sky-200 bg-sky-50 space-y-2" role="status">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <strong className="text-sm text-sky-900">Khách xin gia hạn khoản nợ này</strong>

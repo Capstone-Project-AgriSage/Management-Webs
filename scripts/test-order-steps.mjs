@@ -1,15 +1,14 @@
 import assert from 'node:assert/strict'
 import { pathToFileURL } from 'node:url'
 
-// Order detail, steps walked in order (FE_GUIDE_FLOW_1 M5, 2026-11-30): a step bar and ONE main button, the next step;
-// "Sẵn sàng giao" or a hand-over button never shows before its turn; a delivery appointment cannot be in the past.
+// Order detail: four delivery phases and one main action; preparation + assignment replace the old manual preparing/ready steps.
 // Every /api request is mocked; no backend is called.
 const { chromium } = await import(process.env.UI_PLAYWRIGHT_MODULE ? pathToFileURL(process.env.UI_PLAYWRIGHT_MODULE).href : 'playwright')
 const browser = await chromium.launch({ headless: true, channel: process.env.UI_BROWSER_CHANNEL || 'msedge' })
 const base = process.env.UI_TEST_URL || 'http://127.0.0.1:5175'
 const failures = []
 const permissions = ['ORDERS.READ', 'ORDERS.CONFIRM', 'ORDERS.START_PREPARING', 'ORDERS.MARK_READY', 'ORDERS.PICKUP', 'ORDERS.CANCEL',
-  'ORDERS.UPDATE', 'ORDERS.CANCEL_REMAINING', 'DELIVERIES.CREATE', 'DELIVERIES.READ', 'PAYMENTS.RECEIVE_CASH', 'PAYMENTS.READ']
+  'ORDERS.UPDATE', 'ORDERS.CANCEL_REMAINING', 'DELIVERIES.CREATE', 'DELIVERIES.READ', 'DELIVERIES.ASSIGN', 'PAYMENTS.RECEIVE_CASH', 'PAYMENTS.READ']
 const time = '2026-11-30T03:00:00Z'
 const paged = items => ({ items, page: 1, pageSize: 10, totalCount: items.length, totalPages: 1 })
 
@@ -29,7 +28,7 @@ const order = (id, status, extra = {}) => ({
 async function session(orders, { paid = {}, deliveries = {}, viewport = { width: 1440, height: 1000 } } = {}) {
   const context = await browser.newContext({ viewport })
   await context.addInitScript(() => localStorage.setItem('agrisage_token', 'order-steps-test'))
-  const state = { orders: structuredClone(orders), paid, deliveries, requests: [] }
+  const state = { orders: structuredClone(orders), paid, deliveries, requests: [], holdDetail: false, releaseDetail: null }
   await context.route('**/api/**', async route => {
     const req = route.request()
     const url = new URL(req.url())
@@ -44,7 +43,10 @@ async function session(orders, { paid = {}, deliveries = {}, viewport = { width:
     if (path === '/api/me/permissions') return json({ permissions })
     if (path.endsWith('/unread-count')) return json({ count: 0 })
     if (path === '/api/me/notifications') return json(paged([]))
-    if (path === '/api/orders') return json(paged(state.orders.map(o => ({ ...o, items: [] }))))
+    if (path === '/api/deliveries/drivers') return json([{ userId:'driver-1', fullName:'Tài xế A' }])
+    const fefo = path.match(/^\/api\/orders\/([^/]+)\/fefo-suggestions$/)
+    if (fefo) return json({ orderId:fefo[1], items:[] })
+    if (path === '/api/orders') return json(paged(state.orders.map(({ items, ...summary }) => summary)))
     const step = path.match(/^\/api\/orders\/([^/]+)\/(start-preparing|mark-ready)$/)
     if (step && method === 'POST') {
       const o = state.orders.find(x => x.id === step[1])
@@ -59,13 +61,17 @@ async function session(orders, { paid = {}, deliveries = {}, viewport = { width:
       if (body.scheduledAt && new Date(body.scheduledAt).getTime() < Date.now() - 5 * 60000) {
         return json({ title: 'One or more validation errors occurred.', status: 400, errors: { scheduledAt: ['The delivery appointment cannot be in the past.'] } }, 400)
       }
-      return json({ id: 'dl-new', deliveryNumber: 'DL-NEW', status: 'DRAFT', items: [] }, 201)
+      const note = { id:'dl-new', orderId:body.orderId, deliveryNumber:'DL-NEW', status:'ASSIGNED', scheduledAt:body.scheduledAt,note:body.note,assignedTo:{ userId:body.assignedToUserId, fullName:'Tài xế A' }, items:body.items.map(i=>({ ...i,id:'di-new',plannedBaseQuantity:i.plannedQuantity*25,deliveredBaseQuantity:0,cancelledBaseQuantity:0,remainingBaseQuantity:i.plannedQuantity*25,allocations:[] })) }
+      state.deliveries[body.orderId]=[note]; return json(note,201)
     }
     const one = path.match(/^\/api\/orders\/([^/]+)(\/payments)?$/)
     if (one) {
       const o = state.orders.find(x => x.id === one[1])
       if (!o) return json({ title: 'Not found' }, 404)
-      if (!one[2]) return json(o)
+      if (!one[2]) {
+        if (state.holdDetail) await new Promise(resolve => { state.releaseDetail = resolve; state.detailWaiter?.() })
+        return json(o)
+      }
       const paidAmount = state.paid[o.id] ?? 0
       return json({ orderId: o.id, orderTotal: o.totalAmount, paidAmount, availablePrepayment: paidAmount, consumedPrepayment: 0,
         remainingToPay: Math.max(0, o.totalAmount - paidAmount), payments: [], refunds: [] })
@@ -95,14 +101,48 @@ const pad = n => String(n).padStart(2, '0')
 const dayText = offset => { const d = new Date(Date.now() + offset * 86400000); return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}` }
 
 {
+  const { context, page, state } = await session([order('summary', 'PREPARING', { settlementType:'COD' })])
+  await check('opening a summary without items waits for detail and closing ignores a late response', async () => {
+    state.holdDetail = true
+    await page.goto(`${base}/agent/orders`)
+    let detailWaiting=new Promise(resolve=>{state.detailWaiter=resolve})
+    await page.getByText('OD-summary',{exact:true}).click()
+    await detailWaiting
+    await dialog(page).waitFor()
+    assert.equal(await page.getByText('Unexpected Application Error!',{exact:true}).count(),0)
+    assert.equal(await primary(page).count(),0,'Do not derive fulfillment actions from a list summary')
+    await page.waitForFunction(() => document.querySelector('[role="dialog"]') !== null)
+    assert.ok(state.releaseDetail)
+    state.holdDetail=false;state.releaseDetail()
+    await dialog(page).getByTestId('order-steps').waitFor()
+    await dialog(page).getByText('Phân NPK',{exact:false}).waitFor()
+    await page.keyboard.press('Escape')
+    state.holdDetail=true;state.releaseDetail=null
+    detailWaiting=new Promise(resolve=>{state.detailWaiter=resolve})
+    await page.getByText('OD-summary',{exact:true}).click()
+    await detailWaiting
+    await dialog(page).waitFor()
+    await page.keyboard.press('Escape')
+    assert.ok(state.releaseDetail)
+    const response=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/orders/summary')
+    state.holdDetail=false;state.releaseDetail()
+    await (await response).finished()
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))))
+    await page.getByText('OD-summary',{exact:true}).waitFor()
+    assert.equal(await dialog(page).count(),0,'A late detail response must not reopen a closed dialog')
+  })
+  await context.close()
+}
+
+{
   const { context, page } = await session([order('1', 'PENDING_CONFIRMATION')])
   await check('an unpaid order paid in full starts with "Thanh toán": the only main button takes the cash', async () => {
     await open(page, '1')
-    assert.match(await current(page), /Thanh toán/)
+    assert.match(await current(page), /Xác nhận/)
     assert.equal(await primary(page).count(), 1)
     assert.match(await primary(page).textContent(), /Thu tiền tại quầy/)
     await absent(page, 'Xác nhận đơn')
-    await dialog(page).getByText('Bước tiếp theo: thu đủ tiền, rồi xác nhận đơn.').waitFor()
+    await dialog(page).getByText('Chờ thanh toán được hệ thống xác minh để giữ hàng.').waitFor()
   })
   await context.close()
 }
@@ -112,7 +152,7 @@ const dayText = offset => { const d = new Date(Date.now() + offset * 86400000); 
   await check('once paid, the next step is "Xác nhận đơn" and "Thanh toán" is ticked', async () => {
     await open(page, '2')
     assert.match(await current(page), /Xác nhận/)
-    assert.equal(await dialog(page).locator('[data-state="done"]').count(), 1)
+    assert.equal(await dialog(page).locator('[data-state="done"]').count(), 0)
     assert.match(await primary(page).textContent(), /Xác nhận đơn/)
     await absent(page, 'Thu tiền tại quầy')
   })
@@ -132,22 +172,15 @@ const dayText = offset => { const d = new Date(Date.now() + offset * 86400000); 
 
 {
   const { context, page, state } = await session([order('4', 'CONFIRMED')], { paid: { '4': 200000 } })
-  await check('a confirmed order walks "Bắt đầu chuẩn bị" → "Sẵn sàng giao" → "Lập phiếu giao hàng", one at a time', async () => {
+  await check('a confirmed order opens integrated preparation without manual preparing/ready posts', async () => {
     await open(page, '4')
     assert.match(await current(page), /Chuẩn bị/)
-    assert.match(await primary(page).textContent(), /Bắt đầu chuẩn bị/)
-    await absent(page, 'Sẵn sàng giao')
-    await absent(page, 'Lập phiếu giao hàng')
-    await primary(page).click()
-    await dialog(page).getByRole('button', { name: 'Sẵn sàng giao' }).waitFor()
-    assert.match(await current(page), /Sẵn sàng/)
+    assert.match(await primary(page).textContent(), /Chuẩn bị & giao hàng/)
     await absent(page, 'Bắt đầu chuẩn bị')
-    await absent(page, 'Lập phiếu giao hàng')
+    await absent(page, 'Sẵn sàng giao')
     await primary(page).click()
-    await dialog(page).getByRole('button', { name: 'Lập phiếu giao hàng' }).waitFor()
-    assert.match(await current(page), /Giao hàng/)
-    const steps = state.requests.filter(r => r.method === 'POST').map(r => r.path)
-    assert.deepEqual(steps, ['/api/orders/4/start-preparing', '/api/orders/4/mark-ready'])
+    await page.getByRole('heading',{name:'Chuẩn bị & giao hàng'}).waitFor()
+    assert.equal(state.requests.some(r => /start-preparing|mark-ready/.test(r.path)), false)
   })
   await context.close()
 }
@@ -157,13 +190,13 @@ const dayText = offset => { const d = new Date(Date.now() + offset * 86400000); 
   await check('a past day offers no time and cannot be sent; a day without a time asks for one', async () => {
     await open(page, '5')
     await primary(page).click()
-    const form = page.getByRole('dialog').filter({ hasText: 'Lập phiếu giao hàng #OD-5' })
-    await form.getByLabel('Hẹn giao lúc', { exact: true }).fill(dayText(-1))
-    await form.getByTestId('schedule-error').getByText('Chọn giờ hẹn').waitFor()
-    assert.equal(await form.getByRole('button', { name: 'Lập phiếu giao' }).isDisabled(), true)
-    const hours = form.getByLabel('Hẹn giao lúc (giờ)')
+    const form = page.getByRole('dialog').filter({ has:page.getByRole('heading',{name:'Chuẩn bị & giao hàng'}) })
+    await form.getByLabel('Ngày giờ giao dự kiến', { exact: true }).fill(dayText(-1))
+    await form.getByRole('alert').filter({ hasText:'Chọn giờ hẹn' }).waitFor()
+    assert.equal(await form.getByRole('button', { name: 'Lưu phân công' }).isDisabled(), true)
+    const hours = form.getByLabel('Ngày giờ giao dự kiến (giờ)')
     assert.equal(await hours.locator('option:not([value=""]):not([disabled])').count(), 0, 'no hour of a past day can be picked')
-    assert.equal(await form.getByLabel('Hẹn giao lúc (phút)').isDisabled(), true, 'minutes wait for an hour')
+    assert.equal(await form.getByLabel('Ngày giờ giao dự kiến (phút)').isDisabled(), true, 'minutes wait for an hour')
     assert.equal(state.requests.some(r => r.path === '/api/deliveries' && r.method === 'POST'), false)
   })
   await context.close()
@@ -174,17 +207,17 @@ const dayText = offset => { const d = new Date(Date.now() + offset * 86400000); 
   await check('"Hôm nay" / "Ngày mai" pick only the day; hour 07–19 and minute 00/15/30/45 come from lists', async () => {
     await open(page, '10')
     await primary(page).click()
-    const form = page.getByRole('dialog').filter({ hasText: 'Lập phiếu giao hàng #OD-10' })
-    const day = form.getByLabel('Hẹn giao lúc', { exact: true })
-    const hours = form.getByLabel('Hẹn giao lúc (giờ)')
-    const minutes = form.getByLabel('Hẹn giao lúc (phút)')
-    const submit = form.getByRole('button', { name: 'Lập phiếu giao' })
+    const form = page.getByRole('dialog').filter({ has:page.getByRole('heading',{name:'Chuẩn bị & giao hàng'}) })
+    const day = form.getByLabel('Ngày giờ giao dự kiến', { exact: true })
+    const hours = form.getByLabel('Ngày giờ giao dự kiến (giờ)')
+    const minutes = form.getByLabel('Ngày giờ giao dự kiến (phút)')
+    const submit = form.getByRole('button', { name: 'Lưu phân công' })
 
     await form.getByRole('button', { name: 'Ngày mai' }).click()
     assert.equal(await day.inputValue(), dayText(1))
     assert.equal(await form.getByRole('button', { name: 'Ngày mai' }).getAttribute('aria-pressed'), 'true')
     assert.equal(await hours.inputValue(), '', 'no time is filled in for the user')
-    await form.getByTestId('schedule-error').getByText('Chọn giờ hẹn').waitFor()
+    await form.getByRole('alert').filter({ hasText:'Chọn giờ hẹn' }).waitFor()
     assert.equal(await submit.isDisabled(), true)
     assert.deepEqual(await hours.locator('option:not([value=""])').evaluateAll(o => o.map(x => x.value)),
       ['07', '08', '09', '10', '11', '12', '13', '14', '15', '16', '17', '18', '19'])
@@ -194,7 +227,7 @@ const dayText = offset => { const d = new Date(Date.now() + offset * 86400000); 
     assert.equal(await minutes.inputValue(), '00', 'an hour starts on the full hour')
     assert.deepEqual(await minutes.locator('option').evaluateAll(o => o.map(x => x.value)), ['00', '15', '30', '45'])
     await minutes.selectOption('30')
-    assert.equal(await form.getByTestId('schedule-error').count(), 0)
+    assert.equal(await form.getByRole('alert').count(), 0)
     await hours.selectOption('19')
     assert.equal(await minutes.inputValue(), '00', '19:00 is the last slot')
     assert.deepEqual(await minutes.locator('option:not([disabled])').evaluateAll(o => o.map(x => x.value)), ['00'])
@@ -216,8 +249,9 @@ const dayText = offset => { const d = new Date(Date.now() + offset * 86400000); 
     await form.getByRole('button', { name: 'Ngày mai' }).click()
     if (await hours.inputValue() === '') await hours.selectOption('14')
     await minutes.selectOption('30')
+    await form.getByRole('combobox',{name:'Tài xế phụ trách'}).selectOption('driver-1')
     await submit.click()
-    await page.getByText('Đã lập phiếu giao DL-NEW', { exact: false }).waitFor()
+    await form.getByText('Đã lưu phân công. Hàng vẫn đang giữ trong kho, chưa xuất kho.', { exact:true }).waitFor()
     const sent = state.requests.find(r => r.path === '/api/deliveries' && r.method === 'POST')
     const tomorrow = new Date(Date.now() + 86400000)
     tomorrow.setHours(14, 30, 0, 0)
@@ -232,7 +266,7 @@ const dayText = offset => { const d = new Date(Date.now() + offset * 86400000); 
   const { context, page } = await session([order('6', 'READY_FOR_FULFILLMENT')], { paid: { '6': 200000 }, deliveries: { '6': [planned] } })
   await check('when every pack is already on a delivery note, there is no main button, only where to follow it', async () => {
     await open(page, '6')
-    await dialog(page).getByText('Đã lập phiếu cho toàn bộ hàng, theo dõi ở các phiếu giao bên dưới.').waitFor()
+    await dialog(page).getByText('Theo dõi các phiếu giao bên dưới; đơn tự hoàn tất khi giao đủ hàng.').waitFor()
     assert.equal(await primary(page).count(), 0)
   })
   await context.close()
@@ -242,7 +276,7 @@ const dayText = offset => { const d = new Date(Date.now() + offset * 86400000); 
   const { context, page } = await session([order('7', 'READY_FOR_FULFILLMENT', { fulfillmentType: 'PICKUP' })], { paid: { '7': 200000 } })
   await check('a pickup order ready for the customer offers "Giao hàng tại quầy"', async () => {
     await open(page, '7')
-    assert.match(await current(page), /Nhận tại quầy/)
+    assert.match(await current(page), /Bàn giao/)
     assert.match(await primary(page).textContent(), /Giao hàng tại quầy/)
   })
   await context.close()
@@ -252,7 +286,7 @@ const dayText = offset => { const d = new Date(Date.now() + offset * 86400000); 
   const { context, page } = await session([order('8', 'CANCELLED')])
   await check('a cancelled order shows no step to do', async () => {
     await open(page, '8')
-    await dialog(page).getByText('Đơn đã hủy, không còn bước nào.').waitFor()
+    await dialog(page).getByText('Đơn đã hủy.').waitFor()
     assert.equal(await primary(page).count(), 0)
     assert.equal(await dialog(page).locator('[aria-current="step"]').count(), 0)
   })

@@ -1,3 +1,4 @@
+import { useAutoRefresh } from '@/hooks/useAutoRefresh'
 import { useExchangeEligibility } from '@/features/exchanges/useExchangeEligibility'
 import { usePermission } from '@/context/PermissionContext'
 import ListToolbar from '@/components/ui/ListToolbar'
@@ -9,7 +10,7 @@ import ModalLayout from '@/components/ui/ModalLayout'
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Plus, Receipt, Clock, PackageCheck, CheckCircle, Phone, StickyNote, Pencil, ArrowRight, ArrowLeftRight, ClipboardList, Truck } from 'lucide-react';
+import { Plus, Receipt, Clock, PackageCheck, CheckCircle, Phone, StickyNote, Pencil, ArrowRight, ArrowLeftRight, Truck } from 'lucide-react';
 import { usePageHeader } from '@/context/PageHeaderContext';
 import { useToast } from '@/context/ToastContext';
 import RowActionsMenu from '@/components/ui/RowActionsMenu'
@@ -20,6 +21,7 @@ import Pagination from '@/components/ui/Pagination'
 
 import StatusBadge from '@/components/ui/StatusBadge'
 import { formatVnd } from '@/utils/money';
+import { describeApiError } from '@/utils/apiError'
 
 import BusinessReportCards from '@/features/agent/reports/BusinessReportCards'
 import { ordersApi } from '@/api/ordersApi';
@@ -27,12 +29,13 @@ import { paymentsApi } from '@/api/paymentsApi';
 import type { OrderResponse, OrderStatus } from '@/api/types';
 import type { OrderPaymentsSummary } from '@/api/paymentsApi';
 import { deliveriesApi, type DeliveryListItem, type DeliveryResponse } from '@/api/deliveriesApi';
-import { ApiError } from '@/api/client';
 import { DELIVERY_STATUS_LABEL, formatDate, labelOf } from '@/utils/deliveryLabels';
 import { useRoleBase } from '@/utils/creditLabels';
 import { NEW_ORDER_EVENT } from '@/features/alerts/alertStore';
 import OrderEditModal from './OrderEditModal'
 import ConfirmOrderModal from './ConfirmOrderModal'
+import PreparationModal from './PreparationModal'
+import { counterSalesApi } from '@/api/counterSalesApi'
 import PickupModal from './PickupModal'
 import OrderInvoiceModal from './OrderInvoiceModal'
 import OrderStepBar from './OrderStepBar'
@@ -50,9 +53,10 @@ const PRIMARY_BUTTON = 'order-detail-button bg-primary text-on-primary hover:bg-
 
 const STATUS_MAP: Record<OrderStatus, string> = {
   PENDING_CONFIRMATION: 'Chờ xác nhận',
-  CONFIRMED: 'Đã xác nhận',
+  CONFIRMED: 'Đang chuẩn bị',
   PREPARING: 'Đang chuẩn bị',
-  READY_FOR_FULFILLMENT: 'Sẵn sàng giao',
+  OUT_FOR_DELIVERY: 'Đang giao',
+  READY_FOR_FULFILLMENT: 'Đang chuẩn bị',
   PARTIALLY_FULFILLED: 'Giao một phần',
   COMPLETED: 'Hoàn thành',
   CANCELLED: 'Đã hủy',
@@ -62,6 +66,8 @@ const STATUS_MAP: Record<OrderStatus, string> = {
 /** Payment state of a list row, derived from GET /api/orders/{id}/payments (the list itself has no payment fields). */
 function paymentBadge(order: OrderResponse, p: OrderPaymentsSummary | undefined): { label: string; className: string } {
   if (!p) return { label: '…', className: 'bg-slate-50 text-slate-400 border-slate-200' }
+  const refunded = p.refunds?.filter(r => r.status === 'COMPLETED').reduce((sum, r) => sum + r.amount, 0) ?? 0
+  if (refunded > 0) return { label: refunded >= p.paidAmount ? 'Đã hoàn tiền' : 'Hoàn tiền một phần', className: 'bg-amber-50 text-amber-800 border-amber-200' }
   if (p.refunds?.some((r) => r.status === 'PENDING')) return { label: 'Cần hoàn tiền', className: 'bg-rose-50 text-rose-700 border-rose-200' }
   if (order.settlementType === 'CREDIT' && p.paidAmount === 0) return { label: 'Mua chịu', className: 'bg-violet-50 text-violet-700 border-violet-200' }
   if (p.paidAmount === 0) return { label: 'Chưa thanh toán', className: 'bg-rose-50 text-rose-700 border-rose-200' }
@@ -72,6 +78,7 @@ function paymentBadge(order: OrderResponse, p: OrderPaymentsSummary | undefined)
 const STATUS_VISUALS: Record<OrderStatus, { className: string; dotClassName: string }> = {
   PENDING_CONFIRMATION: { className: 'bg-amber-100 text-amber-800 border-amber-300', dotClassName: 'bg-amber-600' },
   CONFIRMED: { className: 'bg-sky-100 text-sky-800 border-sky-300', dotClassName: 'bg-sky-600' },
+  OUT_FOR_DELIVERY: { className: 'bg-blue-100 text-blue-800 border-blue-300', dotClassName: 'bg-blue-600' },
   PREPARING: { className: 'bg-indigo-100 text-indigo-800 border-indigo-300', dotClassName: 'bg-indigo-600' },
   READY_FOR_FULFILLMENT: { className: 'bg-blue-100 text-blue-800 border-blue-300', dotClassName: 'bg-blue-600' },
   PARTIALLY_FULFILLED: { className: 'bg-fuchsia-100 text-fuchsia-800 border-fuchsia-300', dotClassName: 'bg-fuchsia-600' },
@@ -117,7 +124,6 @@ export default function OrdersPage() {
   // Confirm (M5) and counter hand-over (M6) dialogs, and the optional preparing/ready steps
   const [confirmFor, setConfirmFor] = useState<OrderResponse | null>(null)
   const [pickupFor, setPickupFor] = useState<OrderResponse | null>(null)
-  const [stepping, setStepping] = useState(false)
 
   // Cancel state
   const [cancelModal, setCancelModal] = useState<{ open: boolean; type: 'ORDER' | 'ITEM'; itemId?: string; title: string }>({ open: false, type: 'ORDER', title: '' })
@@ -127,21 +133,17 @@ export default function OrdersPage() {
 
   // Delivery state
   const [isDeliveryModalOpen, setIsDeliveryModalOpen] = useState(false)
-  const [deliveryQuantities, setDeliveryQuantities] = useState<Record<string, number>>({})
-  const [isCreatingDelivery, setIsCreatingDelivery] = useState(false)
   const [orderDeliveries, setOrderDeliveries] = useState<DeliveryListItem[]>([])
   const [openDeliveryDetails, setOpenDeliveryDetails] = useState<DeliveryResponse[]>([])
-  const [deliveryScheduledAt, setDeliveryScheduledAt] = useState('')
   // The open deliveries above belong to this order (null while loading): the next step needs what is still free to plan.
   const [deliveryPlanOrderId, setDeliveryPlanOrderId] = useState<string | null>(null)
   const openOrderId = useRef<string | null>(null)
-  const [deliveryNote, setDeliveryNote] = useState('')
 
-  const fetchOrders = useCallback(async () => {
+  const fetchOrders = useCallback(async (silent = false) => {
     listRequest.current?.abort()
     const controller = new AbortController()
     listRequest.current = controller
-    setIsLoading(true)
+    if (!silent) setIsLoading(true)
     try {
       const res = await ordersApi.getOrders({
         page,
@@ -154,7 +156,7 @@ export default function OrdersPage() {
       }, controller.signal)
       if (controller.signal.aborted) return
       setOrders(res.items)
-      setRowPayments({})
+      if (!silent) setRowPayments({})
       // One payments call per visible row (≤ page size), as FE_GUIDE_FLOW_1 §M9 suggests until the list carries it.
       void Promise.allSettled(res.items.map((o) => paymentsApi.getOrderPayments(o.id, controller.signal))).then((all) => {
         if (!controller.signal.aborted) setRowPayments(Object.fromEntries(all.flatMap((r, i) => (r.status === 'fulfilled' ? [[res.items[i].id, r.value]] : []))))
@@ -162,7 +164,7 @@ export default function OrdersPage() {
       setTotalCount(res.totalCount)
       setTotalPages(res.totalPages)
     } catch (err: any) {
-      if (!controller.signal.aborted) showToast(err.detail || 'Lỗi tải danh sách đơn hàng', 'error')
+      if (!controller.signal.aborted && !silent) showToast(err.detail || 'Lỗi tải danh sách đơn hàng', 'error')
     } finally {
       if (!controller.signal.aborted) setIsLoading(false)
     }
@@ -208,11 +210,17 @@ export default function OrdersPage() {
         ordersApi.getById(order.id),
         paymentsApi.getOrderPayments(order.id),
       ])
+      if (openOrderId.current !== order.id) return
       setSelectedOrder(full)
       setPaymentSummary(summary)
     } catch {
-      showToast('Không thể tải chi tiết đơn hàng', 'error')
+      if (openOrderId.current === order.id) showToast('Không thể tải chi tiết đơn hàng', 'error')
     }
+  }
+
+  const closeDetail = () => {
+    openOrderId.current = null
+    setSelectedOrder(null)
   }
 
   // "?open=<orderId>" (e.g. from the counter screen right after creating an order) opens that order's detail.
@@ -227,6 +235,20 @@ export default function OrdersPage() {
       .catch(() => showToast('Không tìm thấy đơn hàng', 'error'))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openId])
+
+  // The open order follows what the driver and the cashier do to it.
+  const refreshOpenOrder = async (id: string) => {
+    const [full, summary] = await Promise.all([ordersApi.getById(id), paymentsApi.getOrderPayments(id)]).catch(() => [null, null] as const)
+    if (openOrderId.current !== id || !full || !summary) return
+    setSelectedOrder((previous) => (previous?.id === id ? full : previous))
+    setPaymentSummary(summary)
+    if (full.fulfillmentType === 'DELIVERY') await loadDeliveryPlan(id)
+  }
+
+  useAutoRefresh(() => {
+    if (isPaying || isCancelling || confirmFor || pickupFor || isDeliveryModalOpen || editingOrder || search !== debouncedSearch) return
+    return Promise.all([fetchOrders(true), selectedOrder ? refreshOpenOrder(selectedOrder.id) : undefined])
+  })
 
   const buildActions = (order: OrderResponse): RowAction[] => {
     const actions: RowAction[] = [{ label: 'Xem chi tiết', icon: 'visibility', onClick: () => handleOpenDetail(order) }]
@@ -259,6 +281,10 @@ export default function OrdersPage() {
       // Tải lại payment summary
       const newSummary = await paymentsApi.getOrderPayments(selectedOrder.id)
       setPaymentSummary(newSummary)
+      if (newSummary.remainingToPay <= 0 && selectedOrder.status === 'PENDING_CONFIRMATION') {
+        try { refreshSelected(await counterSalesApi.finish(selectedOrder.id, {})) }
+        catch { showToast('Đã thu tiền. Chưa giữ được hàng; mở lại đơn để tiếp tục, không thu lại tiền.', 'warning') }
+      }
     } catch (err: any) {
       showToast(err.detail || 'Lỗi thu tiền', 'error')
     } finally {
@@ -271,18 +297,6 @@ export default function OrdersPage() {
     setSelectedOrder(order)
     paymentsApi.getOrderPayments(order.id).then(setPaymentSummary).catch(() => { })
     fetchOrders()
-  }
-
-  const runStep = async (action: () => Promise<OrderResponse>, success: string) => {
-    setStepping(true)
-    try {
-      refreshSelected(await action())
-      showToast(success, 'success')
-    } catch (err: any) {
-      showToast(err.detail || 'Không thực hiện được', 'error')
-    } finally {
-      setStepping(false)
-    }
   }
 
   /** Packs of an order line still undelivered on other open deliveries — FE_GUIDE_FLOW_2 §Q2. */
@@ -315,76 +329,16 @@ export default function OrdersPage() {
     return details
   }
 
-  const handleOpenDeliveryModal = async () => {
-    if (!selectedOrder) return
-    // Reload so a delivery created a moment ago (another tab, another staff) is counted.
-    const deliveries = (await loadDeliveryPlan(selectedOrder.id)) ?? openDeliveryDetails
-    const initialQuantities: Record<string, number> = {}
-    selectedOrder.items.forEach(item => {
-      const free = availableToPlan(item, deliveries)
-      if (free > 0) {
-        initialQuantities[item.id] = free
-      }
-    })
-    setDeliveryQuantities(initialQuantities)
-    setDeliveryScheduledAt('')
-    setDeliveryNote('')
-    setIsDeliveryModalOpen(true)
-  }
+  const handleOpenDeliveryModal = () => setIsDeliveryModalOpen(true)
 
-  const handleCreateDelivery = async () => {
-    if (!selectedOrder) return
-    const items = Object.entries(deliveryQuantities)
-      .filter(([_, qty]) => qty > 0)
-      .map(([orderItemId, plannedQuantity]) => ({
-        orderItemId,
-        plannedQuantity,
-      }))
-
-    if (items.length === 0) {
-      showToast('Vui lòng chọn ít nhất 1 sản phẩm để giao', 'error')
-      return
-    }
-
-    setIsCreatingDelivery(true)
-    try {
-      const created = await deliveriesApi.create({
-        orderId: selectedOrder.id,
-        items,
-        deliveryAddress: null,
-        scheduledAt: deliveryScheduledAt ? new Date(deliveryScheduledAt).toISOString() : null,
-        note: deliveryNote.trim() || null,
-      })
-      showToast(`Đã lập phiếu giao ${created.deliveryNumber}. Bấm "Phân công tài xế" để chọn tài xế.`, 'success')
-      setIsDeliveryModalOpen(false)
-      // Stay on the order so the new delivery shows up with its "Phân công tài xế" shortcut (and the next step updates).
-      void loadDeliveryPlan(selectedOrder.id)
-      fetchOrders()
-    } catch (err) {
-      // 422 errors are keyed by line ("items[i]"); name the product in the message. A 400 on the appointment says so.
-      if (err instanceof ApiError && err.errors?.scheduledAt) {
-        showToast('Hẹn giao phải sau thời điểm hiện tại', 'error')
-      } else if (err instanceof ApiError && err.errors) {
-        const [key, messages] = Object.entries(err.errors)[0] ?? []
-        const index = key ? Number(/items\[(\d+)\]/.exec(key)?.[1]) : NaN
-        const line = Number.isNaN(index) ? null : selectedOrder.items.find((i) => i.id === items[index]?.orderItemId)
-        showToast(`${line ? line.productName + ': ' : ''}${messages?.[0] ?? err.message}`, 'error')
-      } else {
-        showToast(err instanceof Error ? err.message : 'Lỗi khi lập phiếu giao hàng', 'error')
-      }
-      void loadDeliveryPlan(selectedOrder.id)
-    } finally {
-      setIsCreatingDelivery(false)
-    }
-  }
-
-  const stepState = selectedOrder ? orderSteps(selectedOrder, paymentSummary, {
+  // List summaries have no lines. Only the detail response can determine fulfillment and the next action.
+  const stepState = selectedOrder?.items ? orderSteps(selectedOrder, paymentSummary, {
     counter: isCounterOrder(selectedOrder),
+    fulfilledAll: selectedOrder.items.length > 0 && selectedOrder.items.every(i => i.remainingBaseQuantity === 0),
     plannable: selectedOrder.fulfillmentType !== 'DELIVERY' || !selectedOrder.items || deliveryPlanOrderId !== selectedOrder.id
       ? null
       : selectedOrder.items.reduce((sum, item) => sum + availableToPlan(item), 0),
   }) : null
-  const scheduleError = appointmentError(deliveryScheduledAt)
 
   const handleCancelSubmit = async () => {
     if (!selectedOrder) return
@@ -410,6 +364,10 @@ export default function OrdersPage() {
       ])
       setSelectedOrder(fullOrder)
       setPaymentSummary(newSummary)
+      if (newSummary.remainingToPay <= 0 && selectedOrder.status === 'PENDING_CONFIRMATION') {
+        try { refreshSelected(await counterSalesApi.finish(selectedOrder.id, {})) }
+        catch { showToast('Đã thu tiền. Chưa giữ được hàng; mở lại đơn để tiếp tục, không thu lại tiền.', 'warning') }
+      }
       // Tạm đóng modal chi tiết hoặc load lại (đây load lại summary + list)
       fetchOrders()
     } catch (err: any) {
@@ -543,7 +501,7 @@ export default function OrdersPage() {
         />
       </div>
 
-      <DetailModal open={selectedOrder !== null} onClose={() => setSelectedOrder(null)} title="Chi tiết đơn hàng">
+      <DetailModal open={selectedOrder !== null} onClose={closeDetail} title="Chi tiết đơn hàng">
         {selectedOrder ? (
           <ModalLayout header={<div className="flex items-center justify-between">
             <div>
@@ -558,7 +516,7 @@ export default function OrdersPage() {
               {selectedOrder.status === 'COMPLETED' && (
                 <PermissionAction codes={['EXCHANGES.CREATE']}><button type="button"
                   className="order-detail-button border border-primary/20 bg-primary/10 text-primary hover:bg-primary/20 disabled:opacity-50 disabled:cursor-not-allowed"
-                  disabled={isPaying || isCancelling || isCreatingDelivery || stepping || !exchangeEligibility[selectedOrder.id]?.allowed}
+                  disabled={isPaying || isCancelling || !exchangeEligibility[selectedOrder.id]?.allowed}
                   title={exchangeEligibility[selectedOrder.id]?.reason}
                   onClick={() => navigate(`${base}/exchanges/new?orderId=${selectedOrder.id}`)}
                 >
@@ -620,7 +578,7 @@ export default function OrdersPage() {
                   disabled={!paymentSummary}
                   onClick={() => setIsPaymentModalOpen(true)}
                 >
-                  <Receipt size={16} /> Thu tiền tại quầy
+                  <Receipt size={16} /> {selectedOrder.settlementType === 'COD' ? 'Xử lý COD còn thiếu' : 'Thu tiền tại quầy'}
                 </button></PermissionAction>
               )}
               {stepState?.action === 'CONFIRM' && (
@@ -629,24 +587,6 @@ export default function OrdersPage() {
                   onClick={() => setConfirmFor(selectedOrder)}
                 >
                   <CheckCircle size={16} /> Xác nhận đơn
-                </button></PermissionAction>
-              )}
-              {stepState?.action === 'START_PREPARING' && (
-                <PermissionAction codes={['ORDERS.START_PREPARING']}><button
-                  type="button" data-testid="order-primary-action" className={PRIMARY_BUTTON}
-                  disabled={stepping}
-                  onClick={() => runStep(() => ordersApi.startPreparing(selectedOrder.id), 'Đã chuyển sang Đang chuẩn bị')}
-                >
-                  <ClipboardList size={16} /> Bắt đầu chuẩn bị
-                </button></PermissionAction>
-              )}
-              {stepState?.action === 'MARK_READY' && (
-                <PermissionAction codes={['ORDERS.MARK_READY']}><button
-                  type="button" data-testid="order-primary-action" className={PRIMARY_BUTTON}
-                  disabled={stepping}
-                  onClick={() => runStep(() => ordersApi.markReady(selectedOrder.id), 'Đơn đã sẵn sàng giao')}
-                >
-                  <PackageCheck size={16} /> Sẵn sàng giao
                 </button></PermissionAction>
               )}
               {stepState?.action === 'PICKUP' && (
@@ -662,11 +602,11 @@ export default function OrdersPage() {
                   type="button" data-testid="order-primary-action" className={PRIMARY_BUTTON}
                   onClick={handleOpenDeliveryModal}
                 >
-                  <Truck size={16} /> Lập phiếu giao hàng
+                  <Truck size={16} /> Chuẩn bị & giao hàng
                 </button></PermissionAction>
               )}
             </div>
-          </div>} bodyClassName="space-y-5">{stepState && <OrderStepBar state={stepState} />}<div className="pb-4 space-y-2 border-b border-outline-variant">
+          </div>} bodyClassName="space-y-5">{!selectedOrder.items && <p role="status" className="text-sm text-on-surface-variant">Đang tải chi tiết đơn hàng…</p>}{stepState && <OrderStepBar state={stepState} />}<div className="pb-4 space-y-2 border-b border-outline-variant">
               <div>
                 <span className="text-label-sm font-bold text-on-surface-variant uppercase tracking-wider block">Khách hàng</span>
                 <div className="text-sm text-on-surface font-bold mt-1">{selectedOrder.customerName}</div>
@@ -865,102 +805,13 @@ export default function OrdersPage() {
         }}
       />
 
-      {/* Delivery Modal M7 */}
-      {isDeliveryModalOpen && selectedOrder && (
-        <DetailModal open onClose={() => setIsDeliveryModalOpen(false)}>
-          <ModalLayout header={<div className="space-y-1"><h3 className="font-bold text-lg text-blue-900">Lập phiếu giao hàng #{selectedOrder.orderNumber}</h3></div>} footer={<div className="flex flex-wrap items-center justify-end gap-3">
-            <button
-              type="button"
-              className="px-6 py-2 bg-surface-container-high hover:bg-surface-container-highest font-bold rounded-xl transition-colors text-on-surface"
-              onClick={() => setIsDeliveryModalOpen(false)}
-            >
-              Huỷ
-            </button>
-            <PermissionAction codes={["DELIVERIES.CREATE"]}><button
-              type="button"
-              className="px-6 py-2 bg-blue-600 text-white hover:bg-blue-700 font-bold rounded-xl transition-colors disabled:opacity-50 flex items-center gap-2 shadow-sm"
-              onClick={handleCreateDelivery}
-              disabled={isCreatingDelivery || !!scheduleError || Object.values(deliveryQuantities).every(q => q === 0)}
-            >
-              {isCreatingDelivery ? 'Đang xử lý...' : 'Lập phiếu giao'}
-            </button></PermissionAction>
-          </div>}>
-            <div className="bg-blue-50 text-blue-800 p-3 rounded-lg text-sm mb-4">
-              Điền số lượng (theo quy cách) cho chuyến này. Lô hàng được chọn sẵn theo hạn dùng; có thể đổi lô trong chi tiết phiếu giao.
-            </div><div className="bg-surface rounded-lg overflow-hidden border border-outline-variant text-sm">
-              <table className="w-full text-left">
-                <thead className="bg-surface-container-low text-xs text-on-surface-variant">
-                  <tr>
-                    <th className="p-3 font-medium">Sản phẩm</th>
-                    <th className="p-3 font-medium text-right">Cần giao</th>
-                    <th className="p-3 font-medium text-right text-blue-600 w-32">SL lập phiếu</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-outline-variant/50">
-                  {selectedOrder.items?.filter(i => availableToPlan(i) > 0).length === 0 ? (
-                    <tr>
-                      <td colSpan={3} className="p-4 text-center text-on-surface-variant italic text-xs">
-                        Mọi sản phẩm còn lại đã nằm trên các phiếu giao khác
-                      </td>
-                    </tr>
-                  ) : (
-                    selectedOrder.items?.filter(i => availableToPlan(i) > 0).map((item) => {
-                      const maxPlanned = availableToPlan(item)
-                      return (
-                        <tr key={item.id}>
-                          <td className="p-3">
-                            <div className="font-bold">{item.productName}</div>
-                            <div className="text-xs text-on-surface-variant mt-0.5">
-                              {item.packagingName}
-                            </div>
-                          </td>
-                          <td className="p-3 text-right font-medium">{maxPlanned}</td>
-                          <td className="p-3 text-right">
-                            <input
-                              type="number"
-                              min="0"
-                              max={maxPlanned}
-                              value={deliveryQuantities[item.id] ?? 0}
-                              onChange={(e) => {
-                                const val = parseInt(e.target.value) || 0
-                                setDeliveryQuantities(prev => ({ ...prev, [item.id]: Math.min(Math.max(val, 0), maxPlanned) }))
-                              }}
-                              className="w-full h-9 px-2 text-right rounded-lg border border-outline-variant focus:outline-none focus:border-blue-500 font-bold text-blue-600"
-                            />
-                          </td>
-                        </tr>
-                      )
-                    })
-                  )}
-                </tbody>
-              </table>
-            </div><div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <AppointmentInput
-                  label="Hẹn giao lúc"
-                  labelClassName="font-medium text-on-surface-variant"
-                  value={deliveryScheduledAt}
-                  onChange={setDeliveryScheduledAt}
-                  inputClassName="h-9 px-2 rounded-lg border border-outline-variant focus:outline-none focus:border-blue-500"
-                />
-                {scheduleError
-                  ? <span role="alert" data-testid="schedule-error" className="block mt-1 text-xs font-medium text-rose-700">{scheduleError}</span>
-                  : <span className="block mt-1 text-xs text-on-surface-variant">Không bắt buộc; chọn ngày rồi chọn giờ (07:00–19:00).</span>}
-              </div>
-              <label className="block text-sm">
-                <span className="font-medium text-on-surface-variant block mb-1">Ghi chú cho tài xế</span>
-                <input
-                  type="text"
-                  value={deliveryNote}
-                  onChange={(e) => setDeliveryNote(e.target.value)}
-                  placeholder="VD: Gọi trước 15 phút"
-                  className="w-full h-9 px-2 rounded-lg border border-outline-variant focus:outline-none focus:border-blue-500"
-                />
-              </label>
-            </div>
-          </ModalLayout>
-        </DetailModal>
-      )}
+      <PreparationModal order={isDeliveryModalOpen ? selectedOrder : null} onClose={() => setIsDeliveryModalOpen(false)} onCancelled={() => {
+          setIsDeliveryModalOpen(false)
+          if (selectedOrder) void ordersApi.getById(selectedOrder.id).then(refreshSelected).catch(e => showToast(describeApiError(e), 'error'))
+        }} onAssigned={() => {
+          if (selectedOrder) void loadDeliveryPlan(selectedOrder.id)
+          fetchOrders()
+        }} />
 
       {/* Cancel Modal M8 */}
       {cancelModal.open && selectedOrder && (
@@ -1013,5 +864,5 @@ export default function OrdersPage() {
   )
 }
 
-import AppointmentInput, { appointmentError } from '@/components/ui/AppointmentInput'
+
 import { vnDateTime } from '@/utils/date'

@@ -9,10 +9,13 @@ export interface DeliveryLotRequest {
 export interface DeliveryItemRequest {
   orderItemId: Uuid
   plannedQuantity: number
+  lots?: { inventoryLotId: string; baseQuantity: number }[]
 }
 
 export interface CreateDeliveryRequest {
   orderId: Uuid
+  assignedToUserId?: Uuid
+  operationKey?: string
   items: DeliveryItemRequest[]
   /** null = the order's own address. */
   deliveryAddress?: DeliveryAddressResponse | null
@@ -96,6 +99,9 @@ export interface DeliveryAttempt {
 
 /** GET /api/deliveries/{id} — the full delivery with lines, lots and attempts. */
 export interface DeliveryResponse {
+  issueStockMovementId?: string | null
+  stockReturnedAt?: string | null
+  payment?: { settlementType: 'FULL_PAYMENT' | 'CREDIT' | 'COD'; orderTotal: number; paidAmount: number; deliveryValue: number; amountToCollect: number; cashCollected: number; cashRemitted: number } | null
   id: Uuid
   deliveryNumber: string
   orderId: Uuid
@@ -165,6 +171,7 @@ export interface DeliveryIncident {
 }
 
 export interface CompleteAttemptRequest {
+  codCashCollected?: number
   items?: { allocationId: string; deliveredBaseQuantity: number }[]
   receiverName?: string | null
   proofImageUrl?: string | null
@@ -236,6 +243,10 @@ export interface WriteOffIncidentRequest {
 }
 
 export const deliveriesApi = {
+  getDrivers: () => api<StaffRef[]>('/api/deliveries/drivers'),
+  updateSchedule: (id: string, data: { scheduledAt?: string | null; note?: string | null }) => api<DeliveryResponse>(`/api/deliveries/${id}/schedule`, { method: 'PUT', body: JSON.stringify(data) }),
+  receiveRemainder: (id: string, reason: string) => api<DeliveryResponse>(`/api/deliveries/${id}/receive-remainder`, { method: 'POST', body: JSON.stringify({ reason, receivedAll: true }) }),
+  createCodPayment: (id: string) => api<import('./paymentsApi').PayOsPaymentResponse>(`/api/deliveries/${id}/cod-payment`, { method: 'POST' }),
   create: (data: CreateDeliveryRequest) => {
     return api<DeliveryResponse>('/api/deliveries', {
       method: 'POST',
