@@ -27,7 +27,7 @@ export interface Exchange {
  replacementOrderId: string | null; replacementOrderNumber: string | null; settlementReference: string | null; createdAt: string; completedAt: string | null
  replacements: ReplacementLine[]; originalItems: { orderItemId: string; productName: string; packagingName: string }[]
  history: { action: string; occurredAt: string; reason: string | null; actorName?: string | null }[]
- return: { id: string; returnNumber: string; customerName: string; status: string; totalReturnAmount: number; totalDebtAdjustment: number; totalRefundAmount: number; items: ExchangeReturnLine[]; refunds: { id: string; refundNumber: string; amount: number; refundMethod: string; status: string; proofFileUrl?: string | null; externalReference?: string | null }[]; collection?: SalesReturn['collection'] }
+ return: { evidenceImageUrl?: string | null; id: string; returnNumber: string; customerName: string; status: string; totalReturnAmount: number; totalDebtAdjustment: number; totalRefundAmount: number; items: ExchangeReturnLine[]; refunds: { id: string; refundNumber: string; amount: number; refundMethod: string; status: string; proofFileUrl?: string | null; externalReference?: string | null }[]; collection?: SalesReturn['collection'] }
  method?: ExchangeMethod; refundMethod?: ExchangeRefundMethod | null; refundBank?: RefundBank | null; replacement?: ExchangeReplacement | null
  settlement?: ExchangeSettlement | null
 }
