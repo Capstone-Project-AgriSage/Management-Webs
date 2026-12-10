@@ -273,6 +273,14 @@ export default function ReturnDetailPage() {
                 <dd className="font-medium whitespace-pre-line">{ret.note}</dd>
               </div>
             ) : null}
+            {ret.evidenceImageUrl ? <div className="col-span-2">
+              <dt className="text-slate-500">Ảnh tình trạng hàng khách gửi</dt>
+              <dd className="mt-2">
+                <a href={ret.evidenceImageUrl} target="_blank" rel="noreferrer" className="inline-block rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500" aria-label="Mở ảnh tình trạng hàng">
+                  <img src={ret.evidenceImageUrl} alt="Tình trạng hàng trả do khách gửi" className="h-36 w-36 rounded-lg border border-slate-200 object-cover" />
+                </a>
+              </dd>
+            </div> : null}
           </dl>
         </div>
         <div className="bg-surface-container-lowest rounded-xl border border-outline-variant shadow-sm p-4 space-y-2 text-sm">
