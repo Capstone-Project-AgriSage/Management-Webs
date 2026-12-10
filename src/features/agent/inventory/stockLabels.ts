@@ -2,6 +2,7 @@ import type { AdjustmentReason, AlertType, LotStatus, MovementType, StockCardRef
 import type { StocktakeReason, StocktakeStatus } from '@/api/stocktakeApi'
 
 export const ADJUSTMENT_REASONS: { value: AdjustmentReason; label: string }[] = [
+  { value: 'SHRINKAGE', label: 'Hao hụt trong quá trình bán hàng' },
   { value: 'DAMAGED', label: 'Hư hỏng' },
   { value: 'EXPIRED', label: 'Hết hạn dùng' },
   { value: 'LOST', label: 'Mất / thất thoát' },
@@ -91,6 +92,7 @@ export const MOVEMENT_STATUS_LABEL: Record<string, string> = {
 }
 
 export function movementReasonLabel(code: string) {
+  if (code.startsWith('REQUEST_')) return movementReasonLabel(code.slice(8))
   if (code === 'STOCKTAKE_DIFFERENCE') return 'Chênh lệch kiểm kê'
   if (code === 'SALES_RETURN') return 'Khách trả hàng'
   if (code === 'SUPPLIER_RETURN_REFUND') return 'Trả nhà cung cấp để hoàn tiền'

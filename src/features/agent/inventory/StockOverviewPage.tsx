@@ -152,8 +152,8 @@ export default function StockOverviewPage({ reportEntry = false }: { reportEntry
       lotsRequest.current[storeProductId] = request
       setLotsByProduct((prev) => ({ ...prev, [storeProductId]: { loading: true, items: prev[storeProductId]?.items ?? [], error: null, page, totalCount: prev[storeProductId]?.totalCount ?? 0, totalPages: prev[storeProductId]?.totalPages ?? 1 } }))
       try {
-        let res = await stockApi.getLots({ storeProductId, page, pageSize: PAGE_SIZE })
-        if (page > Math.max(1, res.totalPages)) res = await stockApi.getLots({ storeProductId, page: Math.max(1, res.totalPages), pageSize: PAGE_SIZE })
+        let res = await stockApi.getLots({ storeProductId, hasStock: true, page, pageSize: PAGE_SIZE })
+        if (page > Math.max(1, res.totalPages)) res = await stockApi.getLots({ storeProductId, hasStock: true, page: Math.max(1, res.totalPages), pageSize: PAGE_SIZE })
         if (lotsRequest.current[storeProductId] !== request) return
         setLotsByProduct((prev) => ({ ...prev, [storeProductId]: { loading: false, items: res.items, error: null, page: res.page, totalCount: res.totalCount, totalPages: Math.max(1, res.totalPages) } }))
       } catch (err) {
@@ -199,6 +199,8 @@ export default function StockOverviewPage({ reportEntry = false }: { reportEntry
         onHand: lot.quantityOnHand,
         reserved: lot.quantityReserved,
         averageUnitCost: lot.averageUnitCost,
+        expiryDate: lot.expiryDate,
+        packaging: lot.packaging,
       },
       reason: lot.isExpired || lot.status === 'EXPIRED' ? 'EXPIRED' : undefined,
     })

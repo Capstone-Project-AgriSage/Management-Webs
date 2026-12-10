@@ -1,5 +1,5 @@
 import { useEffect, useId, useState, type ReactNode } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { describeError } from '@/api/client'
 import { stockApi, type StockCard, type StockLot, type StockSummaryItem } from '@/api/stockApi'
 import DetailModal from '@/components/ui/DetailModal'
@@ -11,6 +11,7 @@ import ServerPagination from '@/components/ui/ServerPagination'
 import { useBusinessDataRefresh } from '@/hooks/useBusinessDataRefresh'
 import { formatVnd, formatUnitCost } from '@/utils/money'
 import LotPackagingModal from './LotPackagingModal'
+import StockAdjustmentRequests from './StockAdjustmentRequests'
 import { formatDate, formatDateTime, formatQtyUnit, monthStartInput, todayInput, unitLabel } from '@/utils/units'
 import { formatStockQuantity, stockPhysical } from './stockDisplay'
 import QuantityDisplay from '@/components/ui/QuantityDisplay'
@@ -45,6 +46,8 @@ const secondaryAction = 'agrisage-button inline-flex min-h-9 items-center rounde
 
 export default function StockProductDetailModal({ item, lots, pageSize, onClose, onLotPage, onAdjustment, onLotStatus, onConfigure, onPackagingChanged }: Props) {
   const [tab, setTab] = useState<DetailTab>('lots')
+  const navigate = useNavigate()
+  const [requestsLot, setRequestsLot] = useState<StockLot | null>(null)
   const [packagingAction, setPackagingAction] = useState<{ lot: StockLot; mode: 'confirm' | 'open' } | null>(null)
   const tabId = useId()
   const tabs = [
@@ -89,7 +92,7 @@ export default function StockProductDetailModal({ item, lots, pageSize, onClose,
           {tab === 'lots' && <div className="space-y-3">
             {lots?.error ? <p role="alert" className={borderedPanel}>{lots.error}</p>
               : !lots || (lots.loading && lots.items.length === 0) ? <p aria-live="polite" className={borderedPanel}>Đang tải các lô...</p>
-              : lots.items.length === 0 ? <p className={borderedPanel}>Sản phẩm này chưa có lô nào.</p>
+              : lots.items.length === 0 ? <p className={borderedPanel}>Sản phẩm này không có lô còn tồn kho.</p>
               : <div className="overflow-x-auto rounded-xl border border-outline-variant"><table className="stock-detail-lots w-full min-w-[1160px] text-left text-sm" aria-label="Danh sách lô hàng">
                 <thead className="bg-surface-container-low text-xs text-on-surface-variant"><tr>{['Số lô', 'Trạng thái', 'Tồn thực tế', 'Đã giữ', 'Chưa giữ', 'Có thể bán', 'Hạn sử dụng', 'Giá vốn', 'Giá trị tồn', 'Thao tác'].map(label => <th key={label} scope="col" className="whitespace-nowrap px-3 py-2 font-medium">{label}</th>)}</tr></thead>
                 <tbody className="divide-y divide-outline-variant">{lots.items.map(lot => {
@@ -123,10 +126,11 @@ export default function StockProductDetailModal({ item, lots, pageSize, onClose,
                   <td className="whitespace-nowrap px-3 py-3 align-top font-semibold tabular-nums">{formatVnd(lot.totalCostValue)}</td>
                   <td className="px-3 py-3 text-right align-top">
                       <RowActionsMenu triggerLabel={`Thao tác lô ${lot.lotNumber ?? item.productName}`} actions={[
+                        { label: 'Xem lịch sử lô', icon: 'history', onClick: () => { onClose(); navigate(`/agent/inventory?section=history&tab=card&storeProductId=${item.storeProductId}&inventoryLotId=${lot.id}`) } },
                         ...(lot.packaging ? [{ label: 'Xác nhận đóng gói thực tế', icon: 'fact_check', permissionCodes: ['INVENTORY.CONFIRM_PACKAGING'], onClick: () => setPackagingAction({ lot, mode: 'confirm' }) }] : []),
-                        ...(lot.packaging?.confirmed && lot.status === 'ACTIVE' && !lot.isExpired ? [{ label: `Mở ${unitLabel(lot.packaging.unitCode)} nguyên`, icon: 'inventory_2', permissionCodes: ['INVENTORY.OPEN_PACKAGES'], onClick: () => setPackagingAction({ lot, mode: 'open' }) }] : []),
-                        { label: 'Điều chỉnh kho', icon: 'inventory_2', permissionCodes: ['STOCK_ADJUSTMENTS.CREATE'], onClick: () => onAdjustment(lot) },
-                        ...(lot.status === 'ACTIVE' && !expired ? [{ label: 'Khóa lô', icon: 'lock', permissionCodes: ['INVENTORY.CHANGE_LOT_STATUS'], onClick: () => onLotStatus(lot, 'BLOCKED') }] : []),
+                        ...(lot.quantityOnHand > 0 ? [{ label: 'Điều chỉnh kho', icon: 'inventory_2', permissionCodes: ['STOCK_ADJUSTMENTS.CREATE'], onClick: () => onAdjustment(lot) }] : []),
+                        { label: 'Yêu cầu điều chỉnh', icon: 'fact_check', permissionCodes: ['INVENTORY.READ'], onClick: () => setRequestsLot(lot) },
+                        ...(lot.quantityOnHand > 0 && lot.status === 'ACTIVE' && !expired ? [{ label: 'Khóa lô', icon: 'lock', tone: 'danger' as const, permissionCodes: ['INVENTORY.CHANGE_LOT_STATUS'], onClick: () => onLotStatus(lot, 'BLOCKED') }] : []),
                         ...(!expired && (lot.status === 'BLOCKED' || lot.status === 'QUARANTINED') ? [{ label: 'Mở khóa lô', icon: 'lock_open', permissionCodes: ['INVENTORY.CHANGE_LOT_STATUS'], onClick: () => onLotStatus(lot, 'ACTIVE') }] : []),
                       ]} />
                   </td>
@@ -160,6 +164,11 @@ export default function StockProductDetailModal({ item, lots, pageSize, onClose,
       </ModalLayout>
       {packagingAction && <LotPackagingModal lot={packagingAction.lot} mode={packagingAction.mode}
         onClose={() => { setPackagingAction(null); onPackagingChanged?.() }} onSaved={() => { setPackagingAction(null); onPackagingChanged?.() }} />}
+      {requestsLot && <DetailModal open title={`Yêu cầu điều chỉnh — ${requestsLot.lotNumber ?? item.productName}`} onClose={() => setRequestsLot(null)}>
+        <ModalLayout header={<h3 className="font-bold">Yêu cầu điều chỉnh — {requestsLot.lotNumber ?? item.productName}</h3>}>
+          <StockAdjustmentRequests key={requestsLot.id} lotId={requestsLot.id} onChanged={onPackagingChanged} />
+        </ModalLayout>
+      </DetailModal>}
     </DetailModal>
   )
 }

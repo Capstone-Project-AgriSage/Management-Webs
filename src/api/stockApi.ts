@@ -84,12 +84,13 @@ export interface StockLot {
   } | null
 }
 
-export type AdjustmentReason = 'DAMAGED' | 'EXPIRED' | 'LOST' | 'MANUAL_CORRECTION' | 'OTHER'
+export type AdjustmentReason = 'DAMAGED' | 'EXPIRED' | 'LOST' | 'SHRINKAGE' | 'MANUAL_CORRECTION' | 'OTHER'
 
 export interface StockAdjustmentRequest {
+  evidenceImageUrl?: string | null
   reasonCode: AdjustmentReason
   note: string
-  lines: { inventoryLotId: Uuid; quantityDeltaBase: number; unitCost?: number | null }[]
+  lines: { inventoryLotId: Uuid; quantityDeltaBase: number; unitCost?: number | null; wholePackageCount?: number | null; looseBaseQuantity?: number | null; expectedQuantity?: number; expectedVersion?: number }[]
 }
 
 export interface StockMovementItem {

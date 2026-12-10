@@ -1,229 +1,119 @@
+import { useState } from 'react'
 import Select from '@/components/ui/Select'
 import PermissionAction from '@/components/auth/PermissionAction'
 import ModalLayout from '@/components/ui/ModalLayout'
-import { useEffect, useState } from 'react'
 import DetailModal from '@/components/ui/DetailModal'
 import { describeError } from '@/api/client'
-import { stockApi, type AdjustmentReason } from '@/api/stockApi'
+import { stockApi, type AdjustmentReason, type StockLot } from '@/api/stockApi'
 import { useWriteOperation } from '@/api/useWriteOperation'
 import { useToast } from '@/context/ToastContext'
-import { formatQty, unitLabel } from '@/utils/units'
+import { formatQty, formatDate, unitLabel } from '@/utils/units'
+import { formatVnd } from '@/utils/money'
 import { ADJUSTMENT_REASONS } from './stockLabels'
 import DisposalCreateModal from './DisposalCreateModal'
+import { stockAdjustmentsApi } from '@/api/stockAdjustmentsApi'
 
 export interface AdjustmentTarget {
-  lotId: string
-  sku: string
-  productName: string
-  lotNumber: string | null
-  /** Unit code of the product's base unit. */
-  baseUnit: string
-  onHand: number
-  reserved: number
-  averageUnitCost: number | null
+  lotId: string; sku: string; productName: string; lotNumber: string | null
+  baseUnit: string; onHand: number; reserved: number; averageUnitCost: number | null
+  expiryDate?: string | null; packaging?: StockLot['packaging']
+}
+interface Props {
+  target: AdjustmentTarget | null; defaultReason?: AdjustmentReason; writeOff?: boolean
+  onClose: () => void; onDone: () => void
+}
+const inputClass = 'w-full rounded-lg border border-outline-variant bg-surface px-3 py-2 text-sm text-on-surface disabled:opacity-60'
+const panelClass = 'rounded-xl border border-outline-variant bg-surface-container-low p-3 space-y-2'
+
+export default function StockAdjustmentModal(props: Props) {
+  if (!props.target) return null
+  if (props.writeOff) return <DisposalCreateModal key={props.target.lotId} target={props.target} onClose={props.onClose} onDone={props.onDone} />
+  return <AdjustmentForm key={props.target.lotId} {...props} target={props.target} />
 }
 
-interface StockAdjustmentModalProps {
-  target: AdjustmentTarget | null
-  /** Reason pre-selected when the dialog opens (e.g. EXPIRED from an expiry alert). */
-  defaultReason?: AdjustmentReason
-  /** An expiry write-off can only decrease stock with reason EXPIRED. */
-  writeOff?: boolean
-  onClose: () => void
-  onDone: () => void
-}
-
-const inputClassName =
-  'w-full h-10 px-3 rounded-lg border border-slate-200 text-sm text-slate-900 placeholder:text-slate-400 focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 transition-colors'
-
-/**
- * Manual stock adjustment of one lot (Manage). One movement: a decrease writes goods off at the lot's average cost
- * (never below the reserved quantity), an increase adds stock at the entered cost, or the average cost when omitted.
- */
-export default function StockAdjustmentModal(props: StockAdjustmentModalProps) {
-  if (props.writeOff || props.defaultReason === 'EXPIRED') return props.target
-    ? <DisposalCreateModal key={props.target.lotId} target={props.target} onClose={props.onClose} onDone={props.onDone} /> : null
-  return <ManualStockAdjustmentModal {...props} />
-}
-
-function ManualStockAdjustmentModal({ target, defaultReason, writeOff = false, onClose, onDone }: StockAdjustmentModalProps) {
+function AdjustmentForm({ target, defaultReason, onClose, onDone }: Props & { target: AdjustmentTarget }) {
   const { showToast } = useToast()
-  const [direction, setDirection] = useState<'DECREASE' | 'INCREASE'>('DECREASE')
-  const [quantity, setQuantity] = useState('')
-  const [reason, setReason] = useState<AdjustmentReason>('DAMAGED')
-  const [note, setNote] = useState('')
-  const [unitCost, setUnitCost] = useState('')
-  const [busy, setBusy] = useState(false)
   const operation = useWriteOperation()
-
-  useEffect(() => {
-    if (!target) return
-    const free = Math.max(target.onHand - target.reserved, 0)
-    setDirection('DECREASE')
-    setReason(writeOff ? 'EXPIRED' : defaultReason ?? 'DAMAGED')
-    // An expiry write-off normally removes everything that is not reserved.
-    setQuantity((writeOff || defaultReason === 'EXPIRED') && free > 0 ? String(free) : '')
-    setNote('')
-    setUnitCost('')
-    setBusy(false)
-  }, [target, defaultReason, writeOff])
-
-  if (!target) return null
-
-  const unit = unitLabel(target.baseUnit)
-  const free = Math.max(target.onHand - target.reserved, 0)
-  const qty = Number(quantity)
-  const qtyValid = Number.isInteger(qty) && qty >= 1
-  const costNeeded = direction === 'INCREASE' && target.onHand <= 0
-  const costValue = unitCost.trim() === '' ? null : Number(unitCost)
-  const costValid = costValue === null ? !costNeeded : Number.isFinite(costValue) && costValue >= 0
-
-  let problem: string | null = null
-  if (quantity !== '' && !qtyValid) problem = 'Số lượng phải là số nguyên từ 1 trở lên.'
-  else if (direction === 'DECREASE' && qtyValid && qty > free) {
-    problem =
-      target.reserved > 0
-        ? `Chỉ giảm tối đa ${formatQty(free)} ${unit}: ${formatQty(target.reserved)} ${unit} đang được giữ cho đơn hàng.`
-        : `Chỉ giảm tối đa ${formatQty(free)} ${unit} (số đang tồn).`
-  } else if (costNeeded && costValue === null) problem = 'Lô đang hết hàng nên cần nhập giá vốn cho số lượng tăng thêm.'
-  else if (!costValid) problem = 'Giá vốn không hợp lệ.'
-
-  const canSubmit = qtyValid && note.trim().length > 0 && problem === null && !busy
-
+  const p = target.packaging?.confirmed ? target.packaging : null
+  const [whole, setWhole] = useState(String(p?.wholePackageCount ?? ''))
+  const [loose, setLoose] = useState(String(p?.looseBaseQuantity ?? ''))
+  const [counted, setCounted] = useState(String(target.onHand))
+  const [reason, setReason] = useState<AdjustmentReason>(defaultReason ?? 'SHRINKAGE')
+  const [evidence, setEvidence] = useState<File | null>(null)
+  const [uploadedEvidence, setUploadedEvidence] = useState<string | null>(null)
+  const [note, setNote] = useState('')
+  const [cost, setCost] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const validCount = (s: string) => s.trim() !== '' && Number.isSafeInteger(Number(s)) && Number(s) >= 0
+  const countValid = p ? validCount(whole) && validCount(loose) : validCount(counted)
+  const after = p ? Number(whole) * p.conversionToBase + Number(loose) : Number(counted)
+  const delta = after - target.onHand
+  const needsCost = delta > 0 && target.averageUnitCost == null
+  const costValue = cost.trim() ? Number(cost) : target.averageUnitCost
+  const value = delta * (delta > 0 ? costValue ?? 0 : target.averageUnitCost ?? 0)
+  const physicalReserved = p && (Number(whole) * p.conversionToBase < p.wholeReservedBaseQuantity || Number(loose) < p.looseReservedBaseQuantity)
+  const problem = !countValid || !Number.isSafeInteger(after) ? 'Nhập số đếm là số nguyên không âm.'
+    : after < target.reserved || physicalReserved ? 'Số đếm không được thấp hơn hàng đang giữ cho đơn.'
+    : delta === 0 ? 'Số đếm chưa có chênh lệch so với tồn hệ thống.'
+    : needsCost && !cost.trim() || costValue !== null && (!Number.isFinite(costValue) || costValue < 0) ? 'Nhập giá vốn hợp lệ cho số lượng tăng thêm.' : null
   const submit = async () => {
-    if (!canSubmit) return
-    setBusy(true)
+    if (busy || problem || !note.trim()) return
+    setBusy(true); setError('')
     try {
-      const movement = await stockApi.createAdjustment(operation.keyed({
-        reasonCode: writeOff ? 'EXPIRED' : reason,
-        note: note.trim(),
-        lines: [
-          {
-            inventoryLotId: target.lotId,
-            quantityDeltaBase: writeOff || direction === 'DECREASE' ? -qty : qty,
-            unitCost: direction === 'INCREASE' ? costValue : null,
-          },
-        ],
-      }))
+      const image = evidence ? uploadedEvidence ?? (await stockAdjustmentsApi.uploadEvidence(evidence)).url : null
+      setUploadedEvidence(image)
+      const request = await stockApi.createAdjustment(operation.keyed({ reasonCode: reason, note: note.trim(), evidenceImageUrl: image, lines: [{
+        inventoryLotId: target.lotId, quantityDeltaBase: delta, expectedQuantity: target.onHand,
+        expectedVersion: target.packaging?.version,
+        unitCost: needsCost ? costValue : null,
+        ...(p ? { wholePackageCount: Number(whole), looseBaseQuantity: Number(loose) } : {}),
+      }] }))
       operation.clear()
-      showToast(`Đã ghi phiếu điều chỉnh ${movement.movementNumber}`, 'success')
+      showToast(`Đã gửi yêu cầu ${request.movementNumber} chờ chủ cửa hàng duyệt`, 'success')
       onDone()
-    } catch (err) {
-      showToast(describeError(err, 'Không thể điều chỉnh kho'), 'error')
-      setBusy(false)
-    }
+    } catch (e) { setError(describeError(e, 'Không gửi được yêu cầu điều chỉnh.')) }
+    finally { setBusy(false) }
   }
-
-  return (
-    <DetailModal open title={writeOff ? 'Lập phiếu xuất hủy' : 'Điều chỉnh kho'} busy={busy} onClose={busy ? () => undefined : onClose} widthClassName="max-w-lg">
-      <ModalLayout header={<div>
-        <h3 className="text-lg text-slate-900 font-bold">{writeOff ? 'Lập phiếu xuất hủy' : 'Điều chỉnh kho'}</h3>
-        <p className="text-sm text-slate-600 mt-1">
-          <strong>{target.productName}</strong> <span className="font-mono text-xs text-slate-500">{target.sku}</span>
-          <br />
-          Lô <span className="font-mono">{target.lotNumber ?? 'không có số lô'}</span>: tồn {formatQty(target.onHand)} {unit}, đang giữ{' '}
-          {formatQty(target.reserved)} {unit}.
-        </p>
-      </div>} footer={<div className="flex flex-wrap items-center justify-end gap-3">
-        <button
-          type="button"
-          className="px-4 py-2 rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50 transition-colors font-medium text-sm shadow-sm disabled:opacity-50"
-          onClick={onClose}
-          disabled={busy}
-        >
-          Hủy
-        </button>
-        <PermissionAction codes={["STOCK_ADJUSTMENTS.CREATE"]}><button
-          type="button"
-          className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-medium transition-colors text-sm shadow-sm disabled:opacity-50"
-          onClick={submit}
-          disabled={!canSubmit}
-        >
-          {busy ? 'Đang ghi...' : writeOff ? 'Ghi phiếu xuất hủy' : 'Ghi phiếu điều chỉnh'}
-        </button></PermissionAction>
-      </div>} bodyClassName="space-y-4">{!writeOff && <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Hướng điều chỉnh">
-          {(
-            [
-              ['DECREASE', 'Giảm tồn (xuất hủy, hao hụt)'],
-              ['INCREASE', 'Tăng tồn (sửa sai số)'],
-            ] as const
-          ).map(([value, label]) => (
-            <button
-              key={value}
-              type="button"
-              role="radio"
-              aria-checked={direction === value}
-              onClick={() => setDirection(value)}
-              className={`px-3 py-2 rounded-lg border text-sm font-medium transition-colors ${direction === value
-                ? 'border-emerald-500 bg-emerald-50 text-emerald-800'
-                : 'border-slate-200 text-slate-600 hover:bg-slate-50'
-                }`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>}<div className="grid grid-cols-2 gap-3">
-          <div className="space-y-1">
-            <label className="text-sm font-medium text-slate-700" htmlFor="adj-qty">
-              Số lượng ({unit})
-            </label>
-            <input
-              id="adj-qty"
-              className={inputClassName}
-              type="number"
-              min={1}
-              value={quantity}
-              onChange={(e) => setQuantity(e.target.value)}
-              placeholder={direction === 'DECREASE' ? `Tối đa ${formatQty(free)}` : 'Ví dụ 5'}
-            />
-          </div>
-          <div className="space-y-1">
-            <label className="text-sm font-medium text-slate-700" htmlFor="adj-reason">
-              Lý do
-            </label>
-            <Select id="adj-reason" className={inputClassName} value={reason} disabled={writeOff} onChange={(e) => setReason(e.target.value as AdjustmentReason)}>
-              {ADJUSTMENT_REASONS.map((r) => (
-                <option key={r.value} value={r.value}>
-                  {r.label}
-                </option>
-              ))}
-            </Select>
-          </div>
-        </div>{direction === 'INCREASE' ? (
-          <div className="space-y-1">
-            <label className="text-sm font-medium text-slate-700" htmlFor="adj-cost">
-              Giá vốn mỗi {unit} (đ){costNeeded ? '' : ' - bỏ trống để dùng giá vốn bình quân của lô'}
-            </label>
-            <input
-              id="adj-cost"
-              className={inputClassName}
-              type="number"
-              min={0}
-              value={unitCost}
-              onChange={(e) => setUnitCost(e.target.value)}
-              placeholder={target.averageUnitCost !== null ? `Bình quân hiện tại: ${formatQty(Math.round(target.averageUnitCost))}` : 'Ví dụ 12000'}
-            />
-          </div>
-        ) : null}<div className="space-y-1">
-          <label className="text-sm font-medium text-slate-700" htmlFor="adj-note">
-            Ghi chú (bắt buộc)
-          </label>
-          <textarea
-            id="adj-note"
-            className="w-full min-h-[72px] px-3 py-2 rounded-lg border border-slate-200 text-sm text-slate-900 placeholder:text-slate-400 focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 transition-colors"
-            maxLength={1000}
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-            placeholder="Ví dụ: 5 bao rách vỏ, ẩm mốc, phát hiện khi kiểm hàng"
-          />
-        </div>{problem ? (
-          <p className="text-sm text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2" role="alert">
-            {problem}
-          </p>
-        ) : null}<p className="text-xs text-slate-500">
-          Điều chỉnh tạo một phiếu kho có ghi lý do và người thực hiện, không sửa trực tiếp số tồn. Phiếu đã ghi không xóa được.
-        </p>
-      </ModalLayout>
-    </DetailModal>
-  )
+  return <DetailModal open title="Điều chỉnh kho" busy={busy} onClose={onClose} widthClassName="max-w-xl">
+    <ModalLayout header={<div><h3 className="text-lg font-bold">Điều chỉnh kho</h3><p className="text-sm text-on-surface-variant">Tạo yêu cầu điều chỉnh tồn kho theo lô</p></div>}
+      footer={<div className="flex justify-end gap-3"><button type="button" disabled={busy} onClick={onClose} className="rounded-lg border border-outline-variant px-4 py-2">Hủy</button>
+        <PermissionAction codes={['STOCK_ADJUSTMENTS.CREATE']}><button type="button" disabled={busy || !!problem || !note.trim()} onClick={() => void submit()} className="rounded-lg bg-primary px-4 py-2 font-semibold text-on-primary disabled:opacity-50">{busy ? 'Đang gửi…' : 'Gửi duyệt'}</button></PermissionAction></div>}
+      bodyClassName="space-y-4">
+      <section className={panelClass}><h4 className="font-semibold">{target.productName}</h4>
+        <dl className="grid grid-cols-2 gap-3 text-sm"><div><dt className="text-on-surface-variant">Số lô</dt><dd>{target.lotNumber ?? 'Không có số lô'}</dd></div>
+          <div><dt className="text-on-surface-variant">Hạn sử dụng</dt><dd>{target.expiryDate ? formatDate(target.expiryDate) : 'Không có hạn'}</dd></div>
+          <div><dt className="text-on-surface-variant">Quy cách</dt><dd>{p ? `1 ${unitLabel(p.unitCode)} = ${formatQty(p.conversionToBase)} ${unitLabel(target.baseUnit)}` : unitLabel(target.baseUnit)}</dd></div>
+          <div><dt className="text-on-surface-variant">Đã giữ</dt><dd>{formatQty(target.reserved)} {unitLabel(target.baseUnit)}</dd></div></dl>
+      </section>
+      <h4 className="font-semibold">Số lượng điều chỉnh</h4>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <section className={panelClass}><p className="text-sm text-on-surface-variant">Tồn trên hệ thống</p>
+          <p className="font-semibold">{p ? `${formatQty(p.wholePackageCount ?? 0)} ${unitLabel(p.unitCode)} + ${formatQty(p.looseBaseQuantity ?? 0)} ${unitLabel(target.baseUnit)} lẻ` : `${formatQty(target.onHand)} ${unitLabel(target.baseUnit)}`}</p>
+          <p className="text-xs">Tổng {formatQty(target.onHand)} {unitLabel(target.baseUnit)}</p></section>
+        <section className={panelClass}><p className="text-sm text-on-surface-variant">Tồn thực tế sau đối chiếu</p>
+          <div className="grid grid-cols-2 gap-2">{p ? <>
+            <label className="text-xs">{unitLabel(p.unitCode)} nguyên<input aria-label="Số bao nguyên sau đối chiếu" className={inputClass} type="number" min={0} step={1} value={whole} disabled={busy} onChange={e => setWhole(e.target.value)} /></label>
+            <label className="text-xs">{unitLabel(target.baseUnit)} lẻ<input aria-label="Hàng lẻ sau đối chiếu" className={inputClass} type="number" min={0} step={1} value={loose} disabled={busy} onChange={e => setLoose(e.target.value)} /></label>
+          </> : <label className="col-span-2 text-xs">Số lượng ({unitLabel(target.baseUnit)})<input className={inputClass} type="number" min={0} step={1} value={counted} disabled={busy} onChange={e => setCounted(e.target.value)} /></label>}</div>
+          <p className="text-xs">Tổng {countValid && Number.isSafeInteger(after) ? formatQty(after) : '—'} {unitLabel(target.baseUnit)}</p>
+        </section>
+      </div>
+      <section className={`${panelClass} flex justify-between text-sm`}><div>Chênh lệch tồn kho<p className={delta < 0 ? 'text-error' : 'text-primary'}>{countValid ? `${delta > 0 ? '+' : ''}${formatQty(delta)} ${unitLabel(target.baseUnit)}` : '—'}</p></div>
+        <div className="text-right">Giá trị điều chỉnh dự kiến<p>{countValid ? formatVnd(value) : '—'}</p></div></section>
+      {needsCost && <label className="block text-sm">Giá vốn mỗi {unitLabel(target.baseUnit)}<input className={inputClass} type="number" min={0} value={cost} disabled={busy} onChange={e => setCost(e.target.value)} /></label>}
+      <label className="block space-y-1 text-sm">Lý do điều chỉnh *<Select className={inputClass} value={reason} disabled={busy} onChange={e => setReason(e.target.value as AdjustmentReason)}>{ADJUSTMENT_REASONS.map(r => <option key={r.value} value={r.value}>{r.label}</option>)}</Select></label>
+      <label className="block space-y-1 text-sm">Ghi chú *<textarea className={inputClass} rows={3} maxLength={1000} value={note} disabled={busy} onChange={e => setNote(e.target.value)} /></label>
+      <label className="block space-y-1 text-sm">Minh chứng (không bắt buộc)<input className={inputClass} type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={e => {
+        const file = e.target.files?.[0] ?? null
+        if (file && (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 5 * 1024 * 1024)) {
+          setError('Chọn ảnh JPEG, PNG hoặc WebP tối đa 5 MB.'); e.target.value = ''; setEvidence(null); setUploadedEvidence(null); return
+        }
+        setEvidence(file); setUploadedEvidence(null); setError('')
+      }} /><span className="text-xs text-on-surface-variant">Ảnh JPEG, PNG hoặc WebP, tối đa 5 MB.</span></label>
+      {problem && <p className="text-sm text-on-surface-variant">{problem}</p>}
+      {error && <p role="alert" className="text-sm text-error">{error}</p>}
+      <p className="text-xs text-on-surface-variant">Tồn kho chỉ được cập nhật sau khi chủ cửa hàng phê duyệt yêu cầu điều chỉnh.</p>
+    </ModalLayout>
+  </DetailModal>
 }

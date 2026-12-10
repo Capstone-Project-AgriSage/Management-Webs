@@ -4,6 +4,7 @@ import { formatVnd } from '@/utils/money'
 import ProductThumb from '@/components/ui/ProductThumb'
 import type { CounterSalePreviewResponse } from '@/api/types'
 import type { CartItem } from './orderDraft'
+import OpeningPackagesSuggestion from './OpeningPackagesSuggestion'
 
 type PreviewLine = CounterSalePreviewResponse['items'][number]
 
@@ -16,10 +17,11 @@ interface CartLinesProps {
   onQuantity: (index: number, quantity: number) => void
   onOverride: (index: number, override: CartItem['override']) => void
   onRemove: (index: number) => void
+  onStockChanged: () => void
 }
 
 /** Order lines: packaging and quantity, the server price (read-only) and an optional price override with its reason. */
-export default function CartLines({ items, preview, errors, onQuantity, onOverride, onRemove }: CartLinesProps) {
+export default function CartLines({ items, preview, errors, onQuantity, onOverride, onRemove, onStockChanged }: CartLinesProps) {
   const [editing, setEditing] = useState<number | null>(null)
 
   return (
@@ -86,6 +88,7 @@ export default function CartLines({ items, preview, errors, onQuantity, onOverri
               </p>
             )}
             {errors[idx] && <p className="mt-1.5 text-xs font-medium text-rose-600">{errors[idx]}</p>}
+            {shortage > 0 && item.conversionToBase === 1 && <OpeningPackagesSuggestion item={item} items={items} onOpened={onStockChanged} />}
 
             {editing === idx && (
               <PriceOverrideForm

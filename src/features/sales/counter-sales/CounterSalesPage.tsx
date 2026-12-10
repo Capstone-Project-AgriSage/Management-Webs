@@ -27,6 +27,7 @@ export default function CounterSalesPage() {
   const navigate = useNavigate()
   const base = useRoleBase()
   const [items, setItems] = useState<CartItem[]>([])
+  const [stockRevision, setStockRevision] = useState(0)
   const [draft, setDraft] = useState<OrderDraft>(newDraft)
   const [preview, setPreview] = useState<CounterSalePreviewResponse | null>(null)
   const [review, setReview] = useState<CounterSalePreviewResponse | null>(null)
@@ -53,7 +54,7 @@ export default function CounterSalesPage() {
         .finally(() => { if (alive) setPreviewing(false) })
     }, 400)
     return () => { alive = false; clearTimeout(timer) }
-  }, [items, draft.customer, ready])
+  }, [items, draft.customer, ready, stockRevision])
   const addItem = useCallback((item: CartItem) => {
     setItems(prev => {
       const index = prev.findIndex(x => x.product.id === item.product.id && x.packagingId === item.packagingId)
@@ -113,6 +114,7 @@ export default function CounterSalesPage() {
             <CustomerSection value={draft.customer} onChange={customer => setDraft(d => ({ ...newDraft(), customer, note: d.note }))} />
             {!items.length ? <p className="py-8 text-center text-sm text-on-surface-variant">Chọn sản phẩm và quy cách ở danh sách bên trái.</p>
               : <CartLines items={items} preview={preview} errors={lineErrors}
+                onStockChanged={() => setStockRevision(r => r + 1)}
                 onQuantity={(index, quantity) => setItems(prev => prev.map((i, k) => k === index ? { ...i, quantity } : i))}
                 onOverride={(index, override) => setItems(prev => prev.map((i, k) => k === index ? { ...i, override } : i))}
                 onRemove={index => setItems(prev => prev.filter((_, k) => k !== index))} />}
