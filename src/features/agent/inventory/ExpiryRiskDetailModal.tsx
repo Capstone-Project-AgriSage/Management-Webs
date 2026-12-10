@@ -29,7 +29,7 @@ export default function ExpiryRiskDetailModal({ item, historyDays, onClose, onCh
   const quantity = (value: number | null) => value == null ? 'Chưa xác định' : formatQtyUnit(value, item.baseUnit)
   const risk = item.atRiskBaseQuantity
   const riskColor = expired ? 'text-rose-600' : risk == null ? 'text-on-surface-variant' : risk > 0 ? 'text-amber-700' : 'text-emerald-600'
-  const canWriteOff = expired && item.onHandBaseQuantity > 0 && has('INVENTORY.READ') && has('STOCK_ADJUSTMENTS.CREATE')
+  const canWriteOff = expired && item.onHandBaseQuantity > 0 && has('INVENTORY.READ') && has('STOCK_DISPOSALS.CREATE')
 
   async function prepareWriteOff() {
     if (!canWriteOff || preparingWriteOff) return

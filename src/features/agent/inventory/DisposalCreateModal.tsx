@@ -47,7 +47,7 @@ export default function DisposalCreateModal({ target, onClose, onDone }: {
   const value = lot && valid ? qty === lot.quantityOnHand ? lot.totalCostValue : Math.min(lot.totalCostValue, qty * (lot.averageUnitCost ?? 0)) : null
   const remaining = lot && valid ? lot.quantityOnHand - qty : null
   const quantityError = quantity && !valid ? `Nhập số nguyên từ 1 đến ${formatQtyUnit(free, target.baseUnit)} chưa giữ cho đơn.` : null
-  const canSubmit = !!lot && valid && !busy && has('STOCK_ADJUSTMENTS.CREATE') && (reason !== 'EXPIRED' || lot.isExpired)
+  const canSubmit = !!lot && valid && !busy && has('STOCK_DISPOSALS.CREATE') && (reason !== 'EXPIRED' || lot.isExpired)
   async function submit() {
     if (!canSubmit) return
     setBusy(true); setError(null)
