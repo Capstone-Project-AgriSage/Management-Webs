@@ -181,8 +181,8 @@ export const returnsApi = {
 
   get: (id: Uuid) => api<SalesReturn>(`/api/returns/${id}`),
 
-  /** Orders to pick from when starting a return (any order; the returnable call says what can come back). */
-  searchOrders: (params: { search?: string; page?: number; pageSize?: number }) => api<Paged<OrderSearchItem>>(`/api/orders${buildQuery(params)}`),
+  /** Return picker excludes exchange replacements; returnable checks the remaining eligibility. */
+  searchOrders: (params: { search?: string; page?: number; pageSize?: number }) => api<Paged<OrderSearchItem>>(`/api/orders${buildQuery({ ...params, excludeExchangeReplacements: true })}`),
 
   getReturnable: (orderId: Uuid) => api<Returnable>(`/api/orders/${orderId}/returnable`),
 

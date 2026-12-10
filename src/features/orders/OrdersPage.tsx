@@ -252,7 +252,7 @@ export default function OrdersPage() {
 
   const buildActions = (order: OrderResponse): RowAction[] => {
     const actions: RowAction[] = [{ label: 'Xem chi tiết', icon: 'visibility', onClick: () => handleOpenDetail(order) }]
-    if (order.status === 'COMPLETED') actions.push({ label: 'Yêu cầu đổi hàng', icon: 'swap_horiz', disabled: !exchangeEligibility[order.id]?.allowed, title: exchangeEligibility[order.id]?.reason || undefined, permissionCodes: ['EXCHANGES.CREATE'], onClick: () => navigate(`${base}/exchanges/new?orderId=${order.id}`) })
+    if (order.status === 'COMPLETED' && !exchangeEligibility[order.id]?.reason) actions.push({ label: 'Yêu cầu đổi hàng', icon: 'swap_horiz', disabled: !exchangeEligibility[order.id]?.allowed, title: exchangeEligibility[order.id]?.reason || undefined, permissionCodes: ['EXCHANGES.CREATE'], onClick: () => navigate(`${base}/exchanges/new?orderId=${order.id}`) })
     return actions
   }
 
@@ -513,7 +513,8 @@ export default function OrdersPage() {
             </div>
           </div>} footer={<div className="order-detail-actions">
             <div className="order-detail-secondary-actions">
-              {selectedOrder.status === 'COMPLETED' && (
+              {selectedOrder.status === 'COMPLETED' && exchangeEligibility[selectedOrder.id]?.reason && <p role="status" className="text-sm text-amber-800">{exchangeEligibility[selectedOrder.id].reason}</p>}
+              {selectedOrder.status === 'COMPLETED' && !exchangeEligibility[selectedOrder.id]?.reason && (
                 <PermissionAction codes={['EXCHANGES.CREATE']}><button type="button"
                   className="order-detail-button border border-primary/20 bg-primary/10 text-primary hover:bg-primary/20 disabled:opacity-50 disabled:cursor-not-allowed"
                   disabled={isPaying || isCancelling || !exchangeEligibility[selectedOrder.id]?.allowed}

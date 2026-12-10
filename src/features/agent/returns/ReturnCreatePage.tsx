@@ -99,7 +99,7 @@ export default function ReturnCreatePage() {
 
   const rows = useMemo(
     () =>
-      (returnable?.items ?? []).flatMap((item) =>
+      (returnable?.returnBlockedReason ? [] : returnable?.items ?? []).flatMap((item) =>
         item.sources.map((source) => ({ item, source, key: sourceKey(source), info: infos.get(item.orderItemId) ?? null })),
       ),
     [returnable, infos],
@@ -123,7 +123,7 @@ export default function ReturnCreatePage() {
   )
   const hasProblem = selected.some((r) => r.problem) || Object.keys(unitProblems).length > 0
   const total = selected.reduce((sum, r) => sum + (r.problem && r.n > r.source.returnableBaseQuantity ? 0 : returnValue(r.n, r.source.unitPrice, r.source.conversionToBase)), 0)
-  const canSubmit = !busy && selected.length > 0 && !hasProblem
+  const canSubmit = !busy && !loadingOrder && !returnable?.returnBlockedReason && selected.length > 0 && !hasProblem
 
   const submit = async () => {
     if (!canSubmit || !returnable) return
