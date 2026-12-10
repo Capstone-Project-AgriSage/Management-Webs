@@ -46,6 +46,7 @@ import DiagnosisCasePage from '@/features/diagnosis/DiagnosisCasePage'
 import DiseaseContentPage from '@/features/diagnosis/DiseaseContentPage'
 import AdvisorySessionsPage from '@/features/diagnosis/AdvisorySessionsPage'
 import NotFoundPage from '@/features/not-found/NotFoundPage'
+import RouteErrorPage from '@/components/RouteErrorPage'
 import AgentInventoryPage from '@/features/agent/inventory/StockOverviewPage'
 import { StockHistoryRedirect } from '@/features/agent/inventory/StockHistoryPage'
 import AgentStocktakePage from '@/features/agent/inventory/StocktakeListPage'
@@ -113,12 +114,16 @@ function DebtPolicyRedirect() {
   return <Navigate replace to={`${currentRole === 'sales_staff' ? '/sales' : '/agent'}/debts?tab=policy`} />
 }
 
+// Every top-level route shows RouteErrorPage instead of React Router's developer page; a chunk lost to a deploy reloads.
+const routeError = <RouteErrorPage />
+
 export const router = createBrowserRouter([
-  { path: '/login', element: <LoginPage /> },
-  { path: '/forgot-password', element: <ForgotPasswordPage /> },
-  { path: '/reset-password', element: <ResetPasswordPage /> },
+  { path: '/login', element: <LoginPage />, errorElement: routeError },
+  { path: '/forgot-password', element: <ForgotPasswordPage />, errorElement: routeError },
+  { path: '/reset-password', element: <ResetPasswordPage />, errorElement: routeError },
   {
     element: <ProtectedRoute />,
+    errorElement: routeError,
     children: [
       {
         path: '/',
