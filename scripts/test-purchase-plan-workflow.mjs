@@ -32,7 +32,7 @@ try {
     if (path === '/api/inventory/replenishment/suggestions') return json({
       ...paged([{
         storeProductId: 'product-1', sku: 'SKU', productName: 'Giống lúa', baseUnit: 'KG',
-        onHandBaseQuantity: 10, sellableBaseQuantity: 10, targetBaseQuantity: 100, suggestedBaseQuantity: 50, suggestedPurchaseQuantity: 5,
+        onHandBaseQuantity: 10, sellableBaseQuantity: 10, targetBaseQuantity: 100, suggestedBaseQuantity: 60, suggestedPurchaseQuantity: 6,
         purchasePackagingId: 'package-1', purchaseUnit: 'bao', priority: 'MEDIUM', reasonCodes: ['LOW_STOCK'],
         dataStatus: 'SUFFICIENT', daysOfStock: null, estimatedStockoutDate: null, leadTimeDays: 7,
         pendingBaseQuantity: 40, incomingInTimeBaseQuantity: 40, preferredSupplierId: 'supplier-1', estimatedPurchaseUnitCost: 12000,
@@ -174,13 +174,13 @@ try {
   await page.getByText('Đã chọn 2 sản phẩm').waitFor()
   await page.getByRole('button', { name: 'Lập kế hoạch nhập', exact: true }).click()
   const modal = page.getByRole('dialog')
-  await modal.getByLabel('Số lượng đặt (bao)').fill('6')
+  await modal.getByRole('heading', { name: 'Xác nhận lập kế hoạch nhập hàng', exact: true }).waitFor()
   assert.equal(await modal.getByText('84.000 đ', { exact: true }).count(), 1)
-  await modal.getByLabel('Ghi chú kế hoạch').fill('Giao thành hai đợt')
+  await modal.getByLabel('Ghi chú chung').fill('Giao thành hai đợt')
   assert.equal(await modal.getByRole('button', { name: 'Duyệt kế hoạch', exact: true }).count(), 0)
-  await modal.getByRole('button', { name: 'Lưu nháp' }).click()
+  await modal.getByRole('button', { name: 'Tạo 1 kế hoạch', exact: true }).click()
   await modal.getByRole('alert').waitFor()
-  await modal.getByRole('button', { name: 'Lưu nháp' }).click()
+  await modal.getByRole('button', { name: 'Thử lại', exact: true }).click()
   await modal.getByText('Tiến độ nhận hàng').waitFor()
   assert.equal(await modal.getByRole('button', { name: 'Duyệt kế hoạch', exact: true }).count(), 0)
   assert.equal(await modal.getByRole('button', { name: 'Tải đơn đặt hàng', exact: true }).count(), 0)
@@ -271,11 +271,11 @@ try {
   await page.getByRole('heading', { name: 'Thông tin phiếu nhập', exact: true }).waitFor()
   await page.getByText('Ghi chú từ Excel', { exact: true }).waitFor()
   await page.getByText('GH-0001', { exact: true }).waitFor()
-  assert.equal(await page.getByRole('button', { name: /^Tạo phiếu/ }).isEnabled(), true)
+  assert.equal(await page.getByRole('button', { name: /^Tạo phiếu (và gửi duyệt|nhập hàng)$/ }).isEnabled(), true)
   await page.goto(base + '/agent/purchases/receipts/import')
   await page.locator('#im-file').setInputFiles({ ...workbook, name: 'bad.xlsx' })
   await page.getByText('Lỗi dữ liệu · Dòng Excel 6', { exact: true }).waitFor()
-  assert.equal(await page.getByRole('button', { name: /^Tạo phiếu/ }).isEnabled(), false)
+  assert.equal(await page.getByRole('button', { name: /^Tạo phiếu (và gửi duyệt|nhập hàng)$/ }).isEnabled(), false)
   await page.getByRole('button', { name: 'Quay lại', exact: true }).click()
   assert.equal(await page.getByText('Xem trước dữ liệu nhập hàng', { exact: true }).count(), 0)
   await page.locator('#im-file').setInputFiles({ ...workbook, name: 'bad.xlsx' })

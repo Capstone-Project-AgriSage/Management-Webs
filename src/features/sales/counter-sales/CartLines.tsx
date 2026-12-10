@@ -84,8 +84,8 @@ export default function CartLines({ items, preview, errors, onQuantity, onDiscou
             {line && <div className="mt-1 text-right text-xs text-on-surface-variant tabular-nums">Thành tiền {formatVnd(item.discount ? unitPrice * item.quantity : line.lineTotalAmount)}</div>}
             {shortage > 0 && (
               <p className="mt-1.5 text-xs font-medium text-amber-700">
-                Thiếu {shortage} đơn vị cơ sở trong kho
-                {item.conversionToBase > 1 ? ` (≈ ${Math.ceil(shortage / item.conversionToBase)} ${item.packagingName.toLowerCase()})` : ''} — chưa xác nhận hay bán nhanh được.
+                Cần chuẩn bị thêm {shortage} đơn vị cơ sở tại lô ưu tiên
+                {item.conversionToBase > 1 ? ` (≈ ${Math.ceil(shortage / item.conversionToBase)} ${item.packagingName.toLowerCase()})` : ''} — kiểm tra tồn và đề xuất mở quy cách trước khi bán.
               </p>
             )}
             {errors[idx] && <p className="mt-1.5 text-xs font-medium text-rose-600">{errors[idx]}</p>}

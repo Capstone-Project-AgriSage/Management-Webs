@@ -15,6 +15,7 @@ import { formatVnd } from '@/utils/money'
 import QuantityDisplay from '@/components/ui/QuantityDisplay'
 import { planningPackaging } from './replenishmentDisplay'
 import { stockPhysical } from './stockDisplay'
+import { roundPurchasePrice } from './purchasePrice'
 
 const fieldClass = 'w-full min-h-10 rounded-lg border border-outline-variant bg-surface px-3 py-2 text-sm text-on-surface'
 const panelClass = 'space-y-3 rounded-xl border border-outline-variant bg-surface-container-low p-4'
@@ -35,7 +36,7 @@ function newRows(items: ReplenishmentItem[]): PlanFormRow[] {
   return items.flatMap(item => item.purchasePackagingId ? [{
     storeProductId: item.storeProductId, productPackagingId: item.purchasePackagingId,
     productName: item.productName, sku: item.sku, purchaseUnit: item.purchaseUnit ?? '',
-    quantity: String(item.suggestedPurchaseQuantity ?? ''), price: String(item.estimatedPurchaseUnitCost ?? ''), proposal: item,
+    quantity: String(item.suggestedPurchaseQuantity ?? ''), price: item.estimatedPurchaseUnitCost == null ? '' : String(roundPurchasePrice(item.estimatedPurchaseUnitCost)), proposal: item,
   }] : [])
 }
 
@@ -47,7 +48,7 @@ function preferredSupplier(items: ReplenishmentItem[]) {
 function lineAmount(row: PlanFormRow) {
   const quantity = Number(row.quantity)
   const price = Number(row.price)
-  return row.price.trim() && Number.isFinite(price) && Number.isSafeInteger(quantity) ? quantity * price : null
+  return row.price.trim() && Number.isFinite(price) && Number.isSafeInteger(quantity) ? quantity * roundPurchasePrice(price) : null
 }
 
 export default function CreatePurchasePlanModal({ items = [], draft, onClose, onCreated }: {
@@ -63,7 +64,7 @@ export default function CreatePurchasePlanModal({ items = [], draft, onClose, on
   const [expectedOn, setExpectedOn] = useState(draft?.expectedOn ?? todayIsoVn())
   const [note, setNote] = useState(draft?.note ?? '')
   const [rows, setRows] = useState<PlanFormRow[]>(() => draft ? draft.lines.map(line => ({
-    ...line, quantity: String(line.purchaseQuantity), price: String(line.estimatedUnitCost ?? ''),
+    ...line, quantity: String(line.purchaseQuantity), price: line.estimatedUnitCost == null ? '' : String(roundPurchasePrice(line.estimatedUnitCost)),
   })) : newRows(items))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -92,7 +93,7 @@ export default function CreatePurchasePlanModal({ items = [], draft, onClose, on
       supplierId, expectedOn, note: note.trim() || null, commit,
       lines: rows.map(row => ({
         storeProductId: row.storeProductId, productPackagingId: row.productPackagingId,
-        purchaseQuantity: Number(row.quantity), estimatedUnitCost: row.price.trim() ? Number(row.price) : null,
+        purchaseQuantity: Number(row.quantity), estimatedUnitCost: row.price.trim() ? roundPurchasePrice(Number(row.price)) : null,
       })),
     }
     try {
@@ -148,16 +149,18 @@ export default function CreatePurchasePlanModal({ items = [], draft, onClose, on
               <input id={'plan-quantity-' + index} type="number" min={1} step={1} className={fieldClass} value={row.quantity}
                 disabled={busy} onChange={e => setLineValue(row.storeProductId, 'quantity', e.target.value)} /></div>
             <div className="space-y-1"><label className="text-sm font-medium" htmlFor={'plan-price-' + index}>Giá nhập dự kiến (đ/{row.purchaseUnit})</label>
-              <input id={'plan-price-' + index} type="number" min={0} step="0.01" className={fieldClass} value={row.price}
-                disabled={busy} onChange={e => setLineValue(row.storeProductId, 'price', e.target.value)} /></div>
+              <input id={'plan-price-' + index} type="number" min={0} step="1000" className={fieldClass} value={row.price}
+                disabled={busy} onChange={e => setLineValue(row.storeProductId, 'price', e.target.value)}
+                onBlur={() => { if (row.price.trim() && Number.isFinite(Number(row.price)) && Number(row.price) >= 0) setLineValue(row.storeProductId, 'price', String(roundPurchasePrice(Number(row.price)))) }} /></div>
           </div>
           <p className="flex justify-between gap-3 text-sm"><span>Thành tiền</span><strong>{amounts[index] == null ? 'Chưa có đơn giá' : formatVnd(amounts[index]!)}</strong></p>
         </article>)}
       </section>
       <div className="space-y-1"><label className="text-sm font-medium" htmlFor="plan-note">Ghi chú kế hoạch</label>
         <textarea id="plan-note" className={fieldClass} rows={3} maxLength={1000} disabled={busy} value={note} onChange={e => setNote(e.target.value)} /></div>
-      {!validRows && <p role="status" className="text-sm text-amber-700">Số lượng đặt phải là số nguyên dương. Giá nhập dự kiến, nếu có, phải không âm và có tối đa hai chữ số thập phân.</p>}
+      {!validRows && <p role="status" className="text-sm text-amber-700">Số lượng đặt phải là số nguyên dương. Giá nhập dự kiến phải không âm; hệ thống làm tròn đến 1.000 đồng.</p>}
       {expectedOn && expectedOn < today && <p role="status" className="text-sm text-amber-700">Ngày dự kiến nhận phải từ hôm nay trở đi.</p>}
+      <p className="text-xs text-on-surface-variant">Giá nhập dự kiến được làm tròn đến 1.000 đồng gần nhất.</p>
       <section className={panelClass}>
         <h4 className="font-semibold">Tổng kết kế hoạch</h4>
         <dl className="space-y-2 text-sm">

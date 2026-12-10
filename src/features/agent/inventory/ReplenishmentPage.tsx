@@ -16,7 +16,7 @@ import { formatDate, formatQtyUnit, unitLabel } from '@/utils/units'
 import PlanningSettingsModal from './PlanningSettingsModal'
 import { replenishmentPriorityLabels as priorityLabels } from './replenishmentPriority'
 import { vnDateTime } from '@/utils/date'
-import CreatePurchasePlanModal from './CreatePurchasePlanModal'
+import ConfirmPurchasePlansModal from './ConfirmPurchasePlansModal'
 import { usePermission } from '@/context/PermissionContext'
 import { formatVnd } from '@/utils/money'
 import { stockPhysical } from './stockDisplay'
@@ -25,6 +25,7 @@ import PackagingDescription from '@/components/ui/PackagingDescription'
 import type { QuantityIntent } from '@/utils/quantityDisplay'
 import { planningPackaging } from './replenishmentDisplay'
 import ReplenishmentDetailModal from './ReplenishmentDetailModal'
+import { roundPurchasePrice } from './purchasePrice'
 
 function PlanningQuantity({ value, row, highlight = false, intent = 'demand' }: { value: number | null; row: ReplenishmentItem; highlight?: boolean; intent?: QuantityIntent }) {
   return <QuantityDisplay value={value} baseUnit={row.baseUnit} intent={intent}
@@ -91,8 +92,8 @@ export default function ReplenishmentPage() {
   const checkedRows = Object.values(checked)
   const allChecked = eligibleRows.length > 0 && eligibleRows.every(row => !!checked[row.storeProductId])
   const estimatedSelection = checkedRows.every(row => row.estimatedPurchaseUnitCost != null)
-    ? checkedRows.reduce((sum, row) => sum + (row.estimatedPurchaseUnitCost ?? 0) * (row.suggestedPurchaseQuantity ?? 0), 0) : null
-  const colSpan = (showTarget ? 9 : 8) + (canSelect ? 1 : 0)
+    ? checkedRows.reduce((sum, row) => sum + roundPurchasePrice(row.estimatedPurchaseUnitCost ?? 0) * (row.suggestedPurchaseQuantity ?? 0), 0) : null
+  const colSpan = (showTarget ? 10 : 9) + (canSelect ? 1 : 0)
 
   function toggleRows(rows: ReplenishmentItem[], remove: boolean) {
     setChecked(previous => {
@@ -151,7 +152,7 @@ export default function ReplenishmentPage() {
         {canSelect && <th scope="col" className="px-4 py-3"><input type="checkbox" className="size-4 accent-primary"
           aria-label="Chọn tất cả sản phẩm trên trang" checked={allChecked} disabled={loading || eligibleRows.length === 0 || (!allChecked && checkedRows.length >= 100)}
           onChange={() => toggleRows(eligibleRows, allChecked)} /></th>}
-        {['Sản phẩm', 'Tồn có thể bán', ...(showTarget ? ['Tồn mục tiêu'] : []), view === 'forecast' ? 'Nhu cầu dự báo' : 'Đề xuất nhập', 'Chờ nhập / Đủ bán', 'Dự kiến hết hàng', 'Lý do / Dữ liệu', 'Ưu tiên', 'Thao tác'].map(h => <th key={h} className="px-4 py-3 font-medium">{h}</th>)}
+        {['Sản phẩm', 'Nhà cung cấp', 'Tồn có thể bán', ...(showTarget ? ['Tồn mục tiêu'] : []), view === 'forecast' ? 'Nhu cầu dự báo' : 'Đề xuất nhập', 'Chờ nhập / Đủ bán', 'Dự kiến hết hàng', 'Lý do / Dữ liệu', 'Ưu tiên', 'Thao tác'].map(h => <th key={h} className="px-4 py-3 font-medium">{h}</th>)}
       </tr></thead><tbody className="divide-y divide-outline-variant/50">
         {loading ? <EmptyTableRow colSpan={colSpan} message="Đang tính kế hoạch nhập hàng..." /> : !data?.items.length ? <EmptyTableRow colSpan={colSpan} message={error ? 'Chưa tải được dữ liệu.' : 'Không có sản phẩm phù hợp với bộ lọc.'} /> : data.items.map(row => <tr key={row.storeProductId} className="hover:bg-surface-container-low">
           {canSelect && <td className="px-4 py-3"><input type="checkbox" className="size-4 accent-primary"
@@ -161,6 +162,7 @@ export default function ReplenishmentPage() {
           <td className="px-4 py-3"><div className="font-medium">{row.productName}</div><div className="text-xs text-slate-500 font-mono">{row.sku}</div>
             <PackagingDescription packaging={row.displayPackaging} baseUnit={row.baseUnit} />
             {planningPackaging(row) && <div className="text-xs text-slate-500">{formatQtyUnit(row.purchaseConversionToBase, row.baseUnit)}/{unitLabel(planningPackaging(row)!.unitCode)}</div>}</td>
+          <td className="px-4 py-3">{row.preferredSupplierName || 'Chưa có nhà cung cấp'}</td>
           <td className="px-4 py-3"><PlanningQuantity value={row.sellableBaseQuantity} row={row} intent="physical" /></td>
           {showTarget && <td className="px-4 py-3"><PlanningQuantity value={row.targetBaseQuantity} row={row} /></td>}
           <td className="px-4 py-3"><PlanningQuantity value={view === 'forecast' ? row.expectedDemandBaseQuantity : row.suggestedBaseQuantity} row={row} intent={view === 'forecast' ? 'demand' : 'purchase'} highlight /></td>
@@ -184,10 +186,14 @@ export default function ReplenishmentPage() {
       onConfigure={has('STORE_PRODUCTS.UPDATE') ? () => { setSettings(selected.storeProductId); setSelected(null) } : undefined}
       onCreatePlan={showTarget && eligible(selected) && has('GOODS_RECEIPTS.CREATE') ? () => { setPlanItems([selected]); setSelected(null) } : undefined} />}
     {settings && <PlanningSettingsModal id={settings} onClose={() => setSettings(null)} onSaved={() => { setSettings(null); setSelected(null); refresh() }} />}
-    {planItems && <CreatePurchasePlanModal items={planItems} onClose={() => setPlanItems(null)} onCreated={id => {
+    {planItems && <ConfirmPurchasePlansModal items={planItems} onClose={createdProductIds => {
+      toggleRows(planItems.filter(item => createdProductIds.includes(item.storeProductId)), true)
+      setPlanItems(null)
+      if (createdProductIds.length) refresh()
+    }} onCreated={ids => {
       toggleRows(planItems, true)
       setPlanItems(null)
-      setParams({ section: 'purchase-plans', plan: id })
+      setParams(ids.length === 1 ? { section: 'purchase-plans', plan: ids[0] } : { section: 'purchase-plans' })
     }} />}
   </div>
 }
