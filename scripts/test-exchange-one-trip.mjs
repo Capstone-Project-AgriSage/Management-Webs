@@ -93,6 +93,21 @@ await check('an approved one-trip exchange waits for payment: due date, no picku
   await context.close()
 })
 
+await check('a credit original never waits for payOS: the difference goes on the debt at the door', async () => {
+  const { context, page, state } = await fixture({ role: 'STORE_OWNER', permissions: OWNER }, exchange({
+    replacement: { orderId: 'new', orderNumber: 'OD-NEW', orderStatus: 'CONFIRMED', fulfillmentType: 'DELIVERY', remainingToPay: 200000 },
+    settlement: settlement({ originalSettlement: 'CREDIT', paymentDueAt: null }) }))
+  await page.goto(`${base}/agent/exchanges/ex-1`)
+  await page.getByText('Chờ giao đổi tại nhà').first().waitFor()
+  assert.equal(await page.getByText('Chờ khách thanh toán chênh lệch').count(), 0)
+  assert.equal(await page.getByTestId('one-trip-due').count(), 0)
+  const order = await page.getByTestId('one-trip-order').innerText()
+  assert.doesNotMatch(order, /payOS/)
+  assert.match(order, /cộng vào nợ khi đổi xong/)
+  assert.deepEqual(state.errors, [])
+  await context.close()
+})
+
 await check('the credit limit refusal is shown in Vietnamese', async () => {
   const { context, page, state } = await fixture({ role: 'STORE_OWNER', permissions: OWNER },
     exchange({ status: 'REQUESTED', replacement: null, settlement: settlement({ originalSettlement: 'CREDIT', paymentDueAt: null }) }),
