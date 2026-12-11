@@ -26,6 +26,7 @@ export interface BankDebtPaymentRequest {
 }
 
 export interface OrderPaymentsSummary {
+  canCollectExchangeDifference?: boolean
   orderId: Uuid
   orderTotal: Money
   paidAmount: Money

@@ -23,9 +23,11 @@ export interface ExchangeSettlement {
  transferDue: number; cashAtDoor: number
 }
 export interface Exchange {
+ counterInspectionPending?: boolean
+ deferredCounterSettlement?: boolean
  id: string; orderId: string; orderNumber: string; status: ExchangeStatus; reason: string; replacementAmount: number; difference: number | null
  replacementOrderId: string | null; replacementOrderNumber: string | null; settlementReference: string | null; createdAt: string; completedAt: string | null
- replacements: ReplacementLine[]; originalItems: { orderItemId: string; productName: string; packagingName: string }[]
+ replacements: ReplacementLine[]; originalItems: { orderItemId: string; productName: string; packagingName: string; storeProductId?: string }[]
  history: { action: string; occurredAt: string; reason: string | null; actorName?: string | null }[]
  return: { evidenceImageUrl?: string | null; id: string; returnNumber: string; customerName: string; status: string; totalReturnAmount: number; totalDebtAdjustment: number; totalRefundAmount: number; items: ExchangeReturnLine[]; refunds: { id: string; refundNumber: string; amount: number; refundMethod: string; status: string; proofFileUrl?: string | null; externalReference?: string | null }[]; collection?: SalesReturn['collection'] }
  method?: ExchangeMethod; refundMethod?: ExchangeRefundMethod | null; refundBank?: RefundBank | null; replacement?: ExchangeReplacement | null
@@ -46,6 +48,7 @@ const post = <T,>(url: string, data?: unknown) => api<T>(url, { method: 'POST', 
 export const exchangesApi = {
  list: (params: { page?: number; orderId?: string; status?: string; search?: string } = {}) => api<ExchangePage>(`${base}?${new URLSearchParams(Object.entries(params).filter(([,v]) => v !== undefined && v !== '').map(([k,v]) => [k, String(v)]))}`),
  get: (id: string) => api<Exchange>(`${base}/${id}`),
+ setCounterReplacements: (id: string, replacements: ExchangeRequest['replacements']) => api<Exchange>(`${base}/${id}/replacements`, { method: 'PUT', body: JSON.stringify({ replacements }) }),
  exchangeable: (id: string) => api<Exchangeable>(`/api/orders/${id}/exchangeable`),
  checkReplacements: (orderId: string, replacements: ExchangeRequest['replacements']) => post<void>(`${base}/check-replacements`, { orderId, replacements }),
  create: (data: ExchangeRequest) => post<Exchange>(base, data),
