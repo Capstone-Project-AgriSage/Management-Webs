@@ -30,6 +30,7 @@ import { usePendingExtensions } from './usePendingExtensions'
 import { useDisputedEntries } from './useDisputedEntries'
 import DebtEntryModal from './DebtEntryModal'
 import DebtSeasonPanels from './DebtSeasonPanels'
+import DebtSeasonTotals from './DebtSeasonTotals'
 import { cropSeasonsApi, type CropSeason } from '@/api/cropSeasonsApi'
 import type { DueState } from '@/api/debtApi'
 import { DebtPolicyPanel } from './DebtPolicyPage'
@@ -265,6 +266,7 @@ export default function DebtsPage() {
         {dashboard && <DebtSeasonSummary dashboard={dashboard} />}
       </>}
       {tab === 'overview' && <>
+      {canReadDashboard && canOpenReports && dashboard && <DebtSeasonTotals totalOutstanding={dashboard.totalOutstandingDebt} revision={dashboard} onShowEntries={seasonId => { setTab('entries'); setCollectionSeason(seasonId) }} />}
       <div className="flex flex-wrap justify-end gap-2">
         <button type="button" onClick={refresh} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-outline-variant bg-white px-3 text-sm font-medium text-slate-600"><RefreshCw size={14} /> Làm mới</button>
         {canOpenReports && <button type="button" onClick={() => navigate('/agent/debts/reports')} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-outline-variant bg-white px-3 text-sm font-medium text-slate-600"><BarChart3 size={14} /> Báo cáo công nợ</button>}
