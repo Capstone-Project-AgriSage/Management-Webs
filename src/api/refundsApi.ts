@@ -8,7 +8,7 @@ import type { RequestCache } from '@/utils/requestCache'
 /** Refunds of a sales return and of a cancelled order (flow L4, F4.5). Every refund route needs Manage; there is no automatic payOS refund. */
 
 export type RefundStatus = 'PENDING' | 'COMPLETED' | 'FAILED' | 'CANCELLED'
-export type RefundMethod = 'CASH' | 'BANK_TRANSFER' | 'OTHER_EXTERNAL'
+export type RefundMethod = 'CASH' | 'BANK_TRANSFER' | 'OTHER_EXTERNAL' | 'EXCHANGE_CREDIT'
 
 export interface Refund {
   id: Uuid

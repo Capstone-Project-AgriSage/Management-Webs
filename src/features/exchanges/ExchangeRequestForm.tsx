@@ -65,7 +65,7 @@ export default function ExchangeRequestForm({ orderId, formId, onCreated, onStat
  }, [orderId, revision])
  // Store policy: each product comes back in whole selling units over its lots.
  const unitProblems = partialUnits((source?.items ?? []).flatMap(item => item.sources.map((_, index) => ({ orderItemId: item.orderItemId, productName: item.productName, conversionToBase: item.conversionToBase, quantity: quantities[`${item.orderItemId}:${index}`] ?? 0 }))), () => undefined)
- const canSubmit = Object.keys(unitProblems).length === 0 && !replacements.some(item => excludedProductIds.has(item.storeProductId)) && Boolean(source && !source.exchangeBlockedReason && source.items.some(item => item.returnableBaseQuantity > 0 && item.sources.some(s => s.returnableBaseQuantity > 0)) && reason.trim() && replacements.length && Object.values(quantities).some(value => value > 0) && methodReady)
+ const canSubmit = Object.keys(unitProblems).length === 0 && !replacements.some(item => excludedProductIds.has(item.storeProductId)) && Boolean(source && !source.exchangeBlockedReason && source.items.some(item => item.returnableBaseQuantity > 0 && item.sources.some(s => s.returnableBaseQuantity > 0)) && reason.trim() && (!atHome || replacements.length > 0) && Object.values(quantities).some(value => value > 0) && methodReady)
  useEffect(() => { onStateChange({ busy: busy || adding, canSubmit }) }, [busy, adding, canSubmit, onStateChange])
  const searchProducts = async () => {
   setSearchBusy(true); setError('')
@@ -107,12 +107,12 @@ export default function ExchangeRequestForm({ orderId, formId, onCreated, onStat
    const q = quantities[`${i.orderItemId}:${index}`] ?? 0
    if (q > 0) items.push({ orderItemId: i.orderItemId, returnedBaseQuantity: q, reasonCode: 'OTHER', deliveryItemLotAllocationId: s.deliveryItemLotAllocationId, originalStockMovementItemId: s.originalStockMovementItemId })
   }))
-  if (!items.length || !replacements.length || !reason.trim()) { setError('Chọn hàng thu hồi, hàng thay thế và nhập lý do đổi.'); return }
+  if (!items.length || (atHome && !replacements.length) || !reason.trim()) { setError('Chọn hàng thu hồi và nhập lý do đổi; đổi tại nhà cần chọn cả hàng thay thế.'); return }
   if (replacements.some(item => excludedProductIds.has(item.storeProductId))) { setError('Hàng thay thế phải khác sản phẩm đang đem đổi.'); return }
   if (source.items.some(i => i.sources.reduce((sum, _, index) => sum + (quantities[`${i.orderItemId}:${index}`] ?? 0), 0) > i.returnableBaseQuantity)) { setError('Tổng số lượng đổi vượt quá số lượng còn được đổi.'); return }
   setBusy(true); setError('')
   if (!methodReady) { setError('Nhập đủ địa chỉ lấy hàng (số điện thoại hợp lệ) và thông tin hoàn tiền.'); setBusy(false); return }
-  const data: Omit<ExchangeRequest, 'requestKey'> = { orderId, reason: reason.trim(), items, replacements: replacements.map(({ storeProductId, productPackagingId, quantity: q }) => ({ storeProductId, productPackagingId, quantity: q })),
+  const data: Omit<ExchangeRequest, 'requestKey'> = { orderId, reason: reason.trim(), items, replacements: atHome ? replacements.map(({ storeProductId, productPackagingId, quantity: q }) => ({ storeProductId, productPackagingId, quantity: q })) : [],
    ...(atHome ? {
     method, refundMethod,
     pickupAddress: { recipientName: address.recipientName.trim(), recipientPhone: address.recipientPhone.trim().replace(/\s/g, ''), addressLine: address.addressLine.trim(), province: address.province.trim(), district: address.district?.trim() || null, ward: address.ward?.trim() || null },
@@ -146,7 +146,7 @@ export default function ExchangeRequestForm({ orderId, formId, onCreated, onStat
      </label>)}
     </fieldset>)}
    </section>
-   <section className={exchangeSection}>
+   {atHome && (   <section className={exchangeSection}>
     <h2 className="font-semibold">Sản phẩm thay thế</h2>
     <div className="flex gap-2"><input className={input} aria-label="Tên sản phẩm thay thế" placeholder="Tìm tên sản phẩm" value={search} onChange={event => setSearch(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); if (!searchBusy && !busy) void searchProducts() } }} disabled={busy || adding} /><button type="button" className={`${exchangeSecondary} shrink-0`} disabled={searchBusy || busy || adding} onClick={searchProducts}><Search size={16} aria-hidden="true" /> Tìm kiếm</button></div>
     <label className="block space-y-1.5 text-sm font-medium">Sản phẩm<Select aria-label="Sản phẩm thay thế" className={input} value={product && !excludedProductIds.has(product.id) ? product.id : ''} disabled={searchBusy || busy || adding} onChange={event => { if (event.target.value) void choose(event.target.value) }}><option value="">Chọn sản phẩm</option>{products.filter(product => !excludedProductIds.has(product.id)).map(product => <option key={product.id} value={product.id}>{product.name}</option>)}</Select></label>
@@ -158,11 +158,11 @@ export default function ExchangeRequestForm({ orderId, formId, onCreated, onStat
     </div>}
    {replacementError && <p role="alert" className="text-sm text-rose-700">{replacementError}</p>}
     {replacements.length > 0 ? <div className="overflow-x-auto rounded-lg border border-outline-variant"><table className="w-full text-left text-sm"><thead className="bg-surface-container-low text-on-surface-variant"><tr><th className="px-3 py-2 font-medium">Sản phẩm / Quy cách</th><th className="px-3 py-2 text-right font-medium">Số lượng</th><th className="px-3 py-2 text-right font-medium">Thao tác</th></tr></thead><tbody className="divide-y divide-outline-variant">{replacements.map((item, index) => <tr key={`${item.storeProductId}:${item.productPackagingId}`}><td className="px-3 py-3">{item.name}</td><td className="px-3 py-3 text-right tabular-nums">{item.quantity}</td><td className="px-3 py-3 text-right"><button type="button" aria-label={`Bỏ ${item.name}`} disabled={busy || adding} onClick={() => setReplacements(replacements.filter((_, position) => position !== index))} className="inline-flex items-center gap-1.5 text-rose-700 hover:underline disabled:opacity-50"><Trash2 size={15} aria-hidden="true" /> Bỏ dòng</button></td></tr>)}</tbody></table></div> : <p className="rounded-lg bg-surface-container-low p-3 text-sm text-on-surface-variant">Chưa chọn sản phẩm thay thế.</p>}
-   </section>
+   </section>)}
    <section className={exchangeSection}>
     <label className="block space-y-1.5 text-sm font-medium">Lý do đổi hàng<textarea className={input} required aria-invalid={reasonTouched && !reason.trim()} aria-describedby={reasonTouched && !reason.trim() ? `${formId}-reason-error` : undefined} maxLength={1000} rows={3} value={reason} disabled={busy || adding} onChange={event => setReason(event.target.value)} onBlur={() => setReasonTouched(true)} placeholder="Mô tả lý do khách hàng muốn đổi sản phẩm" /></label>
     {reasonTouched && !reason.trim() && <p id={`${formId}-reason-error`} role="alert" className="text-sm text-rose-700">Vui lòng nhập lý do đổi hàng.</p>}
-    <p className="text-sm text-on-surface-variant">Giá hàng thay thế được xác định khi gửi yêu cầu. Tiền chênh lệch được chốt sau khi kiểm tra hàng và đối trừ công nợ.</p>
+    <p className="text-sm text-on-surface-variant">Tại quầy: tạo yêu cầu, kiểm tra hàng cũ rồi mới chọn sản phẩm đổi. Phần thu thêm hoặc hoàn khách được ghi nhận riêng sau đó.</p>
    </section>
    <section className={exchangeSection} aria-label="Cách đổi hàng">
     <h2 className="font-semibold">Cách đổi hàng</h2>

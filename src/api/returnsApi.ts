@@ -176,7 +176,7 @@ export const returnsApi = {
   /** Operate (RETURNS.RECEIVE). STAFF_PICKUP needs the address; STORE_DROP_OFF calls off an open attempt. */
   changeCollectionMethod: (id: Uuid, data: { collectionMethod: CollectionMethod; pickupAddress?: PickupAddressInput }) =>
     api<SalesReturn>(`/api/returns/${id}/collection-method`, { method: 'POST', body: JSON.stringify(data) }),
-  list: (params: { status?: ReturnStatus; pickupStatus?: ReturnPickupStatus; orderId?: Uuid; fromDate?: string; toDate?: string; search?: string; page?: number; pageSize?: number }, signal?: AbortSignal) =>
+  list: (params: { includeExchangeRefunds?: boolean; status?: ReturnStatus; pickupStatus?: ReturnPickupStatus; orderId?: Uuid; fromDate?: string; toDate?: string; search?: string; page?: number; pageSize?: number }, signal?: AbortSignal) =>
     api<Paged<ReturnListItem>>(`/api/returns${buildQuery(params)}`, { signal }),
 
   get: (id: Uuid) => api<SalesReturn>(`/api/returns/${id}`),

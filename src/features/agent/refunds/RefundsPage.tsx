@@ -118,7 +118,7 @@ export default function RefundsPage() {
       const statuses = returnsStatus ? allowed.filter(status => status === returnsStatus) : allowed
       const result = await mergePagedLists<ReturnListItem>(statuses.map(status => sourcePage => {
         const params = { status, search: returnsSearch || undefined, page: sourcePage, pageSize: LIST_PAGE_SIZE }
-        return returnCache.current.get(JSON.stringify(params), () => returnsApi.list(params, signal), signal)
+        return returnCache.current.get(JSON.stringify(params), () => returnsApi.list({ ...params, includeExchangeRefunds: true }, signal), signal)
       }), returnsPage, (a, b) => b.requestedAt.localeCompare(a.requestedAt) || a.id.localeCompare(b.id))
       signal.throwIfAborted()
       if (returnsPage !== result.page) { setPage(result.page); return }
@@ -137,7 +137,9 @@ export default function RefundsPage() {
     async (id: string) => {
       try {
         setReturnDetailErrors(prev => ({ ...prev, [id]: '' }))
-        const detail = await returnsApi.get(id)
+        const returned = await returnsApi.get(id)
+        const offset = returned.refunds.filter(r => r.refundMethod === 'EXCHANGE_CREDIT' && r.status === 'COMPLETED').reduce((n, r) => n + r.amount, 0)
+        const detail = { ...returned, totalRefundAmount: returned.totalRefundAmount - offset, refunds: returned.refunds.filter(r => r.refundMethod !== 'EXCHANGE_CREDIT') }
         setReturnDetail((prev) => ({ ...prev, [id]: detail }))
       } catch (err) {
         const message = describeError(err, 'Không tải được phiếu trả hàng')

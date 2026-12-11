@@ -360,7 +360,7 @@ function RequestRefundModal({ scope, remaining, onClose, onDone }: { scope: Refu
               Hình thức hoàn
             </label>
             <Select id="rq-method" className={inputClassName} value={effectiveMethod} disabled={scope.kind === 'return'} onChange={(e) => setMethod(e.target.value as RefundMethod)}>
-              {(Object.keys(REFUND_METHOD_LABEL) as RefundMethod[]).map((m) => (
+              {(Object.keys(REFUND_METHOD_LABEL) as RefundMethod[]).filter(m => m !== 'EXCHANGE_CREDIT').map((m) => (
                 <option key={m} value={m}>
                   {REFUND_METHOD_LABEL[m]}
                 </option>
