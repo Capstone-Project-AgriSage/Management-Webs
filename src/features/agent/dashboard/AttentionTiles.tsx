@@ -50,7 +50,7 @@ function tilesFor(area: Area): Tile[] {
       load: async () => (await stockApi.getAlerts({ page: 1, pageSize: 1 })).totalCount,
     },
     {
-      key: 'debt', title: 'Nợ quá hạn', note: 'Tổng nợ đã quá hạn trả', icon: HandCoins, permission: 'REPORTS.READ', to: `/${area}/debts`, money: true,
+      key: 'debt', title: 'Nợ quá hạn', note: 'Tổng nợ đã quá hạn trả', icon: HandCoins, permission: 'REPORTS.READ', to: `/${area}/debts?show=overdue`, money: true,
       load: async signal => { const { totals } = await reportsApi.getDebtAging({}, signal); return totals.total - totals.notDue },
     },
   )

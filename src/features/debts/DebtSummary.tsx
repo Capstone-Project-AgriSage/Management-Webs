@@ -3,43 +3,56 @@ import type { CustomerResponse } from '@/api/customersApi'
 import type { DebtAccount, DebtDashboard, SeasonRef } from '@/api/debtApi'
 import { formatDay, formatDayTime } from '@/utils/creditLabels'
 import { formatVnd } from '@/utils/money'
-import { CalendarDays, Clock3, Sprout } from 'lucide-react'
+import { ArrowRight, CalendarDays, Clock3, Sprout } from 'lucide-react'
 import './debts.css'
 
 const money = (value: number | null | undefined) => value == null ? '—' : formatVnd(value)
 
-export function DebtSummaryCards({ dashboard, overview = false }: { dashboard: DebtDashboard | null; overview?: boolean }) {
+/** A4: the list behind each figure of the debt overview; its "Tổng theo bộ lọc" equals the figure. */
+export type DebtFigureTarget = 'customers' | 'outstanding' | 'overdue' | 'collectedToday' | 'collectedMonth' | 'currentSeason' | 'dueSoon' | 'needsDecision'
+
+function ShowList({ label, onClick }: { label: string; onClick?: () => void }) {
+  if (!onClick) return null
+  return <button type="button" onClick={onClick} aria-label={label} className="mt-2 inline-flex items-center gap-1 self-start text-xs font-semibold text-emerald-800 hover:underline">Xem danh sách<ArrowRight size={13} aria-hidden="true" /></button>
+}
+
+export function DebtSummaryCards({ dashboard, overview = false, onShow, unavailable = [] }: { dashboard: DebtDashboard | null; overview?: boolean; onShow?: (target: DebtFigureTarget) => void; unavailable?: DebtFigureTarget[] }) {
+  const show = (target: DebtFigureTarget) => dashboard && onShow && !unavailable.includes(target) ? () => onShow(target) : undefined
   return <section aria-label="Tổng hợp công nợ" className="space-y-2">
     <p className="text-xs text-slate-500">Số liệu toàn cửa hàng · độc lập với tìm kiếm và phân trang</p>
     <div className={`debt-stats grid grid-cols-1 gap-3 sm:grid-cols-2 ${overview ? 'xl:grid-cols-5' : 'xl:grid-cols-3'}`}>
-      <KpiCard title="Khách đang nợ" value={dashboard?.customersWithDebt ?? '—'} subtitle={dashboard ? `${dashboard.customersWithOverdueDebt} khách có nợ quá hạn` : 'Chưa có số liệu tổng hợp'} />
-      <KpiCard title="Tổng dư nợ" value={money(dashboard?.totalOutstandingDebt)} subtitle="Dư nợ còn phải thu" />
-      <KpiCard title="Nợ quá hạn" value={money(dashboard?.totalOverdueDebt)} valueClassName={dashboard && dashboard.totalOverdueDebt > 0 ? 'text-rose-600' : 'text-emerald-700'} subtitle="Các khoản đã qua hạn trả" />
+      <KpiCard title="Khách đang nợ" value={dashboard?.customersWithDebt ?? '—'} subtitle={dashboard ? `${dashboard.customersWithOverdueDebt} khách có nợ quá hạn` : 'Chưa có số liệu tổng hợp'}><ShowList label="Xem danh sách khách đang nợ" onClick={show('customers')} /></KpiCard>
+      <KpiCard title="Tổng dư nợ" value={money(dashboard?.totalOutstandingDebt)} subtitle="Dư nợ còn phải thu"><ShowList label="Xem các khoản còn nợ" onClick={show('outstanding')} /></KpiCard>
+      <KpiCard title="Nợ quá hạn" value={money(dashboard?.totalOverdueDebt)} valueClassName={dashboard && dashboard.totalOverdueDebt > 0 ? 'text-rose-600' : 'text-emerald-700'} subtitle="Các khoản đã qua hạn trả"><ShowList label="Xem các khoản nợ quá hạn" onClick={show('overdue')} /></KpiCard>
       {overview && <>
-        <KpiCard title="Thu nợ hôm nay" value={money(dashboard?.collectedToday)} subtitle="Khoản thu đã xác nhận" />
-        <KpiCard title="Thu nợ tháng này" value={money(dashboard?.collectedThisMonth)} subtitle="Khoản thu đã xác nhận trong tháng" />
+        <KpiCard title="Thu nợ hôm nay" value={money(dashboard?.collectedToday)} subtitle="Khoản thu đã xác nhận"><ShowList label="Xem các phiếu thu nợ xác nhận hôm nay" onClick={show('collectedToday')} /></KpiCard>
+        <KpiCard title="Thu nợ tháng này" value={money(dashboard?.collectedThisMonth)} subtitle="Khoản thu đã xác nhận trong tháng"><ShowList label="Xem các phiếu thu nợ xác nhận tháng này" onClick={show('collectedMonth')} /></KpiCard>
       </>}
     </div>
   </section>
 }
 
-export function DebtSeasonSummary({ dashboard }: { dashboard: DebtDashboard }) {
+export function DebtSeasonSummary({ dashboard, onShow }: { dashboard: DebtDashboard; onShow?: (target: DebtFigureTarget) => void }) {
   if (dashboard.currentSeason === undefined && dashboard.dueSoonAmount === undefined && dashboard.needsDecisionCount === undefined) return null
+  const show = (target: DebtFigureTarget) => onShow ? () => onShow(target) : undefined
   return <section aria-label="Tình hình công nợ theo vụ" className="grid grid-cols-1 gap-3 lg:grid-cols-[1.4fr_1fr_1fr]">
     <div className="debt-season-current rounded-xl border border-emerald-200 bg-emerald-50/50 p-4">
       <p className="flex items-center gap-2 text-xs font-medium text-emerald-800"><Sprout size={16} aria-hidden="true" />Vụ hiện tại</p>
       <h3 className="mt-2 text-sm font-semibold text-slate-900">{dashboard.currentSeason === undefined ? 'Chưa có thông tin vụ mùa' : dashboard.currentSeason?.name ?? 'Chưa có vụ đang nhận đơn'}</h3>
       <p className="mt-1 text-xs text-slate-600">{dashboard.currentSeason ? <>Nợ đang thu trong vụ: <strong className="tabular-nums text-emerald-800">{money(dashboard.currentSeasonOutstanding)}</strong></> : 'Theo dõi nợ theo kỳ hạn tín dụng khi chưa có vụ phù hợp.'}</p>
+      {dashboard.currentSeason && <ShowList label={`Xem các khoản nợ đang thu trong ${dashboard.currentSeason.name}`} onClick={show('currentSeason')} />}
     </div>
     <div className="rounded-xl border border-slate-200 bg-white p-4">
       <p className="flex items-center gap-2 text-xs font-medium text-slate-500"><CalendarDays size={16} aria-hidden="true" />Đến hạn trong 7 ngày tới</p>
       <p className="mt-2 text-lg font-semibold tabular-nums text-amber-700">{money(dashboard.dueSoonAmount)}</p>
       <p className="mt-1 text-xs text-slate-500">Gồm cả khoản đến hạn hôm nay</p>
+      <ShowList label="Xem các khoản đến hạn trong 7 ngày tới" onClick={show('dueSoon')} />
     </div>
     <div className="rounded-xl border border-slate-200 bg-white p-4">
       <p className="flex items-center gap-2 text-xs font-medium text-slate-500"><Clock3 size={16} aria-hidden="true" />Khoản nợ cần quyết định</p>
       <p className="mt-2 text-lg font-semibold tabular-nums text-slate-900">{dashboard.needsDecisionCount ?? '—'}</p>
       <p className="mt-1 text-xs text-slate-500">Quá hạn lâu hoặc đã gia hạn nhiều lần</p>
+      <ShowList label="Xem các khoản nợ cần quyết định" onClick={show('needsDecision')} />
     </div>
   </section>
 }

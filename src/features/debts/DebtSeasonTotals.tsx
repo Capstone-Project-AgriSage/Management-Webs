@@ -7,15 +7,16 @@ import { describeApiError } from '@/utils/apiError'
 import { formatDay } from '@/utils/creditLabels'
 import { formatVnd } from '@/utils/money'
 import { SEASON_STATUS } from '@/features/crop-seasons/seasonRules'
+import { NO_SEASON } from './debtFigures'
 
 const ALL = ''
-const NO_SEASON = 'none'
 
 interface Props {
   /** Everything the store is owed (dashboard). What no season accounts for is debt with a term in days. */
   totalOutstanding: number
   /** Changes whenever the dashboard is read again, so both sets of figures stay of the same moment. */
   revision: unknown
+  /** Opens the entries collected in that season; 'none' = the entries outside any season. */
   onShowEntries?: (seasonId: string) => void
 }
 
@@ -75,7 +76,7 @@ export default function DebtSeasonTotals({ totalOutstanding, revision, onShowEnt
         <div className="mt-3 flex flex-wrap items-end justify-between gap-2" aria-live="polite">
           <p className="text-sm text-slate-600">{current ? current.name : 'Tất cả các vụ'}
             <strong data-testid="season-total" className="mt-0.5 block text-2xl font-bold tabular-nums text-slate-900">{formatVnd(amount)}</strong></p>
-          {current && current.id !== NO_SEASON && onShowEntries && <button type="button" onClick={() => onShowEntries(current.id)} className="inline-flex h-9 items-center rounded-lg border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 hover:bg-slate-50">Xem các khoản nợ của vụ</button>}
+          {current && onShowEntries && <button type="button" onClick={() => onShowEntries(current.id)} className="inline-flex h-9 items-center rounded-lg border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 hover:bg-slate-50">{current.id === NO_SEASON ? 'Xem các khoản nợ ngoài vụ mùa' : 'Xem các khoản nợ của vụ'}</button>}
         </div>
 
         {shown.length > 0 && <div className="mt-3 overflow-x-auto">
@@ -86,7 +87,7 @@ export default function DebtSeasonTotals({ totalOutstanding, revision, onShowEnt
             </tr></thead>
             <tbody className="divide-y divide-slate-50">{shown.map(row => (
               <tr key={row.id}>
-                <td className="py-2.5 pr-3"><span className="font-medium text-slate-900">{row.name}</span>{row.status && <StatusBadge label={SEASON_STATUS[row.status]?.label ?? row.status} className={`sm:ml-2 ${SEASON_STATUS[row.status]?.className ?? ''}`} />}</td>
+                <td className="py-2.5 pr-3">{onShowEntries ? <button type="button" onClick={() => onShowEntries(row.id)} title="Xem các khoản nợ" className="font-medium text-slate-900 hover:text-emerald-800 hover:underline">{row.name}</button> : <span className="font-medium text-slate-900">{row.name}</span>}{row.status && <StatusBadge label={SEASON_STATUS[row.status]?.label ?? row.status} className={`sm:ml-2 ${SEASON_STATUS[row.status]?.className ?? ''}`} />}</td>
                 <td className="hidden px-3 py-2.5 text-slate-700 sm:table-cell">{row.dueDate ? formatDay(row.dueDate) : 'Theo từng khoản'}</td>
                 <td className="hidden px-3 py-2.5 text-right tabular-nums text-slate-700 sm:table-cell">{row.entryCount ?? '—'}</td>
                 <td className="whitespace-nowrap px-3 py-2.5 text-right font-semibold tabular-nums text-slate-900">{formatVnd(row.amount)}</td>

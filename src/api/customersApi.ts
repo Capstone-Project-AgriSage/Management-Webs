@@ -80,6 +80,9 @@ export interface CreateCustomerRequest extends CustomerWriteRequest {
 
 export type CustomerSortBy = 'NAME' | 'CREATED_AT' | 'TOTAL_ORDERS' | 'CURRENT_DEBT'
 
+/** Totals of every customer the list filters select (paging and sorting ignored). */
+export interface CustomerListSummary { count: number; currentDebt: number; overdueDebt: number; creditPurchaseCount: number }
+
 export interface CustomerListQuery {
   search?: string
   customerGroupId?: string
@@ -162,6 +165,12 @@ export const customersApi = {
         Page: q.page,
         PageSize: q.pageSize,
       })}`,
+      { signal },
+    ),
+
+  getCustomersSummary: (q: CustomerListQuery = {}, signal?: AbortSignal) =>
+    api<CustomerListSummary>(
+      `/api/customers/summary${toQuery({ Search: q.search, CustomerGroupId: q.customerGroupId, Status: q.status, HasDebt: q.hasDebt })}`,
       { signal },
     ),
 
