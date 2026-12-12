@@ -62,10 +62,29 @@ export interface PaymentListQuery {
   farmerProfileId?: string
   fromDate?: string
   toDate?: string
+  /** By the day the money was confirmed (the debt dashboard counts collections that way). */
+  confirmedFrom?: string
+  confirmedTo?: string
   search?: string
   page?: number
   pageSize?: number
 }
+
+/** Count and amount of every payment the filters select, not only the page shown. */
+export interface PaymentListSummary { count: number; amount: number }
+
+const paymentQuery = (q: PaymentListQuery) => ({
+  PaymentContext: q.paymentContext,
+  PaymentMethod: q.paymentMethod,
+  Status: q.status,
+  OrderId: q.orderId,
+  FarmerProfileId: q.farmerProfileId,
+  FromDate: q.fromDate,
+  ToDate: q.toDate,
+  ConfirmedFrom: q.confirmedFrom,
+  ConfirmedTo: q.confirmedTo,
+  Search: q.search,
+})
 
 export const paymentsApi = {
   createPayOsPayment: (body: PayOsPaymentRequest) => api<PayOsPaymentResponse>('/api/payments/payos', { method: 'POST', body: JSON.stringify(body) }),
@@ -82,19 +101,10 @@ export const paymentsApi = {
 
   getPayments: (q: PaymentListQuery = {}, signal?: AbortSignal) =>
     api<PagedResult<PaymentListItem>>(
-      `/api/payments${toQuery({
-        PaymentContext: q.paymentContext,
-        PaymentMethod: q.paymentMethod,
-        Status: q.status,
-        OrderId: q.orderId,
-        FarmerProfileId: q.farmerProfileId,
-        FromDate: q.fromDate,
-        ToDate: q.toDate,
-        Search: q.search,
-        Page: q.page,
-        PageSize: q.pageSize,
-      })}`, { signal },
+      `/api/payments${toQuery({ ...paymentQuery(q), Page: q.page, PageSize: q.pageSize })}`, { signal },
     ),
+  getPaymentsSummary: (q: PaymentListQuery = {}, signal?: AbortSignal) =>
+    api<PaymentListSummary>(`/api/payments/summary${toQuery(paymentQuery(q))}`, { signal }),
 
   getPayment: (id: Uuid, signal?: AbortSignal) => api<PaymentResponse>(`/api/payments/${encodeURIComponent(id)}`, { signal }),
 

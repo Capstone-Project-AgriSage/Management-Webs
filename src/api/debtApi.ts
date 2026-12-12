@@ -71,6 +71,8 @@ export interface DebtEntryListItem extends DebtEntrySeasonFields {
   orderNumber: string | null
   originalAmount: number
   totalPaid: number
+  /** Returns, reductions and write-offs: originalAmount = totalPaid + reducedAmount + outstandingAmount (absent on an older server). */
+  reducedAmount?: number
   outstandingAmount: number
   dueDate: string
   isOverdue: boolean
@@ -141,6 +143,8 @@ export interface DebtEntry extends DebtEntrySeasonFields {
   prepaymentAppliedAmount: number
   originalAmount: number
   totalPaid: number
+  /** Returns, reductions and write-offs (absent on an older server). */
+  reducedAmount?: number
   outstandingAmount: number
   dueDate: string
   isOverdue: boolean
@@ -248,6 +252,10 @@ export interface DebtEntryQuery {
   dueState?: DueState
   rolledOverOnly?: boolean
   needsDecision?: boolean
+  /** Only entries with money still owed. */
+  hasOutstanding?: boolean
+  /** Only entries collected outside any season ("Ngoài vụ mùa"); not with collectionSeasonId. */
+  withoutCollectionSeason?: boolean
   dueFrom?: string
   dueTo?: string
   sortBy?: DebtEntrySortBy
@@ -255,6 +263,38 @@ export interface DebtEntryQuery {
   page?: number
   pageSize?: number
 }
+
+export type DebtAccountQuery = { search?: string; hasOutstanding?: boolean; overdueOnly?: boolean; page?: number; pageSize?: number }
+
+/** Totals of every entry the filters select (paging ignored): originalAmount = totalPaid + reducedAmount + outstandingAmount. */
+export interface DebtEntryListSummary {
+  count: number
+  originalAmount: number
+  totalPaid: number
+  reducedAmount: number
+  outstandingAmount: number
+  overdueAmount: number
+}
+
+export interface DebtAccountListSummary { count: number; currentBalance: number; overdueAmount: number }
+
+const entryQuery = (q: DebtEntryQuery) => ({
+  FarmerProfileId: q.farmerProfileId,
+  OrderId: q.orderId,
+  Status: q.status,
+  Search: q.search,
+  OverdueOnly: q.overdueOnly,
+  OriginSeasonId: q.originSeasonId,
+  CollectionSeasonId: q.collectionSeasonId,
+  DueState: q.dueState,
+  RolledOverOnly: q.rolledOverOnly,
+  NeedsDecision: q.needsDecision,
+  HasOutstanding: q.hasOutstanding,
+  WithoutCollectionSeason: q.withoutCollectionSeason,
+  DueFrom: q.dueFrom,
+  DueTo: q.dueTo,
+})
+const accountQuery = (q: DebtAccountQuery) => ({ Search: q.search, HasOutstanding: q.hasOutstanding, OverdueOnly: q.overdueOnly })
 
 /** A farmer's request to extend one debt entry. Answering yes is the rollover (or a new due date) itself; no is rejectExtension. */
 export interface DebtExtensionRequest {
@@ -267,7 +307,8 @@ export interface DebtExtensionRequest {
   dueDate: string
   reasonCode: string
   note: string
-  status: 'PENDING' | 'APPROVED' | 'REJECTED'
+  /** CLOSED: nothing was owed any more (paid, returned, reduced or written off), so the request closed by itself. */
+  status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'CLOSED'
   requestedAt: string
   decidedAt: string | null
   decisionNote: string | null
@@ -277,10 +318,11 @@ const entry = (id: string) => `/api/debt-entries/${id}`
 const post = <T>(path: string, body: unknown) => api<T>(path, { method: 'POST', body: JSON.stringify(body) })
 
 export const debtApi = {
-  getDebtAccounts: (q: { search?: string; hasOutstanding?: boolean; overdueOnly?: boolean; page?: number; pageSize?: number } = {}) =>
-    api<PagedResult<DebtAccountListItem>>(
-      `/api/debt-accounts${toQuery({ Search: q.search, HasOutstanding: q.hasOutstanding, OverdueOnly: q.overdueOnly, Page: q.page, PageSize: q.pageSize })}`,
-    ),
+  getDebtAccounts: (q: DebtAccountQuery = {}) =>
+    api<PagedResult<DebtAccountListItem>>(`/api/debt-accounts${toQuery({ ...accountQuery(q), Page: q.page, PageSize: q.pageSize })}`),
+  /** Totals of the whole filtered customer list ("Tổng theo bộ lọc"). */
+  getDebtAccountsSummary: (q: DebtAccountQuery = {}) =>
+    api<DebtAccountListSummary>(`/api/debt-accounts/summary${toQuery(accountQuery(q))}`),
 
   getCustomerDebt: (farmerProfileId: string) => api<DebtAccount>(`/api/customers/${farmerProfileId}/debt`),
 
@@ -291,25 +333,11 @@ export const debtApi = {
 
   getEntries: (q: DebtEntryQuery = {}) =>
     api<PagedResult<DebtEntryListItem>>(
-      `/api/debt-entries${toQuery({
-        FarmerProfileId: q.farmerProfileId,
-        OrderId: q.orderId,
-        Status: q.status,
-        Search: q.search,
-        OverdueOnly: q.overdueOnly,
-        OriginSeasonId: q.originSeasonId,
-        CollectionSeasonId: q.collectionSeasonId,
-        DueState: q.dueState,
-        RolledOverOnly: q.rolledOverOnly,
-        NeedsDecision: q.needsDecision,
-        DueFrom: q.dueFrom,
-        DueTo: q.dueTo,
-        SortBy: q.sortBy,
-        Descending: q.descending,
-        Page: q.page,
-        PageSize: q.pageSize,
-      })}`,
+      `/api/debt-entries${toQuery({ ...entryQuery(q), SortBy: q.sortBy, Descending: q.descending, Page: q.page, PageSize: q.pageSize })}`,
     ),
+  /** Totals of the whole filtered entry list ("Tổng theo bộ lọc"). */
+  getEntriesSummary: (q: DebtEntryQuery = {}) =>
+    api<DebtEntryListSummary>(`/api/debt-entries/summary${toQuery(entryQuery(q))}`),
 
   getEntry: (id: string) => api<DebtEntry>(entry(id)),
   getEntryPayments: (id: string) => api<PaymentListItem[]>(`${entry(id)}/payments`),

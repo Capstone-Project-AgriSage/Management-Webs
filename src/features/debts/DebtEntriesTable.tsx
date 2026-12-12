@@ -1,12 +1,13 @@
 import EmptyTableRow from '@/components/ui/EmptyTableRow'
 import StatusBadge from '@/components/ui/StatusBadge'
 import RowActionsMenu from '@/components/ui/RowActionsMenu'
-import type { DebtEntryListItem, DebtExtensionRequest } from '@/api/debtApi'
+import type { DebtEntryListItem, DebtEntryListSummary, DebtExtensionRequest } from '@/api/debtApi'
 import { CalendarClock, MessageSquareWarning } from 'lucide-react'
 import { formatVnd } from '@/utils/money'
 import { debtStatusLabel, DEBT_SOURCE_LABEL, formatDay, label } from '@/utils/creditLabels'
 import { DueStateBadge, EntryFlags, OriginalDue, SeasonPair } from './DebtSeasonBits'
 import { LastFollowUp } from './DebtFollowUps'
+import { reducedOf } from './debtFigures'
 
 interface DebtEntriesTableProps {
   entries: DebtEntryListItem[]
@@ -18,6 +19,8 @@ interface DebtEntriesTableProps {
   compact?: boolean
   /** Open requests from the farmers to extend an entry, by entry id: the entry gets a tag. */
   extensionRequests?: Record<string, DebtExtensionRequest>
+  /** A2: totals of every entry the filters select, shown as the "Tổng theo bộ lọc" row. */
+  summary?: DebtEntryListSummary | null
   onOpen: (entry: DebtEntryListItem) => void
 }
 
@@ -46,7 +49,7 @@ function ExtensionTag({ request }: { request?: DebtExtensionRequest }) {
   )
 }
 
-export default function DebtEntriesTable({ entries, loading, showCustomer = true, showLastFollowUp = false, compact = false, extensionRequests, onOpen }: DebtEntriesTableProps) {
+export default function DebtEntriesTable({ entries, loading, showCustomer = true, showLastFollowUp = false, compact = false, extensionRequests, summary, onOpen }: DebtEntriesTableProps) {
   if (compact) return <div className="debt-entries-list px-4">
     {loading && !entries.length ? <p role="status" className="py-6 text-center text-sm text-slate-500">Đang tải khoản nợ…</p>
       : !entries.length ? <p className="py-6 text-center text-sm text-slate-500">Không có khoản nợ nào.</p>
@@ -63,16 +66,16 @@ export default function DebtEntriesTable({ entries, loading, showCustomer = true
           <SeasonPair entry={entry} />
           <div className="sm:text-right"><p>Hạn trả <strong className="text-slate-800">{formatDay(entry.dueDate)}</strong></p><OriginalDue originalDueDate={entry.originalDueDate} dueDate={entry.dueDate} /></div>
         </div>
-        <p className="mt-2 text-xs text-slate-500">Nợ gốc <span className="tabular-nums">{formatVnd(entry.originalAmount)}</span> · Đã trả <span className="tabular-nums">{formatVnd(entry.totalPaid)}</span> · {debtStatusLabel(entry)}</p>
+        <p className="mt-2 text-xs text-slate-500">Nợ gốc <span className="tabular-nums">{formatVnd(entry.originalAmount)}</span> · Đã trả <span className="tabular-nums">{formatVnd(entry.totalPaid)}</span>{reducedOf(entry) > 0 && <> · Đã giảm <span className="tabular-nums">{formatVnd(reducedOf(entry))}</span></>} · {debtStatusLabel(entry)}</p>
         <EntryFlags entry={entry} />
         <DisputeTag entry={entry} />
         <ExtensionTag request={extensionRequests?.[entry.id]} />
       </li>)}</ul>}
   </div>
-  const cols = showCustomer ? 9 : 8
+  const cols = showCustomer ? 10 : 9
   return (
     <div className="overflow-x-auto">
-      <table className="agrisage-flat-table w-full text-left border-collapse min-w-[1040px]">
+      <table className="agrisage-flat-table w-full text-left border-collapse min-w-[1120px]">
         <thead>
           <tr className="border-b border-slate-100 text-slate-900 text-[13px] font-bold">
             <th className="py-3 px-4" scope="col">Khoản nợ</th>
@@ -80,6 +83,7 @@ export default function DebtEntriesTable({ entries, loading, showCustomer = true
             <th className="py-3 px-3" scope="col">Vụ</th>
             <th className="py-3 px-3 text-right" scope="col">Nợ gốc</th>
             <th className="py-3 px-3 text-right" scope="col">Đã trả</th>
+            <th className="py-3 px-3 text-right" scope="col" title="Trả hàng, giảm nợ hoặc xóa nợ">Đã giảm</th>
             <th className="py-3 px-3 text-right" scope="col">Còn nợ</th>
             <th className="py-3 px-3" scope="col">Hạn trả</th>
             <th className="py-3 px-3 text-center" scope="col">Trạng thái</th>
@@ -109,9 +113,10 @@ export default function DebtEntriesTable({ entries, loading, showCustomer = true
                   </td>
                 )}
                 <td className="py-3 px-3"><SeasonPair entry={e} /></td>
-                <td className="py-3 px-3 text-right tabular-nums">{formatVnd(e.originalAmount)}</td>
-                <td className="py-3 px-3 text-right tabular-nums text-slate-600">{formatVnd(e.totalPaid)}</td>
-                <td className="py-3 px-3 text-right tabular-nums font-semibold">{formatVnd(e.outstandingAmount)}</td>
+                <td className="py-3 px-3 text-right tabular-nums whitespace-nowrap">{formatVnd(e.originalAmount)}</td>
+                <td className="py-3 px-3 text-right tabular-nums whitespace-nowrap text-slate-600">{formatVnd(e.totalPaid)}</td>
+                <td className="py-3 px-3 text-right tabular-nums whitespace-nowrap text-slate-600">{formatVnd(reducedOf(e))}</td>
+                <td className="py-3 px-3 text-right tabular-nums whitespace-nowrap font-semibold">{formatVnd(e.outstandingAmount)}</td>
                 <td className="py-3 px-3">
                   <div>{formatDay(e.dueDate)}</div>
                   <OriginalDue originalDueDate={e.originalDueDate} dueDate={e.dueDate} />
@@ -129,6 +134,18 @@ export default function DebtEntriesTable({ entries, loading, showCustomer = true
             ))
           )}
         </tbody>
+        {summary && summary.count > 0 && (
+          <tfoot>
+            <tr className="border-t-2 border-slate-200 bg-slate-50 text-sm font-semibold text-slate-900" data-testid="entries-filter-total">
+              <th scope="row" colSpan={showCustomer ? 3 : 2} className="py-3 px-4 text-left">Tổng theo bộ lọc <span className="font-normal text-slate-500">({summary.count.toLocaleString('vi-VN')} khoản)</span></th>
+              <td className="py-3 px-3 text-right tabular-nums whitespace-nowrap">{formatVnd(summary.originalAmount)}</td>
+              <td className="py-3 px-3 text-right tabular-nums whitespace-nowrap">{formatVnd(summary.totalPaid)}</td>
+              <td className="py-3 px-3 text-right tabular-nums whitespace-nowrap">{formatVnd(summary.reducedAmount)}</td>
+              <td className="py-3 px-3 text-right tabular-nums whitespace-nowrap">{formatVnd(summary.outstandingAmount)}</td>
+              <td colSpan={3} className="py-3 px-3 text-xs font-normal text-slate-500">{summary.overdueAmount > 0 ? <>Trong đó quá hạn <strong className="tabular-nums text-rose-600">{formatVnd(summary.overdueAmount)}</strong></> : 'Không có khoản quá hạn'}</td>
+            </tr>
+          </tfoot>
+        )}
       </table>
     </div>
   )
