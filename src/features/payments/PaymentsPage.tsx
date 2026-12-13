@@ -289,13 +289,13 @@ export default function PaymentsPage() {
           </div>} footer={<div className="flex flex-wrap items-center justify-end gap-3">
             <PermissionAction codes={['PAYMENTS.RECEIVE_CASH']}><button
               className="flex-1 h-11 bg-primary text-on-primary hover:bg-primary/90 rounded-lg font-bold flex items-center justify-center transition-colors disabled:opacity-50"
-              disabled={!paymentSummaries[selectedOrder.id] || paymentSummaries[selectedOrder.id].remainingToPay <= 0 || ['COMPLETED', 'CANCELLED', 'PARTIALLY_CANCELLED'].includes(selectedOrder.status)}
+              disabled={!paymentSummaries[selectedOrder.id] || paymentSummaries[selectedOrder.id].remainingToPay <= 0 || (['CANCELLED', 'PARTIALLY_CANCELLED'].includes(selectedOrder.status) || (selectedOrder.status === 'COMPLETED' && !paymentSummaries[selectedOrder.id]?.canCollectExchangeDifference))}
               onClick={() => startPayment('cash')}
             >
               <Banknote size={18} className="mr-2" />
               Thu tiền mặt
             </button></PermissionAction>
-            <PermissionAction codes={['PAYMENTS.CREATE']}><button type="button" disabled={!paymentSummaries[selectedOrder.id] || paymentSummaries[selectedOrder.id].remainingToPay <= 0 || ['COMPLETED', 'CANCELLED', 'PARTIALLY_CANCELLED'].includes(selectedOrder.status)} onClick={() => startPayment('payos')} className="flex-1 min-h-[42px] rounded-[10px] border border-primary bg-white px-4 text-primary font-semibold flex items-center justify-center disabled:opacity-50"><Link2 size={18} className="mr-2" /> Tạo liên kết payOS</button></PermissionAction>
+            <PermissionAction codes={['PAYMENTS.CREATE']}><button type="button" disabled={!paymentSummaries[selectedOrder.id] || paymentSummaries[selectedOrder.id].remainingToPay <= 0 || (['CANCELLED', 'PARTIALLY_CANCELLED'].includes(selectedOrder.status) || (selectedOrder.status === 'COMPLETED' && !paymentSummaries[selectedOrder.id]?.canCollectExchangeDifference))} onClick={() => startPayment('payos')} className="flex-1 min-h-[42px] rounded-[10px] border border-primary bg-white px-4 text-primary font-semibold flex items-center justify-center disabled:opacity-50"><Link2 size={18} className="mr-2" /> Tạo liên kết payOS</button></PermissionAction>
           </div>} bodyClassName="space-y-4">
             {createdLinks[selectedOrder.id] && <div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 space-y-2 text-sm text-emerald-900"><p>Đã tạo phiếu {createdLinks[selectedOrder.id].paymentNumber} · {formatVnd(createdLinks[selectedOrder.id].amount)}. Chờ payOS xác nhận thanh toán.</p>{paymentLink(createdLinks[selectedOrder.id].checkoutUrl) && <a href={paymentLink(createdLinks[selectedOrder.id].checkoutUrl)!} target="_blank" rel="noopener noreferrer" className="font-semibold underline">Mở liên kết thanh toán payOS</a>}<button type="button" onClick={() => setPaymentId(createdLinks[selectedOrder.id].paymentId)} className="block text-primary font-semibold">Xem trạng thái phiếu payOS</button></div>}
             <div className="p-4 bg-surface-container-lowest">

@@ -4,6 +4,7 @@ import { describeError } from '@/api/client'
 import PermissionAction from '@/components/auth/PermissionAction'
 import { DueStateBadge, EntryFlags, OriginalDue } from './DebtSeasonBits'
 import { RolloverEntryModal } from './RolloverModals'
+import { reducedOf } from './debtFigures'
 import ModalLayout from '@/components/ui/ModalLayout'
 import { useEffect, useState } from 'react'
 import DetailModal from '@/components/ui/DetailModal'
@@ -189,10 +190,11 @@ export default function DebtEntryModal({ entryId, onClose, onChanged }: DebtEntr
             {entry.customer?.fullName ?? '--'} · {label(DEBT_SOURCE_LABEL, entry.sourceType)}
             {entry.orderNumber ? ` · đơn ${entry.orderNumber}` : ''}
           </div>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 pt-1">
             {[
               ['Nợ gốc', formatVnd(entry.originalAmount)],
               ['Đã trả', formatVnd(entry.totalPaid)],
+              ['Đã giảm', formatVnd(reducedOf(entry))],
               ['Còn nợ', formatVnd(entry.outstandingAmount)],
               ['Hạn trả', formatDay(entry.dueDate)],
             ].map(([t, val]) => (
@@ -202,13 +204,8 @@ export default function DebtEntryModal({ entryId, onClose, onChanged }: DebtEntr
               </div>
             ))}
           </div>
-          {/* Returns, reductions and write-offs lower the balance without being payments; say so, or the three figures above do not add up. */}
-          {entry.originalAmount - entry.totalPaid - entry.outstandingAmount > 0 && (
-            <p className="text-xs text-slate-600">
-              Đã giảm trừ không qua thanh toán (trả hàng, điều chỉnh, xóa nợ):{' '}
-              <strong className="text-slate-800 tabular-nums">{formatVnd(entry.originalAmount - entry.totalPaid - entry.outstandingAmount)}</strong>
-            </p>
-          )}
+          {/* A1: the four figures add up; returns, reductions and write-offs lower the balance without being payments. */}
+          <p className="text-xs text-slate-500">Nợ gốc = Đã trả + Đã giảm (trả hàng, giảm nợ, xóa nợ) + Còn nợ</p>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600">
             <span><span className="text-slate-500">Vụ phát sinh: </span><strong className="text-slate-800">{entry.originSeason?.name ?? 'Ngoài vụ mùa'}</strong></span>
             <span><span className="text-slate-500">Vụ đang thu: </span><strong className="text-slate-800">{entry.collectionSeason?.name ?? 'Ngoài vụ mùa (thu theo kỳ hạn)'}</strong></span>

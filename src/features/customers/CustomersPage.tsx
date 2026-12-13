@@ -8,7 +8,7 @@ import { useSearchParams } from 'react-router-dom';
 import { UserPlus } from 'lucide-react';
 import { usePageHeader } from '@/context/PageHeaderContext';
 import { useToast } from '@/context/ToastContext';
-import { customersApi, type CustomerResponse, type CustomerSortBy } from '@/api/customersApi';
+import { customersApi, type CustomerListQuery, type CustomerListSummary, type CustomerResponse, type CustomerSortBy } from '@/api/customersApi';
 import { customerGroupsApi, type CustomerGroupResponse } from '@/api/customerGroupsApi';
 import { creditTiersApi, type CreditTierResponse } from '@/api/creditTiersApi';
 import type { PagedResult } from '@/api/types';
@@ -39,6 +39,7 @@ export default function CustomersPage() {
   const { showToast } = useToast()
 
   const [data, setData] = useState<PagedResult<CustomerResponse> | null>(null)
+  const [summary, setSummary] = useState<CustomerListSummary | null>(null)
   const [loading, setLoading] = useState(true)
   const [listError, setListError] = useState(false)
   const [page, setPage] = useState(1)
@@ -72,19 +73,20 @@ export default function CustomersPage() {
     setLoading(true)
     setListError(false)
     const s = SORT_OPTIONS.find((o) => o.value === sort) ?? SORT_OPTIONS[0]
+    const query: CustomerListQuery = {
+      search: debouncedSearch || undefined,
+      customerGroupId: groupId || undefined,
+      status: status || undefined,
+      hasDebt: debtFilter === '' ? undefined : debtFilter === 'yes',
+    }
     try {
-      setData(
-        await customersApi.getCustomers({
-          search: debouncedSearch || undefined,
-          customerGroupId: groupId || undefined,
-          status: status || undefined,
-          hasDebt: debtFilter === '' ? undefined : debtFilter === 'yes',
-          sortBy: s.sortBy,
-          descending: s.descending,
-          page,
-          pageSize: PAGE_SIZE,
-        }),
-      )
+      // A3: the cards add up every customer the filters select (from the server), never only the rows of this page.
+      const [list, totals] = await Promise.all([
+        customersApi.getCustomers({ ...query, sortBy: s.sortBy, descending: s.descending, page, pageSize: PAGE_SIZE }),
+        customersApi.getCustomersSummary(query).catch(() => null),
+      ])
+      setData(list)
+      setSummary(totals)
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Không tải được danh sách khách hàng', 'error')
       setListError(true)
@@ -115,9 +117,9 @@ export default function CustomersPage() {
   return (
     <div className="max-w-[1600px] mx-auto flex flex-col gap-space-lg p-space-md">
       <ListReportCards title="Tổng hợp khách hàng" totalCount={data?.totalCount ?? null} unit="khách hàng" loading={loading} error={listError} metrics={[
-        { label: 'Dư nợ khách hàng', value: items.reduce((sum, item) => sum + item.currentDebt, 0), kind: 'money' },
-        { label: 'Nợ quá hạn', value: items.some(item => !item.debtSummary) ? null : items.reduce((sum, item) => sum + (item.debtSummary?.overdueDebt ?? 0), 0), kind: 'money' },
-        { label: 'Khách được mua chịu', value: items.filter(item => item.allowCreditPurchase).length },
+        { label: 'Dư nợ khách hàng', value: summary?.currentDebt ?? null, kind: 'money', note: 'Tất cả khách theo bộ lọc' },
+        { label: 'Nợ quá hạn', value: summary?.overdueDebt ?? null, kind: 'money', note: 'Tất cả khách theo bộ lọc' },
+        { label: 'Khách được mua chịu', value: summary?.creditPurchaseCount ?? null, note: 'Tất cả khách theo bộ lọc' },
       ]} />
       <ListToolbar search={{ value: search, onChange: value => { setSearch(value); setPage(1) }, placeholder: "Tìm theo tên hoặc số điện thoại..." }} onClear={resetFilters} actions={<><PermissionAction codes={["CUSTOMERS.CREATE"]}><button type="button" className="h-9 px-4 rounded-lg bg-emerald-600 text-white text-sm font-medium hover:bg-emerald-700 flex items-center gap-1.5" onClick={() => setForm({ customer: null })}>
             <UserPlus size={16} /> Thêm khách hàng
