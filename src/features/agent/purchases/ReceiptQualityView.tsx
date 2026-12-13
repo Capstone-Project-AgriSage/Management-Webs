@@ -1,3 +1,4 @@
+import { formatCurrency as money } from '@/utils/money'
 import type { ReactNode } from 'react'
 import { formatDate, formatQty } from '@/utils/units'
 import './receiptQuality.css'
@@ -18,8 +19,6 @@ export interface ReceiptQualityLine {
   qualityNote?: string | null
   amount: number
 }
-
-const money = (value: number) => new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 }).format(value) + ' đ'
 
 export default function ReceiptQualityView({ lines, posted = false, actions, headerAction }: {
   lines: ReceiptQualityLine[]

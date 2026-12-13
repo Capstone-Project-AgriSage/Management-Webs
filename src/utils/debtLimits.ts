@@ -1,3 +1,4 @@
+import { formatCurrency } from './money'
 import { todayVn } from './creditLabels'
 
 /**
@@ -44,6 +45,6 @@ export function debtAmountProblem(value: string, max = MAX_DEBT_AMOUNT): string 
   const amount = Number(text)
   if (!Number.isFinite(amount) || amount <= 0) return 'Số tiền phải lớn hơn 0.'
   if (Math.round(amount * 100) !== amount * 100 && Math.abs(Math.round(amount * 100) - amount * 100) > 1e-6) return 'Số tiền tối đa hai chữ số thập phân.'
-  if (amount > max) return `Số tiền không quá ${max.toLocaleString('vi-VN')} đ.`
+  if (amount > max) return `Số tiền không quá ${formatCurrency(max)}.`
   return null
 }

@@ -1,3 +1,4 @@
+import { formatCurrency } from '@/utils/money'
 import SearchInput from '@/components/ui/SearchInput'
 import { LIST_PAGE_SIZE } from '@/utils/pagination'
 import ModalLayout from '@/components/ui/ModalLayout'
@@ -25,7 +26,6 @@ const PAGE_SIZE = LIST_PAGE_SIZE
 const keyOf = (line: Line) => `${line.storeProductId}:${line.productPackagingId}`
 const parsePrice = (text: string) => /^\d+(?:[.,]\d{1,2})?$/.test(text.trim()) ? Number(text.trim().replace(',', '.')) : NaN
 const cents = (price: number) => Math.round(price * 100)
-const money = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 })
 const percent = new Intl.NumberFormat('vi-VN', { style: 'percent', maximumFractionDigits: 2 })
 const needsConfirmation = 'Cần xác nhận bán dưới giá vốn'
 const metricCell = 'min-w-0 px-3 py-2 tabular-nums [overflow-wrap:anywhere] max-md:block md:text-right'
@@ -354,23 +354,23 @@ export default function PriceListItemsModal({ list, canEdit, canDelete, onClose,
                         </td>
                         {canEdit && <td role="cell" className={metricCell}>
                           <MobileColumnLabel>Giá vốn bình quân</MobileColumnLabel>
-                          {line.averageCost == null ? <span className="text-xs text-on-surface-variant">Chưa có giá vốn</span> : money.format(line.averageCost)}
+                          {line.averageCost == null ? <span className="text-xs text-on-surface-variant">Chưa có giá vốn</span> : formatCurrency(line.averageCost)}
                         </td>}
                         <td role="cell" className={metricCell}>
                           <MobileColumnLabel>Giá bán (đ)</MobileColumnLabel>
                           {canEdit ? <input
                             aria-label={`Giá ${line.productName} ${line.packagingName ?? ''}`}
                             aria-invalid={Boolean(errors[key])} aria-describedby={errors[key] ? `${bodyId}-${line.productPackagingId}-error` : undefined} inputMode="decimal" disabled={saving}
-                            title={line.defaultSellingPrice == null ? undefined : `Giá mặc định: ${money.format(line.defaultSellingPrice)} đ`}
+                            title={line.defaultSellingPrice == null ? undefined : `Giá mặc định: ${formatCurrency(line.defaultSellingPrice)}`}
                             className="h-9 w-full min-w-0 rounded-lg border border-outline-variant bg-surface-container-lowest px-3 text-right tabular-nums"
                             value={drafts[key]?.price ?? line.sellingPrice ?? ''} onChange={event => updatePrice(line, event.target.value)}
-                          /> : money.format(line.sellingPrice ?? 0)}
+                          /> : formatCurrency(line.sellingPrice ?? 0)}
                           {errors[key] && <p id={`${bodyId}-${line.productPackagingId}-error`} role="alert" className="mt-1 text-left text-xs text-rose-700">{errors[key]}</p>}
                         </td>
                         {canEdit && <>
                           <td role="cell" className={`${metricCell} ${tone}`}>
                             <MobileColumnLabel>Lãi gộp</MobileColumnLabel>
-                            {profit == null ? '—' : money.format(profit)}
+                            {profit == null ? '—' : formatCurrency(profit)}
                             {profit === 0 && <div className="text-xs">Hòa vốn</div>}
                             {profit != null && profit < 0 && <div className="text-xs">Bán dưới giá vốn</div>}
                           </td>
@@ -543,8 +543,8 @@ function PriceListProductPicker({ id, priceListId, drafts, disabled, onClose, on
                     </span>
                   </label>
                 </td>
-                <td className="px-2 py-2 text-right tabular-nums [overflow-wrap:anywhere]">{item.averageCost == null ? '—' : money.format(item.averageCost)}</td>
-                <td className="px-2 py-2 text-right tabular-nums [overflow-wrap:anywhere]">{item.defaultSellingPrice == null ? '—' : money.format(item.defaultSellingPrice)}</td>
+                <td className="px-2 py-2 text-right tabular-nums [overflow-wrap:anywhere]">{item.averageCost == null ? '—' : formatCurrency(item.averageCost)}</td>
+                <td className="px-2 py-2 text-right tabular-nums [overflow-wrap:anywhere]">{item.defaultSellingPrice == null ? '—' : formatCurrency(item.defaultSellingPrice)}</td>
               </tr>)}
             </tbody>
           </table>

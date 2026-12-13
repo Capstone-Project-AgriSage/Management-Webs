@@ -43,7 +43,7 @@ async function session(width=1440) {
     if (path==='/api/me/notifications') return json(paged([]))
     if (path==='/api/catalog/categories') return json([])
     if (path==='/api/catalog/products') return json(paged([product]))
-    if (path==='/api/catalog/products/sp1') return json({ ...product, packagings:[packaging], ingredients:[] })
+    if (path==='/api/counter-sales/products/sp1') return json({ product: { ...product, packagings:[packaging], ingredients:[] }, stock: [{ productPackagingId: packaging.id, availableQuantity: 100, hasUnconfirmedLots: false }] })
     if (path==='/api/customers') return json(paged([{ id:'farmer1', fullName:'Huỳnh Thị Mai', phoneNumber:'0987774455', status:'ACTIVE', allowCreditPurchase:true }]))
     if (path==='/api/customers/farmer1/credit') return json({ farmerProfileId:'farmer1', status:'ACTIVE', availableCredit:10_000_000, creditLimit:10_000_000, overdueAmount:0, hasOverdueDebt:false })
     if (path==='/api/customers/farmer1/addresses') return json([])

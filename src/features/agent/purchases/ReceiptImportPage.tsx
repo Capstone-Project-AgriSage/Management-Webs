@@ -1,3 +1,4 @@
+import { formatCurrency as formatVnd } from '@/utils/money'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Check, CheckCircle2, ChevronRight, Download, FileSpreadsheet, Info, LoaderCircle } from 'lucide-react'
@@ -18,8 +19,6 @@ import ReceiptImportDeliveryGuard from './ReceiptImportDeliveryGuard'
 const MAX_BYTES = 2 * 1024 * 1024
 const secondaryButton = 'inline-flex items-center justify-center gap-2 rounded-lg border border-outline-variant px-3 py-2 text-sm font-medium text-on-surface hover:bg-surface-container-low disabled:opacity-50'
 const cell = 'px-3 py-2'
-const money = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 })
-const formatVnd = (value: number) => money.format(value) + ' đ'
 
 interface RowIssue {
   rowNumber: number

@@ -95,7 +95,7 @@ export default function CheckoutPaymentPanel({ draft, items, preview, onBack, on
         className="mt-2 w-full rounded-xl border border-outline-variant bg-surface px-4 py-3 text-lg tabular-nums" /></label>
       <div className="grid grid-cols-4 gap-2" aria-label="Mệnh giá nhanh">
         {[preview.totalAmount, 50_000, 100_000, 200_000].map((amount, index) => <button key={index} type="button" disabled={busy} onClick={() => setCashReceived(String(amount))}
-          className="rounded-lg border border-outline-variant px-2 py-2 text-sm hover:border-primary hover:text-primary">{index === 0 ? 'Vừa đủ' : amount.toLocaleString('vi-VN')}</button>)}
+          className="rounded-lg border border-outline-variant px-2 py-2 text-sm hover:border-primary hover:text-primary">{index === 0 ? 'Vừa đủ' : formatVnd(amount)}</button>)}
       </div>
       <div className="flex justify-between items-center rounded-lg bg-surface-container-low px-3 py-3 text-sm"><span>Tiền thừa trả khách</span><strong className="text-lg text-primary tabular-nums" data-testid="cash-change">{formatVnd(Math.max(0, (Number.isFinite(tendered) ? tendered : 0) - preview.totalAmount))}</strong></div>
       {cashShort && <p role="alert" className="text-sm text-amber-700">Tiền khách đưa chưa đủ số cần thanh toán.</p>}

@@ -24,7 +24,7 @@ async function fixture(role) {
     if (path.includes('counter-sales-today')) return json({ date: '2026-12-10', paidSalesRevenue: 0, completedOrderCount: 0, receivedAmount: 0, creditSalesAmount: 0 })
     if (path === '/api/catalog/categories') return json([])
     if (path === '/api/catalog/products') return json({ items: [product], totalCount: 1, totalPages: 1, page: 1, pageSize: 12 })
-    if (path === '/api/catalog/products/sp-1') return json({ ...product, packagings: [{ id: 'pack', unitName: 'Gói', packagingName: 'Gói 1 g', isBaseUnit: true, conversionToBase: 1, price: 5500 }], ingredients: [] })
+    if (path === '/api/counter-sales/products/sp-1') return json({ product: { ...product, packagings: [{ id: 'pack', unitName: 'Gói', packagingName: 'Gói 1 g', isBaseUnit: true, conversionToBase: 1, price: 5500 }], ingredients: [] }, stock: [{ productPackagingId: 'pack', availableQuantity: 100, hasUnconfirmedLots: false }] })
     if (path === '/api/counter-sales/discount-policy') {
       if (request.method() === 'PUT') { assert.equal(role, 'STORE_OWNER'); limit = request.postDataJSON().staffMaxDiscountPercent; saves++ }
       return json({ staffMaxDiscountPercent: limit, updatedAt: `2026-12-10T12:00:0${saves}Z` })

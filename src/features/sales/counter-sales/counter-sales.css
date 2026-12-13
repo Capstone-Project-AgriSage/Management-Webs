@@ -6,3 +6,32 @@
     column-gap: 12px;
   }
 }
+
+.agrisage-counter-catalog {
+  container: counter-catalog / inline-size;
+}
+
+.agrisage-counter-catalog .pos-products {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+}
+
+.agrisage-counter-catalog .pos-products > * { min-width: 0; }
+
+@container counter-catalog (min-width: 540px) {
+  .agrisage-counter-catalog .pos-products { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+@container counter-catalog (min-width: 680px) {
+  .agrisage-counter-catalog .pos-products { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
+.agrisage-counter-catalog .agrisage-counter-product-image {
+  height: 112px;
+  background: white;
+}
+
+.agrisage-counter-catalog .agrisage-counter-product-image img {
+  object-fit: contain;
+  padding: 6px;
+}

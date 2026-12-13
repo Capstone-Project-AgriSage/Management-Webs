@@ -1,3 +1,5 @@
+import PackagingStockOptions from './PackagingStockOptions'
+import { counterSalesApi, type CounterSaleProductResponse } from '@/api/counterSalesApi'
 import { useState, useEffect } from 'react'
 import Modal from '@/components/ui/Modal'
 import { packagingLabel } from '@/utils/packaging'
@@ -31,7 +33,7 @@ export default function ProductSearchPanel({ onAddToCart }: ProductSearchPanelPr
   const [catsLoading, setCatsLoading] = useState(false)
   const { showToast } = useToast()
   // Product whose selling packaging the staff must pick (bao, hộp, chai…): price and quantity always belong to a packaging.
-  const [choosing, setChoosing] = useState<CatalogProductDetail | null>(null)
+  const [choosing, setChoosing] = useState<CounterSaleProductResponse | null>(null)
 
   useEffect(() => {
     const fetchCats = async () => {
@@ -73,7 +75,8 @@ export default function ProductSearchPanel({ onAddToCart }: ProductSearchPanelPr
 
   const handleSelectProduct = async (product: CatalogProduct) => {
     try {
-      const detail = await catalogApi.getProductDetail(product.id)
+      const response = await counterSalesApi.getProduct(product.id)
+      const detail = response.product
       if (!detail.packagings || detail.packagings.length === 0) {
         showToast('Sản phẩm chưa có quy cách bán', 'warning')
         return
@@ -85,9 +88,9 @@ export default function ProductSearchPanel({ onAddToCart }: ProductSearchPanelPr
         return
       }
       if (detail.packagings.length === 1) addPackaging(detail, priced[0])
-      else setChoosing(detail)
+      else setChoosing(response)
     } catch {
-      showToast('Không tải được quy cách của sản phẩm', 'error')
+      showToast('Không tải được quy cách và tồn kho của sản phẩm. Vui lòng thử lại.', 'error')
     }
   }
 
@@ -112,9 +115,9 @@ export default function ProductSearchPanel({ onAddToCart }: ProductSearchPanelPr
 
       <div className="flex-1 p-4">
         {loading ? (
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+          <div className="pos-products grid gap-3">
             {Array.from({ length: COUNTER_PRODUCT_PAGE_SIZE }, (_, i) => (
-              <div key={i} className="animate-pulse bg-surface-container border border-outline-variant/30 rounded-xl h-[204px]"></div>
+              <div key={i} className="animate-pulse bg-surface-container border border-outline-variant/30 rounded-xl h-[260px]"></div>
             ))}
           </div>
         ) : products.length === 0 ? (
@@ -123,18 +126,18 @@ export default function ProductSearchPanel({ onAddToCart }: ProductSearchPanelPr
             <p className="font-medium">Không tìm thấy sản phẩm</p>
           </div>
         ) : (
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+          <div className="pos-products grid gap-3">
             {products.map(p => (
               <div
                 key={p.id}
-                className="agrisage-counter-product min-h-[204px] border border-outline-variant/50 rounded-xl p-3 cursor-pointer hover:border-primary/60 hover:shadow-md transition-all duration-200 flex flex-col group overflow-hidden relative"
+                className="agrisage-counter-product min-h-[260px] border border-outline-variant/50 rounded-xl p-3 cursor-pointer hover:border-primary/60 hover:shadow-md transition-all duration-200 flex flex-col group overflow-hidden relative"
                 onClick={() => handleSelectProduct(p)}
               >
                 <div className="absolute top-0 right-0 w-24 h-24 bg-gradient-to-br from-primary/5 to-transparent rounded-bl-full -z-10 transition-transform group-hover:scale-125"></div>
-                <ProductThumb src={p.imageUrl} alt={p.name} className="w-full h-20 rounded-lg mb-2 border border-outline-variant/30" iconSize={28} />
-                <div title={p.name} className="min-h-10 font-semibold text-sm leading-5 mb-1 text-on-surface line-clamp-2 group-hover:text-primary transition-colors">{p.name}</div>
+                <ProductThumb src={p.imageUrl} alt={p.name} className="agrisage-counter-product-image w-full rounded-lg mb-2 border border-outline-variant/30" iconSize={28} />
+                <div title={p.name} className="min-h-15 font-semibold text-sm leading-5 mb-1 text-on-surface line-clamp-3 group-hover:text-primary transition-colors">{p.name}</div>
                 <div title={p.sku} className="text-xs text-on-surface-variant mb-2 font-mono truncate">{p.sku}</div>
-                <div className="mt-auto font-bold text-primary text-base">
+                <div className="mt-auto font-bold text-primary text-base tabular-nums break-words">
                   {p.fromPrice ? formatVnd(p.fromPrice) : <span className="text-on-surface-variant font-medium text-xs">Chưa có giá</span>}
                 </div>
               </div>
@@ -145,34 +148,7 @@ export default function ProductSearchPanel({ onAddToCart }: ProductSearchPanelPr
 
       <ServerPagination page={page} pageSize={COUNTER_PRODUCT_PAGE_SIZE} totalCount={totalCount} totalPages={totalPages} unitLabel="sản phẩm" onPageChange={setPage} />
       <Modal open={choosing !== null} onClose={() => setChoosing(null)} title="Chọn quy cách bán">
-        {choosing && (
-          <div className="space-y-2">
-            <p className="text-sm text-slate-600 mb-3">{choosing.name}</p>
-            {choosing.packagings.map((pack) => {
-              const label = packagingLabel(pack)
-              const baseUnit = (choosing.packagings.find((p) => p.isBaseUnit)?.unitName ?? 'đơn vị cơ sở').toLowerCase()
-              return (
-                <button
-                  key={pack.id}
-                  type="button"
-                  disabled={pack.price === null}
-                  onClick={() => addPackaging(choosing, pack)}
-                  className="w-full flex items-center justify-between gap-3 p-3 rounded-lg border border-slate-200 text-left hover:border-emerald-500 hover:bg-emerald-50/50 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:border-slate-200 transition-colors"
-                >
-                  <span>
-                    <span className="block font-semibold text-slate-900">{label}</span>
-                    <span className="block text-xs text-slate-500">
-                      {pack.isBaseUnit ? 'Đơn vị cơ sở' : `1 ${label.toLowerCase()} = ${pack.conversionToBase} ${baseUnit}`}
-                    </span>
-                  </span>
-                  <span className="font-bold tabular-nums text-emerald-700">
-                    {pack.price !== null ? formatVnd(pack.price) : <span className="text-xs font-medium text-slate-500">Chưa có giá</span>}
-                  </span>
-                </button>
-              )
-            })}
-          </div>
-        )}
+        {choosing && <PackagingStockOptions key={choosing.product.id} product={choosing.product} stock={choosing.stock} onSelect={pack => addPackaging(choosing.product, pack)} />}
       </Modal>
     </div>
   )

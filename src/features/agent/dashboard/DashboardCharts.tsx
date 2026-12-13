@@ -58,14 +58,7 @@ function useReport<T>(load: (signal: AbortSignal) => Promise<T>, problem: string
 
 const num = (value: number, digits = 0) => value.toLocaleString('vi-VN', { maximumFractionDigits: digits })
 const percent = (value: number) => `${num(value, Math.abs(value) < 10 ? 1 : 0)}%`
-/** Short money for axes and secondary figures: 1,2 tỷ · 25,3 tr · 751K. */
-function shortVnd(value: number): string {
-  const abs = Math.abs(value)
-  if (abs >= 1e9) return `${num(value / 1e9, 1)} tỷ`
-  if (abs >= 1e6) return `${num(value / 1e6, 1)} tr`
-  if (abs >= 1e3) return `${num(value / 1e3)}K`
-  return num(value)
-}
+const shortVnd = formatVnd
 
 /** What a headline shows without data: a pulse while the report loads, a dash when it failed (never a pulse that never ends). */
 const placeholder = (report: { loading: boolean }, width: string) => (report.loading ? <Skeleton className={`h-7 ${width}`} /> : '—')
@@ -251,7 +244,7 @@ function TrendPanel({ trend, requested, ordersTo, idle = false }: { trend: Repor
             {measure === 'sales' ? <AreaChart data={points} margin={{ top: 12, right: 8, bottom: 0, left: 0 }}>
               <CartesianGrid vertical={false} stroke={C.grid} />
               <XAxis dataKey="key" tickFormatter={key => tickOf(granularity, String(key))} {...axis} minTickGap={24} />
-              <YAxis tickFormatter={value => shortVnd(Number(value))} {...axis} width={56} />
+              <YAxis tickFormatter={value => shortVnd(Number(value))} {...axis} width={125} />
               <Tooltip cursor={{ stroke: C.axis, strokeWidth: 1 }} content={<TrendTooltip measure="sales" />} />
               <Area type="linear" dataKey="netSales" stroke={C.accent} strokeWidth={2} fill={C.accent} fillOpacity={0.06} isAnimationActive={false}
                 dot={points.length === 1 ? { r: 4, fill: C.accent, stroke: '#fff', strokeWidth: 2 } : false} activeDot={{ r: 5, fill: C.accent, stroke: '#fff', strokeWidth: 2 }} />
@@ -259,7 +252,7 @@ function TrendPanel({ trend, requested, ordersTo, idle = false }: { trend: Repor
             </AreaChart> : <BarChart data={points} margin={{ top: 12, right: 8, bottom: 0, left: 0 }} barCategoryGap="20%">
               <CartesianGrid vertical={false} stroke={C.grid} />
               <XAxis dataKey="key" tickFormatter={key => tickOf(granularity, String(key))} {...axis} minTickGap={24} />
-              <YAxis allowDecimals={false} {...axis} width={56} />
+              <YAxis allowDecimals={false} {...axis} width={125} />
               <Tooltip cursor={{ fill: C.track }} content={<TrendTooltip measure="orders" />} />
               <Bar dataKey="orders" fill={C.accent} radius={[4, 4, 0, 0]} maxBarSize={18} isAnimationActive={false} />
             </BarChart>}

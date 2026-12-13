@@ -265,8 +265,8 @@ export default function DeliveryDetailPage() {
       </Card>
 
       {delivery.payment && <Card className="space-y-2 text-sm">
-        <div className="flex justify-between"><strong>{delivery.payment.settlementType === 'COD' ? 'COD cần thu' : delivery.payment.settlementType === 'CREDIT' ? 'Mua chịu · Không thu tiền' : 'Thanh toán trước'}</strong><strong>{delivery.payment.amountToCollect.toLocaleString('vi-VN')} đ</strong></div>
-        <p>Đã thanh toán: {delivery.payment.paidAmount.toLocaleString('vi-VN')} đ</p>
+        <div className="flex justify-between"><strong>{delivery.payment.settlementType === 'COD' ? 'COD cần thu' : delivery.payment.settlementType === 'CREDIT' ? 'Mua chịu · Không thu tiền' : 'Thanh toán trước'}</strong><strong>{formatVnd(delivery.payment.amountToCollect)}</strong></div>
+        <p>Đã thanh toán: {formatVnd(delivery.payment.paidAmount)}</p>
         {activeAttempt && delivery.payment.settlementType === 'COD' && delivery.payment.amountToCollect > 0 && <>
           <button type="button" className="text-primary font-bold" onClick={async () => {
             try { const result = await deliveriesApi.createCodPayment(delivery.id); setCodUrl(paymentLink(result.checkoutUrl)) }

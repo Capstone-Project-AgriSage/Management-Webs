@@ -54,7 +54,7 @@ async function session(role = 'SALES_STAFF', grantedPermissions = permissions) {
     if (path === '/api/deliveries/drivers') return json([])
     if (path === '/api/catalog/categories') return json([])
     if (path === '/api/catalog/products') return json(paged([product]))
-    if (path === `/api/catalog/products/${product.id}`) return json({ ...product, packagings: [packaging], ingredients: [] })
+    if (path === `/api/counter-sales/products/${product.id}`) return json({ product: { ...product, packagings: [packaging], ingredients: [] }, stock: [{ productPackagingId: packaging.id, availableQuantity: 100, hasUnconfirmedLots: false }] })
     if (path === '/api/reports/counter-sales-today') return json({ date: '2026-11-23', asOf: time, paidSalesRevenue: 0, completedOrderCount: 0, receivedAmount: 0, creditSalesAmount: 0 })
     if (path === '/api/counter-sales/preview') return json({ customerGroupId: null, priceListId: 'price-1', totalAmount: 200000,
       items: [{ storeProductId: product.storeProductId, productPackagingId: packaging.id, sku: product.sku,

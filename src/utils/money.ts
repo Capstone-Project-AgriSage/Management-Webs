@@ -4,19 +4,14 @@ export function parseVnd(value: string): number {
   return digits ? Number(digits) : 0
 }
 
-/** Formats a plain number into a Vietnamese-style money string, e.g. 14200000 -> "14.200.000 đ". */
-export function formatVnd(value: number): string {
-  return `${value.toLocaleString('vi-VN', { maximumFractionDigits: 2 })} đ`
+/** Display only: round to one dong, half away from zero. Never parse this back for costing. */
+const vnd = new Intl.NumberFormat('vi-VN', { minimumFractionDigits: 0, maximumFractionDigits: 0 })
+
+export function formatCurrency(value: number): string {
+  return `${vnd.format(Math.abs(value) < 0.5 ? 0 : value)} đ`
 }
 
-/** WAC per kg/ml can be below one dong; keep its precision instead of displaying a false zero. */
-export function formatUnitCost(value: number): string {
-  return `${value.toLocaleString('vi-VN', { maximumFractionDigits: 6 })} đ`
-}
-
-/** Formats a plain number into a compact abbreviation, e.g. 46207500 -> "46.2M", 8500 -> "8.5K". */
-export function formatVndShort(value: number): string {
-  if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`
-  if (value >= 1_000) return `${(value / 1_000).toFixed(1).replace(/\.0$/, '')}K`
-  return String(Math.round(value))
-}
+// Keep existing callers on the same display policy, including WAC and report axes.
+export const formatVnd = formatCurrency
+export const formatUnitCost = formatCurrency
+export const formatVndShort = formatCurrency
