@@ -258,6 +258,8 @@ input:-webkit-autofill {
 .management-content > div[class*='p-space-'] { padding: 0; }
 .management-content :where(.bg-white.border) { border-radius: 12px; }
 .management-content :where(.bg-white.border-slate-100, .bg-white.border-gray-200) { border-color: var(--color-outline-variant); }
+/* Keep absolutely positioned accessibility labels within their table scrollport. */
+:is(.management-content, .modal-body) :where(th, td):has(> .sr-only) { position: relative; }
 .management-content :where(.overflow-x-auto) { max-width: 100%; min-width: 0; overscroll-behavior-x: contain; scrollbar-width: thin; }
 
 /* Shared table treatment keeps existing rows, columns and actions intact. */

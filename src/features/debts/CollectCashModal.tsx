@@ -61,7 +61,7 @@ export default function CollectCashModal({ open, farmerProfileId, customerName, 
   const manualAllocations = Object.entries(manual)
     .map(([debtEntryId, v]) => ({ debtEntryId, amount: Number(v) }))
     .filter((a) => a.amount > 0)
-  const manualTotal = manualAllocations.reduce((sum, allocation) => sum + Math.round(allocation.amount * 100), 0) / 100
+  const manualTotal = manualAllocations.reduce((sum, allocation) => sum + allocation.amount, 0)
   const manualInvalid = Object.entries(manual).some(([id, value]) => value.trim() !== '' && Number(value) !== 0 && debtAmountProblem(value, openEntries.find(entry => entry.id === id)?.outstandingAmount ?? 0) !== null)
 
   const total = mode === 'auto' ? Number(amount) || 0 : manualTotal

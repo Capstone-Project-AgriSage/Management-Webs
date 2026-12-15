@@ -182,7 +182,7 @@ try {
     data: { entityType: 'STOCK_MOVEMENT', entityId: id(1400) } });
   await ownerInbox.page.evaluate(() => window.dispatchEvent(new CustomEvent('agrisage-realtime-change', { detail: { topic: 'notifications' } })));
   await row(ownerInbox.page, 300).waitFor();
-  assert.equal(await row(ownerInbox.page, 300).getByRole('link').getAttribute('href'), '/agent/inventory/movements');
+  assert.equal(await row(ownerInbox.page, 300).getByRole('link').getAttribute('href'), '/agent/inventory/history');
   await ownerInbox.context.close();
   await passed('owner posted inventory notification links to the movement ledger');
   const expiry = await fixture();

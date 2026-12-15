@@ -43,6 +43,7 @@ async function makeSession(role = 'STORE_OWNER', permissions = READ_PERMISSIONS,
     if (path === '/api/inventory/stock-summary') return json(paged([{ storeProductId: lot.storeProductId, sku: lot.sku, productName: lot.productName, baseUnit: 'BOTTLE', onHandBaseQuantity: 10, reservedBaseQuantity: 2, availableBaseQuantity: 8, sellableAvailableBaseQuantity: 8, stockValue: 120000, minStockLevelBase: 2, isLowStock: false, nearestExpiryDate: lot.expiryDate, lotCount: 1 }], 1, query))
     if (path === '/api/inventory/alerts' && failAlerts) return json({ title: 'Unavailable', detail: 'Fixture alerts unavailable' }, 503)
     if (path === '/api/inventory/alerts' || path === '/api/stocktakes') return json(paged([], 0, query))
+    if (path === '/api/inventory/stock-movements' && query.movementNumber) return json(paged([], 0, query))
     if (path === '/api/inventory/stock-movements') return json(paged([{ id: 'movement-1', movementNumber: 'SM-API', movementType: 'STOCK_IN', status: 'POSTED', occurredAt: '2026-10-11T00:00:00Z', itemCount: 1 }], 73, query))
     if (path === '/api/me/notifications') return json(paged([{ id: 'notification-1', notificationType: 'SYSTEM', title: 'Thông báo API', message: 'Nội dung kiểm thử', data: null, status: 'UNREAD', readAt: null, createdAt: '2026-10-11T00:00:00Z' }], 73, query))
     if (path === '/api/reports/inventory-valuation') return json(valuation)
@@ -62,6 +63,8 @@ async function makeSession(role = 'STORE_OWNER', permissions = READ_PERMISSIONS,
     if (path === '/api/reports/debt-collections') return json({ fromDate: query.fromDate, toDate: query.toDate, groupBy: query.groupBy || 'DAY', rows: [], totals: { key: null, label: null, paymentCount: 0, collectedAmount: 0 } })
     if (path === '/api/reports/advisory-diagnosis') return json({ fromDate: query.fromDate, toDate: query.toDate, attributionDays: 7, advisory: { sessionCount: 0, farmerCount: 0, textSessionCount: 0, diagnosisSessionCount: 0, sessionsWithProducts: 0, estimatedValue: 0, convertedSessions: 0, conversionPercent: null, convertedOrderValue: 0 }, topProblems: [], diagnosis: { caseCount: 0, byCrop: [] } })
     if (path === '/api/reports/deliveries') return json({ rows: [], failureReasons: [], incidents: [], totals: { deliveries: 12, attempts: 14, successful: 10, partial: 1, failed: 3, successRate: 10 / 14 } })
+    if (path === '/api/deliveries/drivers') return json([])
+    if (path === '/api/debt/extension-requests') return json([])
     if (path === '/api/debt-entries/dashboard') return json({ totalOutstandingDebt: 150000, totalOverdueDebt: 30000, customersWithDebt: 3, customersWithOverdueDebt: 1, collectedToday: 20000, collectedThisMonth: 60000 })
     if (path === '/api/debt-accounts' || path === '/api/debt-entries' || path === '/api/payments') return json(paged([], 0, query))
     if (path === '/api/orders') return json(paged([{ ...order, status: query.status || order.status }], 73, query))
@@ -90,7 +93,7 @@ async function makeSession(role = 'STORE_OWNER', permissions = READ_PERMISSIONS,
         assert.equal(await page.locator('.agrisage-kpi-card').count(), 0, `${path} is a dashboard: a strip and report panels, not list summary cards`)
       } else {
         await page.locator('.agrisage-kpi-card').first().waitFor()
-        const expectedCards = path.endsWith('/inventory') ? 5 : 4 // inventory shows five stock cards
+        const expectedCards = path.endsWith('/inventory') || path.endsWith('/debts') ? 5 : 4
         await page.waitForFunction(count => document.querySelectorAll('.agrisage-kpi-card').length === count && [...document.querySelectorAll('[aria-busy]')].every(element => element.getAttribute('aria-busy') !== 'true') && !document.querySelector('.agrisage-kpi-card .animate-pulse'), expectedCards)
         assert.equal(await page.locator('.agrisage-kpi-card').count(), expectedCards, `${path} must render exactly ${expectedCards} summary cards`)
         assert.equal(await page.locator('.agrisage-kpi-card svg.lucide').count(), 0, `${path} summary cards must not render decorative icons`)
@@ -110,7 +113,7 @@ async function makeSession(role = 'STORE_OWNER', permissions = READ_PERMISSIONS,
       if (['/', '/agent', '/sales', '/delivery'].includes(path)) assert.equal(await page.locator('.sidebar-link.is-active').count(), 1, 'The role overview must be active only on its exact route')
       if (process.env.UI_SCREENSHOT_DIR && ['/agent/inventory', '/agent/orders', '/notifications', '/sales/inventory'].includes(path)) await page.screenshot({ path: join(process.env.UI_SCREENSHOT_DIR, path.replaceAll('/', '-').slice(1) + '.png'), fullPage: true })
       if (process.env.UI_SCREENSHOT_DIR && path === '/agent/returns') await page.locator('.agrisage-list-toolbar').screenshot({ path: join(process.env.UI_SCREENSHOT_DIR, 'returns-filter.png') })
-      console.log(`PASS ${path}: ${dashboard ? 'dashboard strip and panels' : 'exactly four cards'} with scoped data`)
+      console.log(`PASS ${path}: ${dashboard ? 'dashboard strip and panels' : 'summary cards'} with scoped data`)
     } catch (error) {
       console.error('Failed route:', path, 'Browser errors:', errors, 'Unexpected APIs:', unknown)
       console.error('API requests:', requests)
@@ -184,6 +187,7 @@ try {
     console.log('PASS Refund source/scope/status dropdowns preserve allowed backend states, reset stale status and remove the checkbox')
 
     await owner.check('/agent/debts')
+    await owner.page.getByRole('tab', { name: 'Theo khách hàng', exact: true }).click()
     assert.equal(await toolbar.getByRole('checkbox').count(), 0)
     request = owner.page.waitForRequest(request => new URL(request.url()).pathname === '/api/debt-accounts' && new URL(request.url()).searchParams.get('OverdueOnly') === 'true')
     await toolbar.getByRole('combobox', { name: 'Tình trạng quá hạn', exact: true }).selectOption('overdue')
@@ -270,7 +274,7 @@ try {
     await owner.page.setViewportSize({ width: 1280, height: 720 })
     console.log('PASS Corrected filters fit desktop and mobile; all four roles have exact overview activation')
     for (const [path, placeholder, rows, totalLabel] of [
-      ['/agent/inventory/movements', 'Tìm mã, loại phiếu trong trang hiện tại...', 'main table tbody tr', '73 phiếu kho'],
+      ['/agent/inventory/movements', 'Tìm theo mã phiếu kho…', 'main table tbody tr', 'Phiếu kho\\s+73\\b'],
       ['/notifications', 'Tìm trong trang hiện tại...', 'article[data-notification-id]', '73'],
     ]) {
       await owner.page.goto(base + path)
@@ -280,13 +284,23 @@ try {
       const endpoint = path === '/notifications' ? '/api/me/notifications' : '/api/inventory/stock-movements'
       const before = owner.requests.filter(request => request.path === endpoint).length
       await search.fill('không khớp')
-      await owner.page.getByText(/Không có .*phù hợp trong trang hiện tại|Không có thông báo khớp từ khóa trên trang này/).waitFor()
+      if (path.endsWith('/movements')) {
+        await owner.page.getByText('Không có phiếu kho phù hợp.', { exact: true }).waitFor()
+        const calls = owner.requests.filter(request => request.path === endpoint)
+        assert.equal(calls.length, before + 1)
+        assert.equal(calls.at(-1).query.movementNumber, 'không khớp')
+        await owner.page.getByRole('button', { name: 'Xóa lọc', exact: true }).click()
+        await owner.page.locator(rows).filter({ hasText: 'SM-API' }).first().waitFor()
+        assert.match(await owner.page.locator('main').innerText(), new RegExp(totalLabel))
+        continue
+      }
+      await owner.page.getByText(/Không có thông báo khớp từ khóa trên trang này/).waitFor()
       assert.match(await owner.page.locator('main').innerText(), new RegExp(totalLabel))
       assert.equal(owner.requests.filter(request => request.path === endpoint).length, before, 'Current-page search must not send unsupported backend Search')
       await owner.page.getByRole('button', { name: 'Xóa lọc', exact: true }).click()
       await owner.page.locator(rows).first().waitFor()
     }
-    console.log('PASS Local search preserves server totals and clears consistently for notifications and movements')
+    console.log('PASS Local notification search and server movement search reset correctly')
     await owner.page.goto(base + '/agent/inventory/reports')
     await owner.page.getByRole('combobox').first().waitFor()
     await owner.page.getByRole('combobox').first().selectOption('category-child')
@@ -405,7 +419,7 @@ try {
     assert.match(content, /Chưa phân nhóm/, 'Customers without a group are named, not dropped')
     for (const name of ['Kho hàng', 'Tư vấn & AI']) await openTab(panels.page, name)
     // Every tab opened stays mounted, so the links of all of them can be read here.
-    assert.equal(await main.locator('a[title="Xem chi tiết"]').evaluateAll(links => [...new Set(links.map(link => link.getAttribute('href')))].sort().join(',')), '/agent/advisory-sessions,/agent/ai-recommendations,/agent/debts,/agent/farmers,/agent/inventory/reports,/agent/inventory/reports/planning,/agent/orders,/agent/payments,/agent/products,/agent/purchases/receipts', 'Panels link to the pages that hold the detail')
+    assert.equal(await main.locator('a[title="Xem chi tiết"]').evaluateAll(links => [...new Set(links.map(link => link.getAttribute('href')))].sort().join(',')), '/agent/advisory-sessions,/agent/ai-recommendations,/agent/debts,/agent/farmers,/agent/inventory/reports,/agent/inventory?section=alerts,/agent/orders,/agent/payments,/agent/products,/agent/purchases/receipts', 'Panels link to the pages that hold the detail')
     await openTab(panels.page, 'Tổng quan')
 
     // Period filter: a preset moves both dates and every report follows; the trend regroups with the length of the period.

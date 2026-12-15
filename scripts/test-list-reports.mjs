@@ -38,6 +38,11 @@ async function fixture(test, mode = 'normal', viewport = { width: 1440, height: 
     // No REPORTS.READ grant: summaries use only data already permitted by each list's READ permission.
     if (url.pathname === '/api/me/permissions') return json({ permissions: ['STOCKTAKES.READ', 'SUPPLIERS.READ', 'PRICING.READ', 'CUSTOMERS.READ', 'STAFF.READ_GET', 'AUDIT.READ'] })
     if (url.pathname.endsWith('/unread-count')) return json({ count: 0 })
+    if (url.pathname === '/api/customers/summary') {
+      if (state.mode === 'error' || state.mode === 'missing-summary') return json({ detail: 'Summary unavailable' }, 503)
+      return json(state.mode === 'empty' ? { count: 0, currentDebt: 0, overdueDebt: 0, creditPurchaseCount: 0 }
+        : { count: 31, currentDebt: 1200000, overdueDebt: 250000, creditPurchaseCount: 2 })
+    }
     if (url.pathname !== test.api) return json({ items: [], totalCount: 0, totalPages: 0 })
     if (state.mode === 'error') return json({ title: 'Unavailable', detail: 'Lỗi danh sách kiểm thử' }, 503)
     const query = Object.fromEntries([...url.searchParams].map(([key, value]) => [key.toLowerCase(), value]))
@@ -60,7 +65,7 @@ try {
     const f = await fixture(test)
     await f.region.getByText(new RegExp(`31\\s*${test.unit}`)).waitFor({ timeout: 30_000 }) // the first page after a cold Vite start compiles slowly
     for (const [label, value] of test.metrics) assert.equal((await metricValue(f.region, label).innerText()).trim(), value)
-    const metricScope = test.api === '/api/price-lists' ? 'Toàn bộ kết quả theo bộ lọc' : 'Trên trang đang hiển thị'
+    const metricScope = test.api === '/api/customers' ? 'Tất cả khách theo bộ lọc' : test.api === '/api/price-lists' ? 'Toàn bộ kết quả theo bộ lọc' : 'Trên trang đang hiển thị'
     assert.equal(await f.region.getByText(metricScope, { exact: true }).count(), 3)
     assert.equal(f.state.requests.filter(r => r.path.startsWith('/api/reports/')).length, 0)
     assert(f.state.requests.every(r => r.method === 'GET'))
@@ -69,6 +74,7 @@ try {
     await nextResponse
     await f.page.waitForFunction(title => document.querySelector(`section[aria-label="${title}"] [aria-busy]`)?.getAttribute('aria-busy') === 'false', test.title)
     await f.region.getByText(new RegExp(`31\\s*${test.unit}`)).waitFor()
+    if (test.api === '/api/customers') assert.equal((await metricValue(f.region, 'Dư nợ khách hàng').innerText()).trim(), '1.200.000 đ')
     if (test.title === 'Tổng hợp kiểm kê kho') assert.equal((await metricValue(f.region, 'Chờ duyệt').innerText()).trim(), '0')
     if (test.filter) {
       await f.page.locator('main select').first().selectOption(test.filter)
@@ -85,14 +91,19 @@ try {
   pass('An empty list shows real zero values')
   const incomplete = await fixture(cases[3], 'missing-debt')
   await incomplete.region.getByText(/31\s*khách hàng/).waitFor()
-  assert.equal((await metricValue(incomplete.region, 'Nợ quá hạn').innerText()).trim(), '—')
+  assert.equal((await metricValue(incomplete.region, 'Nợ quá hạn').innerText()).trim(), '250.000 đ')
   assert.equal((await metricValue(incomplete.region, 'Dư nợ khách hàng').innerText()).trim(), '1.200.000 đ')
   incomplete.state.mode = 'error'
   await incomplete.page.getByLabel('Trạng thái', { exact: true }).selectOption('INACTIVE')
   await incomplete.page.getByRole('alert').filter({ hasText: 'Lỗi danh sách kiểm thử' }).waitFor()
   assert.equal(await incomplete.region.getByText('—', { exact: true }).count(), 4)
   await incomplete.context.close()
-  pass('Missing debt details remain unavailable; a failed filter request hides previous summary totals')
+  pass('Backend summary remains authoritative when row details are missing; a failed list request hides stale totals')
+  const noSummary = await fixture(cases[3], 'missing-summary')
+  await noSummary.region.getByText(/31\s*khách hàng/).waitFor()
+  assert.equal(await noSummary.region.getByText('—', { exact: true }).count(), 3)
+  await noSummary.context.close()
+  pass('A failed customer summary never falls back to adding only the visible page')
   const failed = await fixture(cases[5], 'error')
   await failed.page.getByRole('alert').filter({ hasText: 'Lỗi danh sách kiểm thử' }).waitFor()
   assert.equal(await failed.region.getByText('—', { exact: true }).count(), 4)

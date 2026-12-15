@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import {pathToFileURL} from 'node:url'
 const {chromium}=await import(pathToFileURL(process.env.UI_PLAYWRIGHT_MODULE).href)
 const browser=await chromium.launch({headless:true,channel:'msedge'})
+const base = process.env.UI_TEST_URL || 'http://127.0.0.1:55185'
 const out='../outputs/nhap-hang-mau-20261207'
 const pageData=items=>({items,page:1,pageSize:10,totalCount:items.length,totalPages:1})
 const demand={receiptItemId:'original-item',storeProductId:'product',productName:'Phân hữu cơ vi sinh cải tạo đất',lotNumber:'LO-A',unitCode:'BAG',conversionToBase:20,returnedBaseQuantity:100,requestedBaseQuantity:100,deliveredBaseQuantity:0,remainingBaseQuantity:100}
@@ -40,7 +41,7 @@ try {
   return send(path.endsWith('/unread-count')?{count:0}:pageData([]))
  })
  const page=await context.newPage(),errors=[];page.on('pageerror',error=>errors.push(error.message))
- await page.goto('http://127.0.0.1:55185/agent/purchases/receipts')
+ await page.goto(base + '/agent/purchases/receipts')
  await page.getByText('Chờ xử lý 5 bao',{exact:true}).waitFor();await page.getByText('Phải giao bù 5 bao',{exact:true}).waitFor()
  await page.screenshot({path:out+'/receipt-status-followups.png'})
  missingReturnsApi=true
@@ -70,7 +71,7 @@ try {
  await page.waitForURL('**/receipts/source-0')
  assert.deepEqual(posts[0],posts[1]);assert.equal(Object.keys(posts[1]).join(','),'operationKey')
  await page.getByText('Hàng đạt sẽ tự cập nhật vào yêu cầu giao bù khi xác nhận.',{exact:false}).waitFor()
- await page.goto('http://127.0.0.1:55185/agent/purchases/receipts/dense')
+ await page.goto(base + '/agent/purchases/receipts/dense')
  const quality=page.getByLabel('Kiểm nhận chất lượng theo lô',{exact:true})
  await quality.getByRole('heading',{name:'Các dòng hàng (3 sản phẩm)',exact:true}).waitFor()
  assert.equal(await quality.getByRole('table').count(),3)

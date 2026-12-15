@@ -1,4 +1,5 @@
 import { useState, type ChangeEvent, type InputHTMLAttributes } from 'react'
+import { moneyEditDigits } from '@/utils/money'
 
 type MoneyInputProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'type' | 'min' | 'max' | 'step'> & {
   /** Whole dong as plain digits ('' when empty): the separators are only on screen. */
@@ -7,8 +8,7 @@ type MoneyInputProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'on
 }
 
 const group = (digits: string) => digits.replace(/\B(?=(\d{3})+(?!\d))/g, '.')
-// A comma starts the decimal part in Vietnamese; there are no fractions of a dong here.
-const digitsOf = (text: string) => text.split(',')[0].replace(/\D/g, '').replace(/^0+(?=\d)/, '')
+const digitsOf = (text: string) => text.replace(/\D/g, '').replace(/^0+(?=\d)/, '')
 
 /** Money field that shows thousands separators while typing (1000000 → 1.000.000). */
 export default function MoneyInput({ value, onChange, ...props }: MoneyInputProps) {
@@ -20,12 +20,16 @@ export default function MoneyInput({ value, onChange, ...props }: MoneyInputProp
     const input = e.target
     if ((e.nativeEvent as InputEvent).isComposing) {
       setComposing(input.value)
-      onChange(digitsOf(input.value))
       return
     }
     setComposing(null)
     const caret = input.selectionStart ?? input.value.length
-    let digits = digitsOf(input.value)
+    const edit = e.nativeEvent as InputEvent
+    let digits = moneyEditDigits(input.value, edit.inputType, edit.data)
+    if (digits === null) {
+      input.value = group(value)
+      return
+    }
     let before = digitsOf(input.value.slice(0, caret)).length
 
     // Backspace or Delete on a separator removes the digit next to it, otherwise the key would seem to do nothing.
@@ -44,7 +48,7 @@ export default function MoneyInput({ value, onChange, ...props }: MoneyInputProp
     onChange(digits)
   }
 
-  const grouped = group(value.split('.')[0])
+  const grouped = /^\d*$/.test(value) ? group(value) : value
 
   return (
     <>
@@ -57,7 +61,8 @@ export default function MoneyInput({ value, onChange, ...props }: MoneyInputProp
         onChange={handleChange}
         onCompositionEnd={(e) => {
           setComposing(null)
-          onChange(digitsOf(e.currentTarget.value))
+          const digits = moneyEditDigits(e.currentTarget.value, 'insertCompositionText', e.data)
+          if (digits !== null) onChange(digits)
         }}
       />
       {composing !== null && grouped && <span className="block text-xs font-medium tabular-nums text-slate-600">= {grouped} đ</span>}

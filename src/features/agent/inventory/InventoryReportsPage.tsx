@@ -31,6 +31,11 @@ const MAX_DAYS = 366
 const flattenCategories = (rows: CatalogCategory[]): CatalogCategory[] => rows.flatMap(row => [row, ...flattenCategories(row.children ?? [])])
 
 /** Quantity over value, signed the way the report returns them (sales and write-offs are negative). */
+// An incomplete aggregate must not turn into a zero balance or crash the report.
+function formatTotal(value: number | undefined | null) {
+  return value != null && Number.isFinite(value) ? formatVnd(value) : '—'
+}
+
 function Amount({ amount, baseUnit, packaging }: { amount: InventoryMovementAmount; baseUnit: string; packaging?: DisplayPackaging | null }) {
   if (amount.quantity === 0 && amount.value === 0) return <span className="text-slate-300">-</span>
   return (
@@ -211,14 +216,14 @@ export default function InventoryReportsPage() {
                     ))}
                     <tr className="bg-slate-50 font-semibold">
                       <td className="py-2.5 px-4">Tổng giá trị</td>
-                      <td className="py-2.5 px-3 text-right tabular-nums whitespace-nowrap">{formatVnd(movement.totals.openingValue)}</td>
-                      <td className="py-2.5 px-3 text-right tabular-nums whitespace-nowrap">{formatVnd(movement.totals.stockIn)}</td>
-                      <td className="py-2.5 px-3 text-right tabular-nums whitespace-nowrap">{formatVnd(movement.totals.returnIn)}</td>
-                      <td className="py-2.5 px-3 text-right tabular-nums whitespace-nowrap">{formatVnd(movement.totals.adjustmentIn)}</td>
-                      <td className="py-2.5 px-3 text-right tabular-nums whitespace-nowrap">{formatVnd(movement.totals.sale)}</td>
-                      <td className="py-2.5 px-3 text-right tabular-nums whitespace-nowrap">{formatVnd(movement.totals.adjustmentOut)}</td>
-                      <td className="py-2.5 px-3 text-right tabular-nums whitespace-nowrap">{formatVnd(movement.totals.reversal)}</td>
-                      <td className="py-2.5 px-4 text-right tabular-nums whitespace-nowrap">{formatVnd(movement.totals.closingValue)}</td>
+                      <td className="py-2.5 px-3 text-right tabular-nums whitespace-nowrap">{formatTotal(movement.totals?.openingValue)}</td>
+                      <td className="py-2.5 px-3 text-right tabular-nums whitespace-nowrap">{formatTotal(movement.totals?.stockIn)}</td>
+                      <td className="py-2.5 px-3 text-right tabular-nums whitespace-nowrap">{formatTotal(movement.totals?.returnIn)}</td>
+                      <td className="py-2.5 px-3 text-right tabular-nums whitespace-nowrap">{formatTotal(movement.totals?.adjustmentIn)}</td>
+                      <td className="py-2.5 px-3 text-right tabular-nums whitespace-nowrap">{formatTotal(movement.totals?.sale)}</td>
+                      <td className="py-2.5 px-3 text-right tabular-nums whitespace-nowrap">{formatTotal(movement.totals?.adjustmentOut)}</td>
+                      <td className="py-2.5 px-3 text-right tabular-nums whitespace-nowrap">{formatTotal(movement.totals?.reversal)}</td>
+                      <td className="py-2.5 px-4 text-right tabular-nums whitespace-nowrap">{formatTotal(movement.totals?.closingValue)}</td>
                     </tr>
                   </>
                 )}
@@ -267,8 +272,8 @@ export default function InventoryReportsPage() {
                         <td className="py-2.5 px-4" colSpan={4}>
                           Tổng cộng
                         </td>
-                        <td className="py-2.5 px-3 text-right tabular-nums whitespace-nowrap">{formatVnd(valuation.totals.stockValue)}</td>
-                        <td className="py-2.5 px-4 text-right tabular-nums whitespace-nowrap">{formatVnd(valuation.totals.expiredValue)}</td>
+                        <td className="py-2.5 px-3 text-right tabular-nums whitespace-nowrap">{formatTotal(valuation.totals?.stockValue)}</td>
+                        <td className="py-2.5 px-4 text-right tabular-nums whitespace-nowrap">{formatTotal(valuation.totals?.expiredValue)}</td>
                       </tr>
                     </>
                   )}

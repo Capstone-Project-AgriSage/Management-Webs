@@ -68,8 +68,8 @@ export function toItemRequests(items: CartItem[]): OrderItemRequest[] {
 
 export function discountedUnitPrice(listed: number, discount?: CartItem['discount']) {
   if (!discount) return listed
-  const amount = discount.type === 'PERCENT' ? Math.floor(listed * discount.value + 1e-7) / 100 : discount.value
-  return Math.round((listed - amount) * 100) / 100
+  const amount = discount.type === 'PERCENT' ? Math.floor(listed * discount.value / 100 + 1e-7) : discount.value
+  return listed - amount
 }
 
 /** Customer fields shared by the preview, the quick sale and the order. */

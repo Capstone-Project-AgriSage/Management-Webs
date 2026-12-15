@@ -1,3 +1,4 @@
+import { lockPageScroll } from '../ui/scrollLock'
 import { canAccessRoute } from '@/components/auth/PermissionRoute';
 import { usePermission } from '@/context/PermissionContext';
 import { NavLink } from 'react-router-dom';
@@ -176,11 +177,11 @@ export default function Sidebar({ open, onClose, collapsed, onToggle }: SidebarP
   useEffect(() => {
     if (!open) return
     const opener = document.activeElement as HTMLElement | null
-    const previousOverflow = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
+    const unlock = lockPageScroll()
     const controls = () => Array.from(sidebarRef.current?.querySelectorAll<HTMLElement>('a[href], button') || []).filter(element => element.getClientRects().length > 0)
     controls()[0]?.focus()
     const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || document.querySelector('.modal-overlay')) return
       if (event.key === 'Escape') { event.preventDefault(); onClose() }
       if (event.key !== 'Tab') return
       const items = controls()
@@ -191,9 +192,9 @@ export default function Sidebar({ open, onClose, collapsed, onToggle }: SidebarP
     }
     document.addEventListener('keydown', onKeyDown)
     return () => {
-      document.body.style.overflow = previousOverflow
+      unlock()
       document.removeEventListener('keydown', onKeyDown)
-      opener?.focus()
+      if (!document.querySelector('.modal-overlay')) opener?.focus({ preventScroll: true })
     }
   }, [open, onClose])
 

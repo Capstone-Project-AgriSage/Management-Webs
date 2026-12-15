@@ -38,13 +38,13 @@ export function termDaysProblem(value: string): string | null {
 /** The most one manual debt or repayment amount may be: the same ceiling the API puts on a credit limit. */
 export const MAX_DEBT_AMOUNT = 500_000_000
 
-/** Why a typed debt amount cannot be sent (positive, at most two decimals, within the ceiling), or null. An empty value is left to the field's own rule. */
+/** Why a typed debt amount cannot be sent (positive, whole dong, within the ceiling), or null. An empty value is left to the field's own rule. */
 export function debtAmountProblem(value: string, max = MAX_DEBT_AMOUNT): string | null {
   const text = value.trim()
   if (!text) return null
   const amount = Number(text)
   if (!Number.isFinite(amount) || amount <= 0) return 'Số tiền phải lớn hơn 0.'
-  if (Math.round(amount * 100) !== amount * 100 && Math.abs(Math.round(amount * 100) - amount * 100) > 1e-6) return 'Số tiền tối đa hai chữ số thập phân.'
+  if (!Number.isSafeInteger(amount)) return 'Số tiền phải là số nguyên đồng.'
   if (amount > max) return `Số tiền không quá ${formatCurrency(max)}.`
   return null
 }

@@ -1,4 +1,5 @@
-import { formatCurrency } from '@/utils/money'
+import { formatCurrency, parseVnd } from '@/utils/money'
+import MoneyInput from '@/components/ui/MoneyInput'
 import SearchInput from '@/components/ui/SearchInput'
 import { LIST_PAGE_SIZE } from '@/utils/pagination'
 import ModalLayout from '@/components/ui/ModalLayout'
@@ -24,8 +25,7 @@ type SaveLine = { key: string; input: PriceListItemInput }
 
 const PAGE_SIZE = LIST_PAGE_SIZE
 const keyOf = (line: Line) => `${line.storeProductId}:${line.productPackagingId}`
-const parsePrice = (text: string) => /^\d+(?:[.,]\d{1,2})?$/.test(text.trim()) ? Number(text.trim().replace(',', '.')) : NaN
-const cents = (price: number) => Math.round(price * 100)
+const parsePrice = (text: string) => parseVnd(text)
 const percent = new Intl.NumberFormat('vi-VN', { style: 'percent', maximumFractionDigits: 2 })
 const needsConfirmation = 'Cần xác nhận bán dưới giá vốn'
 const metricCell = 'min-w-0 px-3 py-2 tabular-nums [overflow-wrap:anywhere] max-md:block md:text-right'
@@ -166,7 +166,7 @@ export default function PriceListItemsModal({ list, canEdit, canDelete, onClose,
   const items = data?.items ?? []
   const currentLines = new Map(items.map(line => [keyOf(line), line]))
   const readyDrafts = Object.values(drafts).filter(({ line, price }) => line.id || price.trim())
-  const isBelowCost = (line: Line, price: number) => line.averageCost != null && cents(price) < cents(line.averageCost)
+  const isBelowCost = (line: Line, price: number) => line.averageCost != null && price < line.averageCost
 
   const save = () => {
     if (!canEdit || saving || pickerOpen || !readyDrafts.length) return
@@ -179,7 +179,7 @@ export default function PriceListItemsModal({ list, canEdit, canDelete, onClose,
       const key = keyOf(draft.line)
       const line = currentLines.get(key) ?? draft.line
       const price = parsePrice(draft.price)
-      if (!(price > 0) || !Number.isSafeInteger(cents(price))) invalid[key] = 'Nhập giá hợp lệ lớn hơn 0, tối đa 2 chữ số thập phân.'
+      if (!(price > 0) || !Number.isSafeInteger(price)) invalid[key] = 'Nhập giá hợp lệ lớn hơn 0, số tiền nguyên đồng.'
       return { key, input: {
         storeProductId: line.storeProductId, productPackagingId: line.productPackagingId,
         sellingPrice: price, confirmBelowCost: isBelowCost(line, price) || Boolean(errors[key]?.includes(needsConfirmation)),
@@ -344,7 +344,7 @@ export default function PriceListItemsModal({ list, canEdit, canDelete, onClose,
                   {lines.map(line => {
                     const key = keyOf(line)
                     const price = priceOf(line)
-                    const profit = line.averageCost != null && price > 0 ? (cents(price) - cents(line.averageCost)) / 100 : null
+                    const profit = line.averageCost != null && price > 0 ? price - line.averageCost : null
                     const tone = profit == null ? 'text-on-surface-variant' : profit < 0 ? 'text-rose-700' : profit === 0 ? 'text-amber-800' : 'text-emerald-700'
                     return (
                       <tr key={key} role="row" className={`max-md:grid max-md:grid-cols-[repeat(2,minmax(0,1fr))] max-md:py-1 ${drafts[key] ? 'bg-surface-container-low' : ''}`}>
@@ -358,12 +358,12 @@ export default function PriceListItemsModal({ list, canEdit, canDelete, onClose,
                         </td>}
                         <td role="cell" className={metricCell}>
                           <MobileColumnLabel>Giá bán (đ)</MobileColumnLabel>
-                          {canEdit ? <input
+                          {canEdit ? <MoneyInput
                             aria-label={`Giá ${line.productName} ${line.packagingName ?? ''}`}
-                            aria-invalid={Boolean(errors[key])} aria-describedby={errors[key] ? `${bodyId}-${line.productPackagingId}-error` : undefined} inputMode="decimal" disabled={saving}
+                            aria-invalid={Boolean(errors[key])} aria-describedby={errors[key] ? `${bodyId}-${line.productPackagingId}-error` : undefined} disabled={saving}
                             title={line.defaultSellingPrice == null ? undefined : `Giá mặc định: ${formatCurrency(line.defaultSellingPrice)}`}
                             className="h-9 w-full min-w-0 rounded-lg border border-outline-variant bg-surface-container-lowest px-3 text-right tabular-nums"
-                            value={drafts[key]?.price ?? line.sellingPrice ?? ''} onChange={event => updatePrice(line, event.target.value)}
+                            value={drafts[key]?.price ?? (line.sellingPrice == null ? '' : String(line.sellingPrice))} onChange={digits => updatePrice(line, digits)}
                           /> : formatCurrency(line.sellingPrice ?? 0)}
                           {errors[key] && <p id={`${bodyId}-${line.productPackagingId}-error`} role="alert" className="mt-1 text-left text-xs text-rose-700">{errors[key]}</p>}
                         </td>

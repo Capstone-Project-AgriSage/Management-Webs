@@ -177,7 +177,12 @@ try {
   }
   {
     const { context,page,state,errors }=await session()
-    await page.getByRole('radio',{name:/Giao tận nơi/}).check()
+    const deliveryOption = page.getByRole('radio',{name:/Giao tận nơi/})
+    assert.equal(await deliveryOption.isDisabled(), true, 'walk-in customers cannot request delivery')
+    await page.getByRole('tab',{name:'Khách quen',exact:true}).click()
+    await page.getByRole('textbox',{name:'Tìm khách quen'}).fill('Mai')
+    await page.getByRole('option',{name:/Huỳnh Thị Mai/}).click()
+    await deliveryOption.check()
     await page.getByRole('textbox',{name:'Người nhận',exact:true}).fill('Huỳnh Thị Mai')
     await page.getByRole('textbox',{name:'SĐT người nhận',exact:true}).fill('0987774455')
     await page.getByRole('textbox',{name:'Số nhà, ấp, đường',exact:true}).fill('Ấp Vĩnh Thuận')
@@ -203,7 +208,12 @@ try {
   }
   for (const width of [1440,390]) {
     const { context,page,state,errors }=await session(width)
-    await page.getByRole('radio',{name:/Giao tận nơi/}).check()
+    const deliveryOption = page.getByRole('radio',{name:/Giao tận nơi/})
+    assert.equal(await deliveryOption.isDisabled(), true, 'walk-in customers cannot request delivery')
+    await page.getByRole('tab',{name:'Khách quen',exact:true}).click()
+    await page.getByRole('textbox',{name:'Tìm khách quen'}).fill('Mai')
+    await page.getByRole('option',{name:/Huỳnh Thị Mai/}).click()
+    await deliveryOption.check()
     await page.getByRole('textbox',{name:'Người nhận',exact:true}).fill('Huỳnh Thị Mai')
     await page.getByRole('textbox',{name:'SĐT người nhận',exact:true}).fill('0987774455')
     await page.getByRole('textbox',{name:'Số nhà, ấp, đường',exact:true}).fill('Ấp Vĩnh Thuận')

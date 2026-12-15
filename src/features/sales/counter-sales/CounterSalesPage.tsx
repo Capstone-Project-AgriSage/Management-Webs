@@ -38,6 +38,7 @@ export default function CounterSalesPage() {
   const [error, setError] = useState('')
   const [lineErrors, setLineErrors] = useState<Record<number, string>>({})
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
+  const [adding, setAdding] = useState(false)
   const [busy, setBusy] = useState(false)
   const [result, setResult] = useState<OrderResponse | null>(null)
   const [delivery, setDelivery] = useState<DeliveryResponse | null>(null)
@@ -46,7 +47,12 @@ export default function CounterSalesPage() {
   const ready = draft.customer.kind === 'WALK_IN' || !!draft.customer.customer
   useEffect(() => {
     setPreview(null)
-    if (!items.length || !ready) return
+    if (!items.length || !ready) {
+      setPreviewing(false)
+      setLineErrors({})
+      setError('')
+      return
+    }
     let alive = true
     setPreviewing(true)
     const timer = setTimeout(() => {
@@ -81,7 +87,7 @@ export default function CounterSalesPage() {
     if (order.fulfillmentType === 'DELIVERY' && !['PENDING_CONFIRMATION', 'CANCELLED', 'COMPLETED'].includes(order.status)) setPreparing(true)
   }
   async function submit(defer: boolean) {
-    if (locked.current || !items.length) return
+    if (locked.current || adding || !items.length) return
     const validation = validateDraft(draft)
     setFieldErrors(validation)
     if (Object.keys(validation).length) { setError(validation.customer ?? Object.values(validation)[0]); return }
@@ -119,11 +125,11 @@ export default function CounterSalesPage() {
       : <div className="flex flex-col min-h-0 xl:h-full">
           <div className="px-5 py-4 border-b border-outline-variant flex items-center justify-between">
             <h2 className="font-bold flex gap-2 items-center"><ShoppingCart size={20} /> Đơn đang soạn <span className="text-xs">{items.length} sản phẩm</span></h2>
-            {!!items.length && <button type="button" aria-label="Xóa đơn đang soạn" onClick={reset}><Trash2 size={18} /></button>}
+            {!!items.length && <button type="button" disabled={adding} className="grid size-10 place-items-center rounded-lg hover:bg-rose-50 disabled:opacity-40" aria-label="Xóa đơn đang soạn" onClick={reset}><Trash2 size={18} /></button>}
           </div>
           <div className="xl:flex-1 xl:min-h-0 xl:overflow-y-auto p-4 space-y-4">
             <CustomerSection value={draft.customer} onChange={customer => setDraft(d => ({ ...newDraft(), customer, note: d.note }))} />
-            {!items.length ? <p className="py-8 text-center text-sm text-on-surface-variant">Chọn sản phẩm và quy cách ở danh sách bên trái.</p>
+            {!items.length ? <p className="py-8 text-center text-sm text-on-surface-variant">Chọn sản phẩm và quy cách để thêm vào đơn.</p>
               : <CartLines items={items} preview={preview} errors={lineErrors}
                 onStockChanged={() => setStockRevision(r => r + 1)}
                 onQuantity={(index, quantity) => setItems(prev => prev.map((i, k) => k === index ? { ...i, quantity } : i))}
@@ -136,15 +142,15 @@ export default function CounterSalesPage() {
             {error && <p role="alert" className="text-sm text-rose-600">{error}</p>}
             <div className="flex justify-between items-center"><span className="text-xs font-bold">TỔNG CỘNG {previewing && '…'}</span><strong className="text-2xl text-primary">{formatVnd(total)}</strong></div>
             {cod && <div className="text-sm space-y-1"><div className="flex justify-between"><span>Thu trước</span><span>0 đ</span></div><div className="flex justify-between font-bold"><span>Tài xế cần thu</span><span>{formatVnd(total)}</span></div></div>}
-            <PermissionAction codes={['COUNTER_SALES.SELL']}><button type="button" onClick={() => void submit(false)} disabled={busy || !items.length || previewing || !preview}
+            <PermissionAction codes={['COUNTER_SALES.SELL']}><button type="button" onClick={() => void submit(false)} disabled={busy || adding || !items.length || previewing || !preview}
               className="w-full py-3 rounded-xl bg-primary text-on-primary font-bold disabled:opacity-50">{busy ? 'Đang xử lý…' : label}</button></PermissionAction>
-            <PermissionAction codes={['ORDERS.CREATE']}><button type="button" onClick={() => void submit(true)} disabled={busy || !items.length} className="w-full py-2 text-sm">Lưu đơn chờ xử lý</button></PermissionAction>
+            <PermissionAction codes={['ORDERS.CREATE']}><button type="button" onClick={() => void submit(true)} disabled={busy || adding || !items.length} className="w-full py-2 text-sm">Lưu đơn chờ xử lý</button></PermissionAction>
           </div>
         </div>
   return <div className="min-h-0 flex flex-col gap-5"><CounterSalesReportCards />
     <div className="agrisage-counter-sales min-h-0 flex flex-col xl:flex-row bg-surface-container-lowest rounded-xl border border-outline-variant shadow-sm">
-      <div className="flex-1 min-w-0 min-h-0 border-b xl:border-r border-outline-variant"><div inert={!!result || !!review}><ProductSearchPanel onAddToCart={addItem} /></div></div>
-      <div className="w-full xl:w-[460px] 2xl:w-[520px] min-w-0 shrink-0 flex flex-col">{right}
+      <div className="flex-1 min-w-0 min-h-0 border-b xl:border-r border-outline-variant"><div inert={busy || !!result || !!review}><ProductSearchPanel onPendingChange={setAdding} onAddToCart={addItem} /></div></div>
+      <div inert={busy} aria-busy={busy} className="w-full xl:w-[460px] 2xl:w-[520px] min-w-0 shrink-0 flex flex-col">{right}
       </div>
     </div>
     <PreparationModal order={preparing ? result : null} delivery={delivery} onClose={() => setPreparing(false)}

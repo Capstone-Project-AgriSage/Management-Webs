@@ -32,6 +32,10 @@ export default function PlanningSettingsModal({ id, onClose, onSaved }: { id: st
     const controller = new AbortController()
     replenishmentApi.product(id, controller.signal).then(p => {
       if (controller.signal.aborted) return
+      if (!p?.baseUnit?.trim() || !p.replenishment) {
+        setError('Thiếu đơn vị cơ sở hoặc cấu hình nhập hàng. Vui lòng tải lại sản phẩm.')
+        return
+      }
       setProduct(p)
       setMethod(p.replenishment.method === 'MIN_MAX' && (p.minStockLevelBase != null || p.replenishment.targetStockLevelBase != null)
         ? 'MIN_MAX' : 'DEMAND_BASED')

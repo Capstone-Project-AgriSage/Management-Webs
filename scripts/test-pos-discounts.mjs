@@ -13,6 +13,7 @@ async function fixture(role) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 1100 } })
   await context.addInitScript(() => localStorage.setItem('agrisage_token', 'discount-test'))
   const sent = []
+  let details = 0
   await context.route('**/api/**', async route => {
     const request = route.request(), path = new URL(request.url()).pathname
     if (!path.startsWith('/api/')) return route.continue()
@@ -24,7 +25,11 @@ async function fixture(role) {
     if (path.includes('counter-sales-today')) return json({ date: '2026-12-10', paidSalesRevenue: 0, completedOrderCount: 0, receivedAmount: 0, creditSalesAmount: 0 })
     if (path === '/api/catalog/categories') return json([])
     if (path === '/api/catalog/products') return json({ items: [product], totalCount: 1, totalPages: 1, page: 1, pageSize: 12 })
-    if (path === '/api/counter-sales/products/sp-1') return json({ product: { ...product, packagings: [{ id: 'pack', unitName: 'Gói', packagingName: 'Gói 1 g', isBaseUnit: true, conversionToBase: 1, price: 5500 }], ingredients: [] }, stock: [{ productPackagingId: 'pack', availableQuantity: 100, hasUnconfirmedLots: false }] })
+    if (path === '/api/counter-sales/products/sp-1') {
+      details++
+      await new Promise(resolve => setTimeout(resolve, 150))
+      return json({ product: { ...product, packagings: [{ id: 'pack', unitName: 'Gói', packagingName: 'Gói 1 g', isBaseUnit: true, conversionToBase: 1, price: 5500 }], ingredients: [] }, stock: [{ productPackagingId: 'pack', availableQuantity: 100, hasUnconfirmedLots: false }] })
+    }
     if (path === '/api/counter-sales/discount-policy') {
       if (request.method() === 'PUT') { assert.equal(role, 'STORE_OWNER'); limit = request.postDataJSON().staffMaxDiscountPercent; saves++ }
       return json({ staffMaxDiscountPercent: limit, updatedAt: `2026-12-10T12:00:0${saves}Z` })
@@ -45,8 +50,9 @@ async function fixture(role) {
   const errors = []
   page.on('pageerror', e => errors.push(e.message))
   await page.goto(`${base}/${role === 'STORE_OWNER' ? 'agent' : 'sales'}/counter-sales`)
-  await page.getByTitle(product.name, { exact: true }).click()
+  await page.getByTitle(product.name, { exact: true }).dblclick()
   await page.getByText('Thành tiền', { exact: false }).waitFor()
+  assert.equal(details, 1, 'repeated clicks while loading must resolve the product once')
   await page.getByRole('button', { name: 'Giảm giá', exact: true }).click()
   await page.getByRole('region', { name: 'Giảm giá sản phẩm', exact: true }).waitFor()
   assert.equal(await page.getByRole('dialog').count(), 0)

@@ -76,7 +76,7 @@ async function session({ permissions = READ, role = 'STORE_OWNER' } = {}) {
     if (path.endsWith('/unread-count')) return json({ count: 0 })
     if (path === '/api/suppliers') return json(paged([{ id: 'supplier-1', name: 'Nhà cung cấp thử nghiệm' }]))
     if (path === '/api/store-products/sp-1') {
-      const product = { id: 'sp-1', name: 'Giống lúa', sku: 'SKU-1', storeSku: null, minStockLevelBase: 100,
+      const product = { id: 'sp-1', name: 'Giống lúa', sku: 'SKU-1', baseUnit: 'KG', storeSku: null, minStockLevelBase: 100,
         replenishment: { method: 'MIN_MAX', enabled: true, targetStockLevelBase: 150, leadTimeDays: 7,
           safetyStockBase: 0, targetCoverageDays: 14 } }
       if (method === 'PUT' && permissions.includes('STORE_PRODUCTS.UPDATE')) {
@@ -102,6 +102,7 @@ async function session({ permissions = READ, role = 'STORE_OWNER' } = {}) {
       { id: COVERED, cropType: 'CORN', cropName: 'Bắp (ngô)', startsOn: addDays(startsOn, 5), endsOn, itemCount: 3, createdAt: new Date().toISOString(), coveringRule: { id: 'rule-old', name: 'Vụ bắp đã lập' } },
     ]))
     if (path === `/api/inventory/seasonal-suggestions/${RUN}`) return json({ ...run, coveringRule: state.saved ? RULE : null })
+    if (path === '/api/crop-seasons') return json({ items: [{ id: 'season-rice', name: 'Vụ lúa', cropType: 'RICE', region: 'Cần Thơ', startsOn, endsOn, status: 'UPCOMING' }], totalPages: 1 })
     if (path === `/api/inventory/seasonal-suggestions/${RUN}/rule-draft`) {
       if (!permissions.includes('SEASONAL_RULES.MANAGE')) failures.push('The draft was read without SEASONAL_RULES.MANAGE')
       return json({ ...draft, coveringRule: state.saved ? RULE : null })
@@ -217,27 +218,28 @@ try {
   const note = form.getByRole('note', { name: 'Căn cứ của bản nháp' })
   assert.match(await note.innerText(), /chưa kinh doanh: Thuốc trị rầy nâu/)
   assert.equal(await form.getByLabel('Tên quy tắc').inputValue(), draft.name)
-  assert.equal(await form.getByLabel('Cây trồng').inputValue(), 'RICE')
-  assert.equal(await form.getByLabel('Chuẩn bị trước (ngày)').inputValue(), '14')
+  await form.getByLabel(/Vụ mùa áp dụng/).selectOption('season-rice')
+  assert.equal(await form.locator('dt').filter({ hasText: 'Cây trồng' }).locator('..').locator('dd').innerText(), 'Lúa')
+  assert.equal(await form.getByLabel(/Số ngày chuẩn bị trước mùa vụ/).inputValue(), '14')
   assert.equal(await form.getByLabel('Hệ số nhu cầu').count(), 0)
   const priority = form.locator('select[aria-label="Mức ưu tiên Phân NPK 16-16-8"]')
   assert.equal(await priority.inputValue(), 'MEDIUM')
   assert.equal(await priority.locator('option').count(), 3)
   await priority.selectOption('HIGH')
   assert.equal(await priority.inputValue(), 'HIGH')
-  assert.equal(await form.getByLabel('Tồn mục tiêu Phân NPK 16-16-8').inputValue(), '104')
-  assert.equal(await form.getByLabel('Tồn mục tiêu Sản phẩm 3').inputValue(), '')
+  assert.equal(await form.getByLabel('Tồn mục tiêu Phân NPK 16-16-8', { exact: true }).inputValue(), '104')
+  assert.equal(await form.getByLabel('Tồn mục tiêu Sản phẩm 3', { exact: true }).inputValue(), '')
   assert.equal(await form.getByText('Thuốc trị rầy nâu', { exact: true }).count(), 0, 'a product the store does not carry is no rule line')
   assert.equal(manager.state.requests.filter(r => r.path.endsWith('/rule-draft')).length, 1)
   assert.equal(manager.state.saved, null, 'opening the form saves nothing')
   await shot(mp, 'rule-draft')
   pass('The form opens filled in from the season, allows editing priority and shows the optional targets and products left out, and saves nothing yet')
 
-  await form.getByLabel('Tồn mục tiêu Phân NPK 16-16-8').fill('120')
+  await form.getByLabel('Tồn mục tiêu Phân NPK 16-16-8', { exact: true }).fill('120')
   await form.getByRole('button', { name: 'Lưu quy tắc' }).click()
   await mp.getByText('Đã tạo quy tắc mùa vụ cho vụ Lúa.').waitFor()
   assert.deepEqual(manager.state.saved, {
-    name: draft.name, cropType: 'RICE', region: 'Cần Thơ', startsOn, endsOn, prepareDays: 14, isActive: true,
+    name: draft.name, cropSeasonId: 'season-rice', cropType: 'RICE', region: 'Cần Thơ', startsOn, endsOn, prepareDays: 14, isActive: true,
     items: [{ storeProductId: 'sp-1', targetStockLevelBase: 120, priority: 'HIGH' }, { storeProductId: 'sp-3', targetStockLevelBase: null, priority: 'MEDIUM' }],
   })
   await banner.waitFor({ state: 'detached' })
@@ -247,7 +249,12 @@ try {
   await mp.getByRole('columnheader', { name: 'Tồn mục tiêu' }).waitFor()
   const seasonalRow = mp.getByRole('row', { name: /Giống lúa/ })
   const regularRow = mp.getByRole('row', { name: /Bình phun thuốc/ })
-  const stockCells = async row => (await row.getByRole('cell').allTextContents()).slice(1, 4).map(text => Number.parseInt(text.trim(), 10))
+  const headers = await mp.getByRole('columnheader').allTextContents()
+  const stockCells = async row => {
+    const cells = await row.getByRole('cell').allTextContents()
+    return ['Tồn có thể bán', 'Tồn mục tiêu', 'Đề xuất nhập'].map(label =>
+      Number.parseInt(cells[headers.indexOf(label)].trim(), 10))
+  }
   assert.deepEqual(await stockCells(seasonalRow), [100, 500, 400])
   assert.deepEqual(await stockCells(regularRow), [5, 20, 15])
   assert.match(await seasonalRow.innerText(), /Mùa vụ/)
@@ -256,21 +263,23 @@ try {
   await seasonalRow.getByRole('button', { name: /Thao tác/ }).click()
   await mp.getByText('Cấu hình nhập hàng', { exact: true }).click()
   const planning = mp.getByRole('dialog')
-  await planning.getByLabel('Tồn kho mục tiêu').waitFor()
+  await planning.getByRole('spinbutton', { name: 'Tồn mục tiêu', exact: true }).waitFor()
   assert.equal(await planning.getByLabel('Tồn an toàn').count(), 0)
-  assert.equal(await planning.getByLabel('Tồn tối thiểu dự phòng khi thiếu lịch sử bán').count(), 0)
-  await planning.getByLabel('Theo tốc độ bán hàng').check()
-  await planning.getByLabel('Tồn an toàn').fill('90')
-  await planning.getByLabel('Tồn tối thiểu dự phòng khi thiếu lịch sử bán').fill('200')
-  assert.equal(await planning.getByLabel('Tồn kho mục tiêu').count(), 0)
+  assert.equal(await planning.getByLabel('Tồn dự phòng khi thiếu lịch sử bán').count(), 0)
+  await planning.getByLabel(/Theo nhu cầu bán hàng/).check()
+  await planning.getByText('Cấu hình nâng cao', { exact: true }).click()
+  assert.equal(await planning.getByLabel('Tồn an toàn').count(), 0)
+  await planning.getByLabel('Thời gian chờ nhập', { exact: true }).fill('9')
+  await planning.getByLabel('Tồn dự phòng khi thiếu lịch sử bán').fill('200')
+  assert.equal(await planning.getByRole('spinbutton', { name: 'Tồn mục tiêu', exact: true }).count(), 0)
   assert.equal(await planning.getByLabel('Số lượng nhập tối thiểu').count(), 0)
   assert.equal(await planning.getByLabel('Bội số nhập hàng').count(), 0)
   await planning.getByLabel('Nhà cung cấp ưu tiên').selectOption('supplier-1')
   await planning.getByRole('button', { name: 'Lưu cấu hình' }).click()
   await mp.getByText('Đã lưu cấu hình nhập hàng.').waitFor()
   assert.deepEqual(manager.state.planningSettings.replenishment, {
-    enabled: true, method: 'DEMAND_BASED', leadTimeDays: 7, targetStockLevelBase: 150,
-    safetyStockBase: 90, targetCoverageDays: 14,
+    enabled: true, method: 'DEMAND_BASED', leadTimeDays: 9, targetStockLevelBase: 150,
+    autoSafetyStock: true, safetyStockBase: 0, targetCoverageDays: 14,
     preferredSupplierId: 'supplier-1',
     fallbackMinStockLevelBase: 200,
   })

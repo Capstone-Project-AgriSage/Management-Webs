@@ -57,3 +57,18 @@
   .delivery-detail-panel .modal-footer .ml-auto { flex: 1; min-width: 0; }
   .delivery-detail-panel .modal-footer button { font-size: 12px; padding-inline: 10px; }
 }
+
+.modal-overlay[inert] { visibility: hidden; pointer-events: none; }
+.modal-panel, .modal-body, .modal-footer > * { min-width: 0; }
+.modal-footer button { white-space: normal; overflow-wrap: anywhere; }
+.modal-panel:focus { outline: none; }
+@media (max-height: 480px) {
+  .modal-overlay { padding: 6px; }
+  .modal-panel { max-height: calc(100dvh - 12px); overflow-y: auto; overscroll-behavior: contain; }
+  .modal-panel .modal-body { min-height: 96px; }
+  .modal-panel > form, .modal-panel .modal-sections { flex-shrink: 0; flex-basis: auto; }
+  .modal-header, .modal-footer { padding-block: 10px; }
+  .modal-close { top: 4px; }
+}
+
+.modal-panel.confirm-panel { max-width: 540px; }

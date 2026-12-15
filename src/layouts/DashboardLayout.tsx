@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Outlet } from 'react-router-dom';
 import { PermissionRoute } from '@/components/auth/PermissionRoute';
 import Sidebar from '@/components/layout/Sidebar'
@@ -10,6 +10,7 @@ import StoreAlerts from '@/features/alerts/StoreAlerts';
 export default function DashboardLayout() {
   const { user } = useAuth()
   const [sidebarOpen, setSidebarOpen] = useState(false)
+  const closeSidebar = useCallback(() => setSidebarOpen(false), [])
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
 
   useEffect(() => {
@@ -25,7 +26,7 @@ export default function DashboardLayout() {
   return (
     <PageHeaderProvider>
       <div className={`agrisage-glass-app management-shell bg-background text-on-surface antialiased text-body-md min-h-screen flex selection:bg-primary-fixed selection:text-on-primary-fixed ${sidebarCollapsed ? 'sidebar-collapsed' : ''}`}>
-        <Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} collapsed={sidebarCollapsed} onToggle={() => setSidebarCollapsed(value => !value)} />
+        <Sidebar open={sidebarOpen} onClose={closeSidebar} collapsed={sidebarCollapsed} onToggle={() => setSidebarCollapsed(value => !value)} />
         <div className="management-workspace flex-1 flex flex-col min-w-0">
           <Topbar onMenuClick={() => setSidebarOpen(true)} menuOpen={sidebarOpen} />
           <main id="main-content" className="management-content flex-1 space-y-5" tabIndex={-1}>

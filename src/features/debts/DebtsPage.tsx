@@ -109,9 +109,9 @@ export default function DebtsPage() {
   const [entries, setEntries] = useState<PagedResult<DebtEntryListItem> | null>(null)
   const [entrySummary, setEntrySummary] = useState<DebtEntryListSummary | null>(null)
   const [accountSummary, setAccountSummary] = useState<DebtAccountListSummary | null>(null)
-  const extensionRequests = usePendingExtensions(entries)
+  const extensionRequests = usePendingExtensions(entries, has('DEBT.READ'))
   const pendingExtensionCount = Object.keys(extensionRequests).length
-  const disputed = useDisputedEntries(entries)
+  const disputed = useDisputedEntries(entries, has('DEBT.READ'))
   const [transfers, setTransfers] = useState<PagedResult<PaymentListItem> | null>(null)
   const [selectedEntryId, setSelectedEntryId] = useState<string | null>(null)
   const [rejecting, setRejecting] = useState<PaymentListItem | null>(null)

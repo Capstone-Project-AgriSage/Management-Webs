@@ -1,6 +1,6 @@
-import PackagingStockOptions from './PackagingStockOptions'
 import { counterSalesApi, type CounterSaleProductResponse } from '@/api/counterSalesApi'
-import { useState, useEffect } from 'react'
+import PackagingStockOptions from './PackagingStockOptions'
+import { useState, useEffect, useRef } from 'react'
 import Modal from '@/components/ui/Modal'
 import { packagingLabel } from '@/utils/packaging'
 import type { CartItem } from './orderDraft'
@@ -17,10 +17,16 @@ import './counter-sales.css'
 const COUNTER_PRODUCT_PAGE_SIZE = 8
 
 interface ProductSearchPanelProps {
+  onPendingChange: (pending: boolean) => void
   onAddToCart: (item: CartItem) => void
 }
 
-export default function ProductSearchPanel({ onAddToCart }: ProductSearchPanelProps) {
+export default function ProductSearchPanel({ onAddToCart, onPendingChange }: ProductSearchPanelProps) {
+  const pending = useRef(false)
+  const [pendingId, setPendingId] = useState<string | null>(null)
+  const [loadFailed, setLoadFailed] = useState(false)
+  const [retry, setRetry] = useState(0)
+  useEffect(() => () => { pending.current = false }, [])
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
   const [totalCount, setTotalCount] = useState(0)
@@ -54,9 +60,10 @@ export default function ProductSearchPanel({ onAddToCart }: ProductSearchPanelPr
     let active = true
     const fetchProducts = async () => {
       setLoading(true)
+      setLoadFailed(false)
       try {
         const params = { search, page, pageSize: COUNTER_PRODUCT_PAGE_SIZE, categoryId: categoryId || undefined }
-        if (categoryId) params.categoryId = categoryId
+
 
         const res = await catalogApi.getProducts(params)
         if (!active) return
@@ -64,19 +71,24 @@ export default function ProductSearchPanel({ onAddToCart }: ProductSearchPanelPr
         setProducts(res.items)
         setTotalCount(res.totalCount); setTotalPages(Math.max(1, res.totalPages))
       } catch {
-        if (active) setProducts([])
+        if (active) { setProducts([]); setTotalCount(0); setTotalPages(1); setLoadFailed(true) }
       } finally {
         if (active) setLoading(false)
       }
     }
     const timer = setTimeout(fetchProducts, 300)
     return () => { active = false; clearTimeout(timer) }
-  }, [search, categoryId, page])
+  }, [search, categoryId, page, retry])
 
   const handleSelectProduct = async (product: CatalogProduct) => {
+    if (pending.current) return
+    pending.current = true
+    setPendingId(product.id)
+    onPendingChange(true)
     try {
       const response = await counterSalesApi.getProduct(product.id)
       const detail = response.product
+      if (!pending.current) return
       if (!detail.packagings || detail.packagings.length === 0) {
         showToast('Sản phẩm chưa có quy cách bán', 'warning')
         return
@@ -90,7 +102,13 @@ export default function ProductSearchPanel({ onAddToCart }: ProductSearchPanelPr
       if (detail.packagings.length === 1) addPackaging(detail, priced[0])
       else setChoosing(response)
     } catch {
-      showToast('Không tải được quy cách và tồn kho của sản phẩm. Vui lòng thử lại.', 'error')
+      if (pending.current) showToast('Không tải được quy cách và tồn kho của sản phẩm. Vui lòng thử lại.', 'error')
+    } finally {
+      if (pending.current) {
+        pending.current = false
+        setPendingId(null)
+        onPendingChange(false)
+      }
     }
   }
 
@@ -120,6 +138,11 @@ export default function ProductSearchPanel({ onAddToCart }: ProductSearchPanelPr
               <div key={i} className="animate-pulse bg-surface-container border border-outline-variant/30 rounded-xl h-[260px]"></div>
             ))}
           </div>
+        ) : loadFailed ? (
+          <div role="alert" className="py-6 text-center">
+            Không tải được danh sách sản phẩm.
+            <button type="button" className="ml-2 min-h-10 font-semibold text-primary" onClick={() => setRetry(n => n + 1)}>Thử lại</button>
+          </div>
         ) : products.length === 0 ? (
           <div className="flex flex-col items-center justify-center h-full text-on-surface-variant/70 space-y-3">
             <span className="material-symbols-outlined text-5xl opacity-20">search_off</span>
@@ -128,9 +151,12 @@ export default function ProductSearchPanel({ onAddToCart }: ProductSearchPanelPr
         ) : (
           <div className="pos-products grid gap-3">
             {products.map(p => (
-              <div
+              <button
                 key={p.id}
-                className="agrisage-counter-product min-h-[260px] border border-outline-variant/50 rounded-xl p-3 cursor-pointer hover:border-primary/60 hover:shadow-md transition-all duration-200 flex flex-col group overflow-hidden relative"
+                type="button"
+                aria-busy={pendingId === p.id}
+                disabled={pendingId !== null}
+                className="agrisage-counter-product text-left focus-visible:outline-2 focus-visible:outline-primary disabled:cursor-wait min-h-[260px] border border-outline-variant/50 rounded-xl p-3 cursor-pointer hover:border-primary/60 hover:shadow-md transition-all duration-200 flex flex-col group overflow-hidden relative"
                 onClick={() => handleSelectProduct(p)}
               >
                 <div className="absolute top-0 right-0 w-24 h-24 bg-gradient-to-br from-primary/5 to-transparent rounded-bl-full -z-10 transition-transform group-hover:scale-125"></div>
@@ -138,9 +164,10 @@ export default function ProductSearchPanel({ onAddToCart }: ProductSearchPanelPr
                 <div title={p.name} className="min-h-15 font-semibold text-sm leading-5 mb-1 text-on-surface line-clamp-3 group-hover:text-primary transition-colors">{p.name}</div>
                 <div title={p.sku} className="text-xs text-on-surface-variant mb-2 font-mono truncate">{p.sku}</div>
                 <div className="mt-auto font-bold text-primary text-base tabular-nums break-words">
+                  {pendingId === p.id && <span role="status" className="block text-xs">Đang tải…</span>}
                   {p.fromPrice ? formatVnd(p.fromPrice) : <span className="text-on-surface-variant font-medium text-xs">Chưa có giá</span>}
                 </div>
-              </div>
+              </button>
             ))}
           </div>
         )}

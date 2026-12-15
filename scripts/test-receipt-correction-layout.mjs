@@ -23,7 +23,9 @@ try {
   return send({items:[],count:0})
  })
  const page=await context.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message))
- await page.goto('http://127.0.0.1:55185/agent/purchases/receipts/receipt')
+ // Keep the fixture's December 10 replacement date in the future.
+ await page.clock.setFixedTime(new Date('2026-12-08T03:00:00Z'))
+ await page.goto((process.env.UI_TEST_URL || 'http://127.0.0.1:55185') + '/agent/purchases/receipts/receipt')
  await page.getByRole('button',{name:'Trả hàng đã nhập kho',exact:true}).click()
  const dialog=page.getByRole('dialog',{name:'Trả hàng đã nhập kho',exact:true})
  const a=dialog.getByRole('spinbutton',{name:'Số lượng trả lô LO-A (bao)',exact:true})

@@ -6,9 +6,10 @@ import { debtApi, type DebtExtensionRequest } from '@/api/debtApi'
  * `reloadOn` is whatever the page reloads with (its list of entries): a new list asks again. A failure leaves the list
  * unmarked: the tag is a hint, never needed to work.
  */
-export function usePendingExtensions(reloadOn: unknown): Record<string, DebtExtensionRequest> {
+export function usePendingExtensions(reloadOn: unknown, enabled = true): Record<string, DebtExtensionRequest> {
   const [byEntry, setByEntry] = useState<Record<string, DebtExtensionRequest>>({})
   useEffect(() => {
+    if (!enabled) return
     let cancelled = false
     debtApi
       .getExtensionRequests({ status: 'PENDING' })
@@ -22,6 +23,6 @@ export function usePendingExtensions(reloadOn: unknown): Record<string, DebtExte
     return () => {
       cancelled = true
     }
-  }, [reloadOn])
-  return byEntry
+  }, [reloadOn, enabled])
+  return enabled ? byEntry : {}
 }

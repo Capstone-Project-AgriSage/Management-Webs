@@ -681,7 +681,7 @@ export default function StocktakeDetailPage() {
                   Có <strong>{st.totals.withDifference} lô chênh lệch</strong>, tổng giá trị{' '}
                   <strong className={st.totals.differenceCostValue < 0 ? 'text-rose-600' : 'text-emerald-700'}>
                     {st.totals.differenceCostValue > 0 ? '+' : ''}
-                    {formatVnd(st.totals.differenceCostValue)}
+                    {Number.isFinite(st.totals.differenceCostValue) ? formatVnd(st.totals.differenceCostValue) : 'Chưa đủ giá vốn'}
                   </strong>
                   . Hệ thống sẽ ghi phiếu điều chỉnh tăng và giảm kho tương ứng.
                 </>

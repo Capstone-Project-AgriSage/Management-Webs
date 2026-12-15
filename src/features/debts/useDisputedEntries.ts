@@ -6,9 +6,10 @@ import { debtApi, type DebtEntryListItem } from '@/api/debtApi'
  * so the debt page can say it on every tab. `reloadOn` is whatever the page reloads with; a failure leaves the notice out,
  * it is a hint and nothing depends on it.
  */
-export function useDisputedEntries(reloadOn: unknown): { total: number; items: DebtEntryListItem[] } {
+export function useDisputedEntries(reloadOn: unknown, enabled = true): { total: number; items: DebtEntryListItem[] } {
   const [state, setState] = useState<{ total: number; items: DebtEntryListItem[] }>({ total: 0, items: [] })
   useEffect(() => {
+    if (!enabled) return
     let cancelled = false
     debtApi
       .getEntries({ status: 'DISPUTED', pageSize: 6, sortBy: 'CreatedAt', descending: true })
@@ -17,6 +18,6 @@ export function useDisputedEntries(reloadOn: unknown): { total: number; items: D
     return () => {
       cancelled = true
     }
-  }, [reloadOn])
-  return state
+  }, [reloadOn, enabled])
+  return enabled ? state : { total: 0, items: [] }
 }

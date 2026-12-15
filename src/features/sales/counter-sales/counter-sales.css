@@ -1,3 +1,27 @@
+@media (max-width: 1023px) {
+  .agrisage-glass-app .counter-report .agrisage-kpi-card {
+    min-height: 0;
+    padding: 10px 12px;
+  }
+
+  .counter-report .agrisage-kpi-content {
+    grid-template-rows: auto auto 1fr;
+    gap: 2px;
+  }
+
+  .counter-report :is(.agrisage-kpi-title, .agrisage-kpi-value) { min-height: 0; }
+  .counter-report .agrisage-kpi-note { line-height: 1.35; }
+}
+
+@media (min-width: 360px) and (max-width: 1023px) {
+  .agrisage-glass-app .agrisage-counter-catalog .agrisage-list-toolbar[data-layout=split] {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: 'search search' 'filters actions';
+    align-items: center;
+    gap: 10px;
+  }
+}
+
 @media (min-width: 1024px) {
   .agrisage-glass-app .agrisage-counter-catalog .agrisage-list-toolbar {
     grid-template-columns: minmax(0, 1fr) minmax(140px, .85fr) auto;
@@ -35,3 +59,4 @@
   object-fit: contain;
   padding: 6px;
 }
+.agrisage-counter-product[aria-busy=true] { border-color: var(--color-primary); }

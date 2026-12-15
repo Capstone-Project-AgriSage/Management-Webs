@@ -238,7 +238,7 @@ try {
   await page.getByRole('button', { name: 'Xác nhận nhập hàng', exact: true }).click()
   await page.getByText('Có sản phẩm ngoài kế hoạch', { exact: true }).waitFor()
   await page.getByRole('button', { name: 'Phê duyệt', exact: true }).click()
-  await page.getByRole('dialog', { name: 'Thông tin và thao tác' }).getByRole('button', { name: 'Phê duyệt', exact: true }).click()
+  await page.getByRole('dialog', { name: /Phê duyệt/i }).getByRole('button', { name: 'Phê duyệt', exact: true }).click()
   await page.getByText('Đã nhập kho thành công', { exact: true }).waitFor()
   await page.goto(base + '/agent/inventory/planning?section=purchase-plans&plan=plan-1')
   await page.getByText('Lần 1 · Phiếu nhập GR-01', { exact: true }).waitFor()

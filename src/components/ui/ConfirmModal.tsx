@@ -37,7 +37,7 @@ export default function ConfirmModal({
     tone === 'danger' ? 'bg-rose-600 hover:bg-rose-700 disabled:hover:bg-rose-600' : 'bg-primary hover:bg-green-800 disabled:hover:bg-primary'
 
   return (
-    <DetailModal open={open} onClose={onClose} busy={busy}>
+    <DetailModal title={title} panelClassName="confirm-panel" open={open} onClose={onClose} busy={busy}>
       <ModalLayout header={<h3 className="text-lg leading-7 text-slate-900 font-semibold">{title}</h3>} footer={<div className="flex flex-wrap items-center justify-end gap-3">
         <button
           type="button"

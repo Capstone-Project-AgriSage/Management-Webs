@@ -29,7 +29,7 @@ export default function CartLines({ items, preview, errors, onQuantity, onDiscou
       {items.map((item, idx) => {
         const line: PreviewLine | undefined = preview?.items.find((l) => l.storeProductId === item.product.id && l.productPackagingId === item.packagingId)
         const suggested = line?.suggestedUnitPrice ?? item.price
-        const unitPrice = item.discount ? discountedUnitPrice(suggested, item.discount) : line?.unitPrice ?? item.price
+        const unitPrice = line?.unitPrice ?? discountedUnitPrice(suggested, item.discount)
         const shortage = line?.shortageBaseQuantity ?? 0
         return (
           <li key={`${item.product.id}-${item.packagingId}`} className={`p-3 rounded-xl border bg-surface ${errors[idx] ? 'border-rose-400' : 'border-outline-variant/60'}`}>
@@ -81,7 +81,7 @@ export default function CartLines({ items, preview, errors, onQuantity, onDiscou
               </div>
             </div>
 
-            {line && <div className="mt-1 text-right text-xs text-on-surface-variant tabular-nums">Thành tiền {formatVnd(item.discount ? unitPrice * item.quantity : line.lineTotalAmount)}</div>}
+            {line && <div className="mt-1 text-right text-xs text-on-surface-variant tabular-nums">Thành tiền {formatVnd(line.lineTotalAmount)}</div>}
             {shortage > 0 && (
               <p className="mt-1.5 text-xs font-medium text-amber-700">
                 Cần chuẩn bị thêm {shortage} đơn vị cơ sở tại lô ưu tiên

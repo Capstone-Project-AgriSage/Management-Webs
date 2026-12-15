@@ -20,6 +20,8 @@ try {
       if (route.request().method() === 'PUT') saved = route.request().postDataJSON()
       return json(rule)
     }
+    if (p === '/api/inventory/stock-summary') return json(paged([{ storeProductId: 'sp1', onHandBaseQuantity: 400, packaging: { confirmed: true, wholePackageCount: 20, looseBaseQuantity: 0 },
+      baseUnit: 'PACK', displayPackaging: { unitCode: 'BOX', conversionToBase: 20 } }]))
     if (p === '/api/store-products/sp1') return json({ id: 'sp1', name: 'Beam 75WP', baseUnit: 'PACK', minStockLevelBase: 200,
       replenishment: { targetStockLevelBase: 400 }, displayPackaging: { unitCode: 'BOX', conversionToBase: 20, basePackagingName: 'Gói 10 g', levels: [{ unitCode: 'BOX', conversionToBase: 20 }, { unitCode: 'PACK', conversionToBase: 1 }] } })
     if (p.includes('realtime')) return route.abort()
@@ -36,6 +38,7 @@ try {
   const dialog = page.getByRole('dialog')
   const quantity = dialog.getByRole('spinbutton', { name: 'Tồn mục tiêu Beam 75WP', exact: true })
   await page.waitForFunction(() => document.querySelector('input[aria-label="Tồn mục tiêu Beam 75WP"]')?.value === '30')
+  await dialog.getByText('20 hộp', { exact: true }).waitFor()
   assert.match(await dialog.innerText(), /20 hộp/)
   assert.match(await dialog.innerText(), /06\/12\/2026|6\/12\/2026/)
   await quantity.fill('31')

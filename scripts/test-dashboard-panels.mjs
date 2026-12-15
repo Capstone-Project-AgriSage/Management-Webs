@@ -172,10 +172,10 @@ try {
   assert.match(await expiry.innerText(), /350K/)
   assert.match(await expiry.innerText(), new RegExp(`Hết hạn ${dmy(addDays(vnToday, -2)).slice(0, 5)}`))
   assert.match(await expiry.innerText(), /TS2411-09[\s\S]*còn 3 ngày/)
-  assert.equal(await expiry.getByRole('link').getAttribute('href'), '/agent/inventory/reports/planning')
+  assert.equal(await expiry.getByRole('link').getAttribute('href'), '/agent/inventory?section=alerts')
   const expiryRequest = state.requests.filter(request => request.path === '/api/inventory/expiry-risk').at(-1)
   assert.equal(expiryRequest.query.withinDays, '30')
-  pass('Expiring lots show the count, the value at risk and the nearest lots, and link to the expiry report')
+  pass('Expiring lots show the count, the value at risk and the nearest lots, and link to inventory alerts')
 
   // Stock and purchases: the money in stock now (with what has expired) and the period's purchases by supplier.
   const stock = page.getByRole('region', { name: 'Giá trị tồn kho', exact: true })
@@ -220,7 +220,7 @@ try {
   await reminders.getByText('Khách đang quá hạn').waitFor()
   assert.match(await reminders.innerText(), /2 khách[\s\S]*quá hạn mà chưa được nhắc trong 7 ngày[\s\S]*Không theo kỳ báo cáo/)
   assert.match(await reminders.innerText(), /Khách đang quá hạn[\s\S]*5[\s\S]*Lỡ hẹn, chưa nhắc lại[\s\S]*1/)
-  assert.match(await reminders.innerText(), /Không tính khoản đang tranh chấp/)
+  assert.match(await reminders.innerText(), /Không tính khoản đang khiếu nại/)
   assert.match(await reminders.innerText(), /Đã nhắc trong 7 ngày: 3\/5 khách/)
   assert.equal(await reminders.getByRole('link').getAttribute('href'), '/agent/debts')
   assert.match(await debtTab.innerText(), /Hiện tại[\s\S]*Công nợ phải thu[\s\S]*Theo dõi nhắc nợ[\s\S]*Trong kỳ[\s\S]*Thu nợ trong kỳ/)

@@ -36,8 +36,8 @@ export default function DiscountPanel({ item, listed, onApply, onClose }: {
   const amount = type === 'PERCENT' ? listed * number / 100 : number
   const finalPrice = discountedUnitPrice(listed, { type, value: number, reason: discountReason })
   const maximum = staff ? policy?.staffMaxDiscountPercent : 100
-  const invalid = !value.trim() || !Number.isFinite(number) || number <= 0 || Math.abs(number * 100 - Math.round(number * 100)) > 1e-6
-    ? 'Nhập mức giảm lớn hơn 0, tối đa 2 chữ số thập phân.'
+  const invalid = (type === 'AMOUNT' && !Number.isSafeInteger(number)) || !value.trim() || !Number.isFinite(number) || number <= 0 || Math.abs(number * 100 - Math.round(number * 100)) > 1e-6
+    ? 'Nhập mức giảm lớn hơn 0: tiền nguyên đồng, phần trăm tối đa 2 số lẻ.'
     : amount >= listed || finalPrice <= 0 ? 'Giá sau giảm phải lớn hơn 0.'
     : staff && (maximum == null || amount * 100 > listed * maximum + 1e-7) ? `Mức giảm vượt giới hạn ${maximum ?? 'chưa xác định'}% của nhân viên.`
     : finalPrice >= listed ? 'Mức giảm quá nhỏ.' : null

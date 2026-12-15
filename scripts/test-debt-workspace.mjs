@@ -87,7 +87,7 @@ try {
   await page.getByRole('button', { name: 'Xem tất cả 2 khoản' }).click()
   await page.getByRole('table').getByText(entry.entryNumber).waitFor()
   assert.equal(await tab(page, 'Khoản nợ').getAttribute('aria-selected'), 'true')
-  assert.equal(state.requests.filter(r => r.endpoint === '/api/debt-entries').at(-1).query.needsdecision, 'true')
+  assert.equal(state.requests.filter(r => r.endpoint === '/api/debt-entries' && r.query.status !== 'DISPUTED').at(-1).query.needsdecision, 'true')
   await tab(page, 'Theo khách hàng').click()
   await page.getByRole('table').getByText(customer.fullName).waitFor()
   assert.equal(await page.getByRole('region', { name: 'Cần quyết định' }).count(), 0)

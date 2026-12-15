@@ -11,7 +11,7 @@ import { describeError } from '@/api/client';
 import { returnsApi, type CreateReturnItem, type OrderSearchItem, type Returnable, type ReturnReason, type ReturnableSource } from '@/api/returnsApi';
 import EmptyTableRow from '@/components/ui/EmptyTableRow'
 import { formatVnd } from '@/utils/money';
-import { formatDate, formatDateTime, formatQty, unitLabel } from '@/utils/units';
+import { formatDate, formatDateTime, formatQty, todayInput, unitLabel } from '@/utils/units';
 import { RETURN_REASONS } from './returnLabels';
 import { loadOrderInfo, type OrderItemInfo } from './returnContext';
 import { useReturnsBase } from './returnPaths';
@@ -25,8 +25,8 @@ const cellInput =
 
 const sourceKey = (s: ReturnableSource) => s.deliveryItemLotAllocationId ?? s.originalStockMovementItemId ?? s.inventoryLotId
 
-/** Value of returning `qty` base units of a line: price per packaging / base units per packaging, rounded to 2 decimals like the server. */
-const returnValue = (qty: number, unitPrice: number, conversion: number) => Math.round(((qty * unitPrice) / conversion) * 100) / 100
+/** Value of returning `qty` base units of a line: price per packaging / base units per packaging, an estimate only; the Backend allocates final whole-dong compensation. */
+const returnValue = (qty: number, unitPrice: number, conversion: number) => qty * unitPrice / conversion
 
 export default function ReturnCreatePage() {
   usePageHeader({ title: 'Tạo yêu cầu trả hàng', subtitle: 'Chọn đơn đã giao, rồi chọn lô và số lượng khách trả lại' })
@@ -72,29 +72,35 @@ export default function ReturnCreatePage() {
   }, [debouncedOrderText, orderId])
 
   // ---- step 2: what of that order can come back ----
+  const orderRequest = useRef(0)
   const loadOrder = useCallback(
     async (id: string) => {
+      const version = ++orderRequest.current
       setLoadingOrder(true)
       try {
         const [info, ret] = await Promise.all([loadOrderInfo(id), returnsApi.getReturnable(id)])
+        if (version !== orderRequest.current) return
         setInfos(info.items)
         setReturnable(ret)
         setOrderLabel({ number: info.order.orderNumber, customer: info.order.customerName, status: info.order.status, createdAt: info.order.createdAt })
         setQty({})
         setReasons({})
       } catch (err) {
+        if (version !== orderRequest.current) return
         showToast(describeError(err, 'Đơn này chưa có hàng nào trả được'), 'error')
         setOrderId(null)
         setReturnable(null)
       } finally {
-        setLoadingOrder(false)
+        if (version === orderRequest.current) setLoadingOrder(false)
       }
     },
     [showToast],
   )
 
   useEffect(() => {
-    if (orderId) loadOrder(orderId)
+    if (orderId) void loadOrder(orderId)
+    else setLoadingOrder(false)
+    return () => { orderRequest.current++ }
   }, [orderId, loadOrder])
 
   const rows = useMemo(
@@ -104,6 +110,12 @@ export default function ReturnCreatePage() {
       ),
     [returnable, infos],
   )
+
+  // A blocked order still has delivered lots. Keep their deadlines visible without editable controls.
+  const blockedDeadlines = returnable?.returnBlockedReason
+    ? [...new Set(returnable.items.flatMap(item => item.sources.map(source => source.returnDeadline ?? item.returnDeadline))
+      .filter((date): date is string => !!dayText(date)))].sort()
+    : []
 
   const analysed = rows.map((r) => {
     const text = (qty[r.key] ?? '').trim()
@@ -249,7 +261,13 @@ export default function ReturnCreatePage() {
                   {loadingOrder && rows.length === 0 ? (
                     <EmptyTableRow colSpan={8} message="Đang tải hàng của đơn..." className="text-slate-500 animate-pulse" />
                   ) : rows.length === 0 ? (
-                    <EmptyTableRow colSpan={8} message="Đơn này chưa giao hàng nào nên chưa có gì để trả." />
+                    returnable?.returnBlockedReason ? (
+                      <tr><td colSpan={8} className="px-4 py-3 text-sm text-slate-600">
+                        {blockedDeadlines.length === 0 ? 'Không có lô đủ điều kiện trả hàng.' : blockedDeadlines.map(date => (
+                          <p key={date}>{date < todayInput() ? 'Hết hạn trả' : 'Hạn trả'} {dayText(date)}</p>
+                        ))}
+                      </td></tr>
+                    ) : <EmptyTableRow colSpan={8} message="Đơn này chưa giao hàng nào nên chưa có gì để trả." />
                   ) : (
                     analysed.map((r) => {
                       const unit = unitLabel(r.info?.baseUnit)

@@ -55,6 +55,9 @@ try {
   // 2. Dates on screen: 10:00 UTC shows as 10/10/2026 17:00 (Vietnam time, day first), even in a New York browser.
   await page.getByText('10/10/2026 17:00').first().waitFor()
 
+  // The generic fallback response lacks amounts. It cannot be treated as a valid balance.
+  await page.getByText('Chưa tải được', { exact: true }).first().waitFor()
+
   // 3. Typing digits adds the slashes and filters the list by the ISO day.
   await from.click(); await from.pressSequentially('05112026')
   assert.equal(await from.inputValue(), '05/11/2026')
