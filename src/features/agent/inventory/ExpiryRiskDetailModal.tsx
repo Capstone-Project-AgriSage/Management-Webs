@@ -71,8 +71,8 @@ export default function ExpiryRiskDetailModal({ item, historyDays, onClose, onCh
         </div>
         <dl className="grid grid-cols-2 gap-2">
           <Metric label="Hạn sử dụng" value={formatDate(item.expiryDate)} />
-          <Metric label="Tồn thực tế" value={quantity(item.onHandBaseQuantity)} />
-          <Metric label="Đã giữ" value={quantity(item.reservedBaseQuantity)} />
+          <Metric label="Tồn kho" value={quantity(item.onHandBaseQuantity)} />
+          <Metric label="Giữ cho đơn" value={quantity(item.reservedBaseQuantity)} />
           <Metric label="Có thể bán" value={quantity(available)} />
           <Metric label="Dự kiến tiêu thụ" value={quantity(expectedSales)} />
           <Metric label={unavailable ? 'Lượng tồn cần xử lý' : 'Lượng tồn rủi ro'} value={quantity(risk)} />
@@ -128,7 +128,7 @@ export default function ExpiryRiskDetailModal({ item, historyDays, onClose, onCh
       {lotLoading ? <p role="status" className="text-sm text-on-surface-variant">Đang tải lô hàng…</p> : lotError ? <p role="alert" className="text-sm text-rose-700">{lotError} <button type="button" className="underline" onClick={() => void loadLot()}>Thử lại</button></p> : lot && <dl className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         <Metric label="Số lô" value={lot.lotNumber ?? 'Không số lô'} /><Metric label="Trạng thái" value={LOT_STATUS_LABEL[lot.status] ?? lot.status} />
         <Metric label="Ngày sản xuất" value={formatDate(lot.manufacturingDate)} /><Metric label="Hạn sử dụng" value={formatDate(lot.expiryDate)} />
-        <Metric label="Tồn thực tế" value={formatQtyUnit(lot.quantityOnHand, item.baseUnit)} /><Metric label="Đã giữ" value={formatQtyUnit(lot.quantityReserved, item.baseUnit)} />
+        <Metric label="Tồn kho" value={formatQtyUnit(lot.quantityOnHand, item.baseUnit)} /><Metric label="Giữ cho đơn" value={formatQtyUnit(lot.quantityReserved, item.baseUnit)} />
       </dl>}
     </ModalLayout></DetailModal>}
   </>

@@ -84,7 +84,7 @@ function AdjustmentForm({ target, defaultReason, onClose, onDone }: Props & { ta
         <dl className="grid grid-cols-2 gap-3 text-sm"><div><dt className="text-on-surface-variant">Số lô</dt><dd>{target.lotNumber ?? 'Không có số lô'}</dd></div>
           <div><dt className="text-on-surface-variant">Hạn sử dụng</dt><dd>{target.expiryDate ? formatDate(target.expiryDate) : 'Không có hạn'}</dd></div>
           <div><dt className="text-on-surface-variant">Quy cách</dt><dd>{p ? `1 ${unitLabel(p.unitCode)} = ${formatQty(p.conversionToBase)} ${unitLabel(target.baseUnit)}` : unitLabel(target.baseUnit)}</dd></div>
-          <div><dt className="text-on-surface-variant">Đã giữ</dt><dd>{formatQty(target.reserved)} {unitLabel(target.baseUnit)}</dd></div></dl>
+          <div><dt className="text-on-surface-variant">Giữ cho đơn</dt><dd>{formatQty(target.reserved)} {unitLabel(target.baseUnit)}</dd></div></dl>
       </section>
       <h4 className="font-semibold">Số lượng điều chỉnh</h4>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
