@@ -303,10 +303,9 @@ export default function StockOverviewPage({ reportEntry = false }: { reportEntry
                   <tr>
 
                     <th className="min-w-60 py-3 px-3 font-medium">Sản phẩm</th>
-                    <th className="py-3 px-3 font-medium text-right">Tồn thực tế</th>
-                    <th className="py-3 px-3 font-medium text-right">Đã giữ</th>
-                    <th className="py-3 px-3 font-medium text-right">Chưa giữ</th>
-                    <th className="py-3 px-3 font-medium text-right">Bán được</th>
+                    <th className="py-3 px-3 font-medium text-right"><span title="Tổng số đang có trong kho, kể cả lô hết hạn hoặc bị khóa" className="cursor-help underline decoration-dotted underline-offset-4">Tồn kho</span></th>
+                    <th className="py-3 px-3 font-medium text-right"><span title="Đã giữ cho các đơn đã xác nhận nhưng chưa giao hoặc chưa lấy" className="cursor-help underline decoration-dotted underline-offset-4">Giữ cho đơn</span></th>
+                    <th className="py-3 px-3 font-medium text-right"><span title="Hàng còn hạn, đang hoạt động và chưa giữ cho đơn nào" className="cursor-help underline decoration-dotted underline-offset-4">Có thể bán</span></th>
                     <th className="py-3 px-3 font-medium text-right">Giá trị</th>
                     <th className="py-3 px-3 font-medium text-center">Hạn gần nhất</th>
                     <th className="py-3 px-3 font-medium text-center">Số lô</th>
@@ -316,9 +315,9 @@ export default function StockOverviewPage({ reportEntry = false }: { reportEntry
                 </thead>
                 <tbody className="divide-y divide-outline-variant/50 text-sm">
                   {summaryLoading && summaryItems.length === 0 ? (
-                    <EmptyTableRow colSpan={10} message="Đang tải tồn kho..." className="text-slate-500 animate-pulse" />
+                    <EmptyTableRow colSpan={9} message="Đang tải tồn kho..." className="text-slate-500 animate-pulse" />
                   ) : summaryItems.length === 0 ? (
-                    <EmptyTableRow colSpan={10} message="Không có sản phẩm nào phù hợp." />
+                    <EmptyTableRow colSpan={9} message="Không có sản phẩm nào phù hợp." />
                   ) : (
                     summaryItems.map((item) => {
                       const nearest = daysUntil(item.nearestExpiryDate)
@@ -337,8 +336,7 @@ export default function StockOverviewPage({ reportEntry = false }: { reportEntry
                             </td>
                             <td className="py-3 px-3 text-right font-semibold"><QuantityDisplay value={item.onHandBaseQuantity} baseUnit={item.baseUnit} packaging={item.displayPackaging} intent="physical" physical={stockPhysical(item, 'onHand')} /></td>
                             <td className="py-3 px-3 text-right text-amber-700"><QuantityDisplay value={item.reservedBaseQuantity} baseUnit={item.baseUnit} packaging={item.displayPackaging} intent="physical" physical={stockPhysical(item, 'reserved')} /></td>
-                            <td className="py-3 px-3 text-right"><QuantityDisplay value={item.availableBaseQuantity} baseUnit={item.baseUnit} packaging={item.displayPackaging} intent="physical" physical={stockPhysical(item, 'unreserved')} /></td>
-                            <td className="py-3 px-3 text-right tabular-nums text-emerald-700 font-semibold">
+                            <td className="py-3 px-3 text-right tabular-nums text-emerald-700 font-bold">
                               <QuantityDisplay value={item.sellableAvailableBaseQuantity} baseUnit={item.baseUnit} packaging={item.displayPackaging} intent="physical" physical={stockPhysical(item, 'sellable')} />
                             </td>
                             <td className="py-3 px-3 text-right tabular-nums whitespace-nowrap">{formatVnd(item.stockValue)}</td>

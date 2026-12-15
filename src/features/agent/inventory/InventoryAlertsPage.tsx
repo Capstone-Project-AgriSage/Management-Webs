@@ -152,7 +152,7 @@ export default function InventoryAlertsPage({ type, onTypeChange, onChanged }: {
     <div className="overflow-hidden rounded-xl border border-outline-variant bg-surface-container-lowest">
       <div className="overflow-x-auto"><table className="w-full text-left text-sm">
         <thead className="border-b border-outline-variant bg-surface-container-low text-xs uppercase text-on-surface-variant"><tr>
-          {['Sản phẩm / Lô', 'Hạn dùng', 'Tồn thực tế', 'Đã giữ', ...(canReadReports ? ['Lượng rủi ro', 'Giá trị rủi ro'] : []), 'Cảnh báo', 'Thao tác'].map(h => <th key={h} className="whitespace-nowrap px-4 py-3">{h}</th>)}
+          {['Sản phẩm / Lô', 'Hạn dùng', 'Tồn kho', 'Giữ cho đơn', ...(canReadReports ? ['Lượng rủi ro', 'Giá trị rủi ro'] : []), 'Cảnh báo', 'Thao tác'].map(h => <th key={h} className="whitespace-nowrap px-4 py-3">{h}</th>)}
         </tr></thead>
         <tbody className="divide-y divide-outline-variant/50">
           {loading ? <EmptyTableRow colSpan={canReadReports ? 8 : 6} message="Đang tải cảnh báo tồn kho..." /> : !rows.length ? <EmptyTableRow colSpan={canReadReports ? 8 : 6} message={error ? 'Chưa tải được dữ liệu.' : 'Không có cảnh báo phù hợp.'} /> : rows.map(row => {

@@ -78,10 +78,10 @@ export default function StockProductDetailModal({ item, lots, pageSize, onClose,
         </div>
       </div>}>
         <dl aria-label="Tổng hợp tồn kho" className="grid grid-cols-1 gap-2 min-[360px]:grid-cols-[repeat(2,minmax(0,1fr))] sm:gap-3 lg:grid-cols-4">
-          <Metric label="Tồn thực tế" value={<QuantityDisplay value={item.onHandBaseQuantity} baseUnit={item.baseUnit} packaging={packaging} intent="physical" physical={stockPhysical(item, 'onHand')} />}
+          <Metric label="Tồn kho" value={<QuantityDisplay value={item.onHandBaseQuantity} baseUnit={item.baseUnit} packaging={packaging} intent="physical" physical={stockPhysical(item, 'onHand')} />}
             detail={packaging && `Quy cách: ${packagingText}`} />
           <Metric label="Có thể bán" value={<QuantityDisplay value={item.sellableAvailableBaseQuantity} baseUnit={item.baseUnit} packaging={packaging} intent="physical" physical={stockPhysical(item, 'sellable')} />}
-            detail={`Đã giữ ${item.packaging ? formatQtyUnit(item.reservedBaseQuantity, item.baseUnit) : quantity(item.reservedBaseQuantity)}`} accent />
+            detail={`Giữ cho đơn ${item.packaging ? formatQtyUnit(item.reservedBaseQuantity, item.baseUnit) : quantity(item.reservedBaseQuantity)}`} accent />
           <Metric label="Giá vốn bình quân" value={averageCost} detail={`Trên mỗi ${displayUnit}`} />
           <Metric label="Giá trị tồn kho" value={formatVnd(item.stockValue)} />
         </dl>
@@ -93,8 +93,8 @@ export default function StockProductDetailModal({ item, lots, pageSize, onClose,
             {lots?.error ? <p role="alert" className={borderedPanel}>{lots.error}</p>
               : !lots || (lots.loading && lots.items.length === 0) ? <p aria-live="polite" className={borderedPanel}>Đang tải các lô...</p>
               : lots.items.length === 0 ? <p className={borderedPanel}>Sản phẩm này không có lô còn tồn kho.</p>
-              : <div className="overflow-x-auto rounded-xl border border-outline-variant"><table className="stock-detail-lots w-full min-w-[1160px] text-left text-sm" aria-label="Danh sách lô hàng">
-                <thead className="bg-surface-container-low text-xs text-on-surface-variant"><tr>{['Số lô', 'Trạng thái', 'Tồn thực tế', 'Đã giữ', 'Chưa giữ', 'Có thể bán', 'Hạn sử dụng', 'Giá vốn', 'Giá trị tồn', 'Thao tác'].map(label => <th key={label} scope="col" className="whitespace-nowrap px-3 py-2 font-medium">{label}</th>)}</tr></thead>
+              : <div className="overflow-x-auto rounded-xl border border-outline-variant"><table className="stock-detail-lots w-full min-w-[1040px] text-left text-sm" aria-label="Danh sách lô hàng">
+                <thead className="bg-surface-container-low text-xs text-on-surface-variant"><tr>{['Số lô', 'Trạng thái', 'Tồn kho', 'Giữ cho đơn', 'Có thể bán', 'Hạn sử dụng', 'Giá vốn', 'Giá trị tồn', 'Thao tác'].map(label => <th key={label} scope="col" className="whitespace-nowrap px-3 py-2 font-medium">{label}</th>)}</tr></thead>
                 <tbody className="divide-y divide-outline-variant">{lots.items.map(lot => {
                 const expiryDays = daysUntil(lot.expiryDate)
                 const expired = lot.isExpired || lot.status === 'EXPIRED' || (expiryDays !== null && expiryDays < 0)
@@ -111,9 +111,6 @@ export default function StockProductDetailModal({ item, lots, pageSize, onClose,
                   <td className="px-3 py-3 align-top"><span className={`inline-flex whitespace-nowrap rounded-md px-2 py-1 text-xs font-semibold ${expired ? LOT_STATUS_BADGE_CLASS.EXPIRED : lot.packaging && !lot.packaging.confirmed ? 'bg-amber-50 text-amber-800' : LOT_STATUS_BADGE_CLASS[lot.status]}`}>{expired ? LOT_STATUS_LABEL.EXPIRED : lot.packaging && !lot.packaging.confirmed ? 'Chờ đối chiếu đóng gói' : LOT_STATUS_LABEL[lot.status]}</span></td>
                   <td className="px-3 py-3 align-top font-semibold tabular-nums">{lotQuantity(lot.quantityOnHand, p?.wholePackageCount ?? null, p?.looseBaseQuantity ?? null)}</td>
                   <td className="px-3 py-3 align-top font-semibold tabular-nums">{lotQuantity(lot.quantityReserved, wholeReserved, p?.looseReservedBaseQuantity ?? null)}</td>
-                  <td className="px-3 py-3 align-top font-semibold tabular-nums">{lotQuantity(lot.quantityAvailable,
-                    p?.wholePackageCount == null ? null : p.wholePackageCount - (wholeReserved ?? 0),
-                    p?.looseBaseQuantity == null ? null : p.looseBaseQuantity - p.looseReservedBaseQuantity)}</td>
                   <td className="px-3 py-3 align-top font-semibold tabular-nums">{lotQuantity(lot.sellableQuantity,
                     lot.status === 'ACTIVE' && !lot.isExpired ? p?.availableWholePackageCount ?? null : 0,
                     lot.status === 'ACTIVE' && !lot.isExpired ? p?.availableLooseBaseQuantity ?? null : 0)}</td>
