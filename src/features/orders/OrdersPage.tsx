@@ -1,3 +1,4 @@
+import { planLabel } from '@/utils/creditPlans'
 import { useAutoRefresh } from '@/hooks/useAutoRefresh'
 import { useExchangeEligibility } from '@/features/exchanges/useExchangeEligibility'
 import { usePermission } from '@/context/PermissionContext'
@@ -704,6 +705,9 @@ export default function OrdersPage() {
                 )}
                 {selectedOrder.status === 'PENDING_CONFIRMATION' && selectedOrder.settlementType === 'CREDIT' && (
                   <p className="text-xs leading-relaxed text-on-surface-variant">Đơn mua chịu có thể xác nhận mà không cần thu tiền trước.</p>
+                )}
+                {selectedOrder.creditPlan && (
+                  <p className="text-xs leading-relaxed text-on-surface-variant">Cách trả: <strong className="text-on-surface">{planLabel(selectedOrder.creditPlan.plan, selectedOrder.creditPlan.installments)}</strong>. Đơn mua chịu có cách trả chỉ giao một lần.</p>
                 )}
                 {selectedOrder.settlementType === 'CREDIT' && (selectedOrder.originSeason || selectedOrder.expectedDueDate) && (
                   <p className="text-xs leading-relaxed text-on-surface-variant">

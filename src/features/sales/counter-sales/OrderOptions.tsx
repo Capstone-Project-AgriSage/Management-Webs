@@ -1,8 +1,6 @@
-import { useEffect, useState } from 'react'
 import Select from '@/components/ui/Select'
-import { customerCreditApi } from '@/api/customerCreditApi'
-import { formatDay } from '@/utils/creditLabels'
 import { formatVnd } from '@/utils/money'
+import CreditPlanPicker from './CreditPlanPicker'
 import { EMPTY_ADDRESS, MAX_NOTE, creditUsable, type OrderDraft } from './orderDraft'
 
 interface OrderOptionsProps {
@@ -10,6 +8,8 @@ interface OrderOptionsProps {
   total: number
   errors: Record<string, string>
   onChange: (draft: OrderDraft) => void
+  /** Changes when the server refused the terms shown. */
+  quoteVersion: number
 }
 
 const inputClass =
@@ -37,7 +37,7 @@ function Choice<T extends string>({ name, value, options, onChange }: { name: st
 }
 
 /** How the order is settled and handed over, plus the note (FE_GUIDE_FLOW_1 §M3, FLOW_2 delivery, FLOW_3 credit). */
-export default function OrderOptions({ draft, total, errors, onChange }: OrderOptionsProps) {
+export default function OrderOptions({ draft, total, errors, onChange, quoteVersion }: OrderOptionsProps) {
   const set = (patch: Partial<OrderDraft>) => onChange({ ...draft, ...patch })
   const canCredit = creditUsable(draft.customer)
   const credit = draft.customer.kind === 'REGISTERED' ? draft.customer.credit : null
@@ -46,26 +46,6 @@ export default function OrderOptions({ draft, total, errors, onChange }: OrderOp
   const a = draft.address
   const setAddress = (patch: Partial<OrderDraft['address']>) => set({ address: { ...a, ...patch } })
 
-  // The server decides the due date (usually the crop season's), so it is asked rather than guessed from the tier's days.
-  const creditCustomerId = credit?.status === 'ACTIVE' ? credit.farmerProfileId : null
-  const estimateKey = `${creditCustomerId}:${total}`
-  const [estimate, setEstimate] = useState<{ key: string; dueDate: string; season?: string } | null>(null)
-  useEffect(() => {
-    if (!creditCustomerId) return
-    let alive = true
-    const timer = setTimeout(() => {
-      customerCreditApi
-        .checkEligibility(creditCustomerId, total)
-        .then((e) => alive && setEstimate(e.expectedDueDate ? { key: estimateKey, dueDate: e.expectedDueDate, season: e.expectedCropSeason?.name } : null))
-        .catch(() => alive && setEstimate(null))
-    }, 300)
-    return () => {
-      alive = false
-      clearTimeout(timer)
-    }
-  }, [creditCustomerId, total, estimateKey])
-  const due = estimate?.key === estimateKey ? estimate : null
-
   const creditHint =
     draft.customer.kind === 'WALK_IN'
       ? 'Chỉ khách quen'
@@ -73,7 +53,7 @@ export default function OrderOptions({ draft, total, errors, onChange }: OrderOp
         ? 'Khách chưa mở mua chịu'
         : credit.status !== 'ACTIVE'
           ? 'Tín dụng đang tạm dừng / khoá'
-          : `Còn ${formatVnd(credit.availableCredit)}${due ? ` · dự kiến trả ${formatDay(due.dueDate)}${due.season ? ` (${due.season})` : ''}` : ''}`
+          : `Còn ${formatVnd(credit.availableCredit)}`
 
   return (
     <section className="space-y-3" aria-label="Thanh toán và nhận hàng">
@@ -90,6 +70,10 @@ export default function OrderOptions({ draft, total, errors, onChange }: OrderOp
         />
         {errors.settlementType && <p className="text-xs text-rose-600">{errors.settlementType}</p>}
         {overLimit && <p className="text-xs font-medium text-rose-600">Tổng đơn {formatVnd(total)} vượt hạn mức còn lại — server sẽ từ chối.</p>}
+        {draft.settlementType === 'CREDIT' && canCredit && !overLimit && draft.customer.kind === 'REGISTERED' && draft.customer.customer && (
+          <CreditPlanPicker farmerProfileId={draft.customer.customer.id} amount={total} value={draft.creditPlan} version={quoteVersion}
+            error={errors.creditPlan} onChange={(creditPlan) => set({ creditPlan })} />
+        )}
       </div>
 
       <div className="space-y-1.5">

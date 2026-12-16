@@ -1,3 +1,4 @@
+import { entryPlanText } from '@/utils/creditPlans'
 import MoneyInput from '@/components/ui/MoneyInput'
 import PermissionAction from '@/components/auth/PermissionAction'
 import ModalLayout from '@/components/ui/ModalLayout'
@@ -155,7 +156,7 @@ export default function CollectCashModal({ open, farmerProfileId, customerName, 
                       <div className="min-w-0">
                         <div className="font-mono">{e.entryNumber}</div>
                         <div className={`text-xs ${e.isOverdue ? 'text-rose-600' : 'text-slate-500'}`}>
-                          hạn {formatDay(e.dueDate)} · còn {formatVnd(e.outstandingAmount)}
+                          {entryPlanText(e.interest) && `${entryPlanText(e.interest)} · `}hạn {formatDay(e.dueDate)} · còn {formatVnd(e.outstandingAmount)}
                         </div>
                       </div>
                       <div className="flex items-center gap-1.5">

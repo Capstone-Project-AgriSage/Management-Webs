@@ -22,7 +22,9 @@ export function DebtSummaryCards({ dashboard, overview = false, onShow, unavaila
     <p className="text-xs text-slate-500">Số liệu toàn cửa hàng · độc lập với tìm kiếm và phân trang</p>
     <div className={`debt-stats grid grid-cols-1 gap-3 sm:grid-cols-2 ${overview ? 'xl:grid-cols-5' : 'xl:grid-cols-3'}`}>
       <KpiCard title="Khách đang nợ" value={dashboard?.customersWithDebt ?? '—'} subtitle={dashboard ? `${dashboard.customersWithOverdueDebt} khách có nợ quá hạn` : 'Chưa có số liệu tổng hợp'}><ShowList label="Xem danh sách khách đang nợ" onClick={show('customers')} /></KpiCard>
-      <KpiCard title="Tổng dư nợ" value={money(dashboard?.totalOutstandingDebt)} subtitle="Dư nợ còn phải thu"><ShowList label="Xem các khoản còn nợ" onClick={show('outstanding')} /></KpiCard>
+      <KpiCard title="Tổng dư nợ" value={money(dashboard?.totalOutstandingDebt)} subtitle={dashboard && ((dashboard.interestOutstanding ?? 0) > 0 || (dashboard.overdueInterestOutstanding ?? 0) > 0)
+        ? `Tiền hàng ${money(dashboard.principalOutstanding)} · lãi ${money(dashboard.interestOutstanding)} · lãi trễ ${money(dashboard.overdueInterestOutstanding)}`
+        : 'Dư nợ còn phải thu'}><ShowList label="Xem các khoản còn nợ" onClick={show('outstanding')} /></KpiCard>
       <KpiCard title="Nợ quá hạn" value={money(dashboard?.totalOverdueDebt)} valueClassName={dashboard && dashboard.totalOverdueDebt > 0 ? 'text-rose-600' : 'text-emerald-700'} subtitle="Các khoản đã qua hạn trả"><ShowList label="Xem các khoản nợ quá hạn" onClick={show('overdue')} /></KpiCard>
       {overview && <>
         <KpiCard title="Thu nợ hôm nay" value={money(dashboard?.collectedToday)} subtitle="Khoản thu đã xác nhận"><ShowList label="Xem các phiếu thu nợ xác nhận hôm nay" onClick={show('collectedToday')} /></KpiCard>
@@ -69,9 +71,8 @@ export function CustomerDebtSummary({ customer, account, currentSeason }: { cust
       <KpiCard title="Hạn mức tín dụng" value={money(customer?.creditLimit)} subtitle={customer ? `Đang giữ cho đơn hàng: ${money(customer.reservedCredit)}` : 'Chưa có thông tin tín dụng'} />
       <KpiCard title="Hạn mức khả dụng" value={money(customer?.availableCredit)} valueClassName={customer && customer.availableCredit > 0 ? 'text-emerald-700' : 'text-slate-900'} subtitle={customer ? customer.allowCreditPurchase ? 'Khách được phép mua chịu' : 'Khách chưa được phép mua chịu' : 'Chưa có thông tin tín dụng'} />
     </section>
-    <dl className="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-slate-50/60 p-3 text-xs sm:grid-cols-3">
+    <dl className="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-slate-50/60 p-3 text-xs sm:grid-cols-2">
       <div><dt className="text-slate-500">Hạn trả sớm nhất</dt><dd className="mt-1 font-semibold text-slate-800">{formatDay(account?.oldestDueDate)}</dd></div>
-      <div><dt className="text-slate-500">Kỳ hạn tín dụng</dt><dd className="mt-1 font-semibold text-slate-800">{!customer ? '—' : customer.paymentTermDays == null ? 'Chưa thiết lập' : `${customer.paymentTermDays} ngày`}</dd></div>
       <div><dt className="text-slate-500">Giao dịch công nợ gần nhất</dt><dd className="mt-1 font-semibold text-slate-800">{!account ? '—' : account.lastTransactionAt ? formatDayTime(account.lastTransactionAt) : 'Chưa có giao dịch'}</dd></div>
     </dl>
     {currentSeason && <section aria-label="Công nợ của khách trong vụ hiện tại" className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-4">

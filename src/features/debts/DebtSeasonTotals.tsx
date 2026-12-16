@@ -96,8 +96,9 @@ export default function DebtSeasonTotals({ totalOutstanding, revision, onShowEnt
           </table>
         </div>}
 
-        {origin && <dl className="mt-3 grid grid-cols-2 gap-3 rounded-lg bg-slate-50 p-3 text-xs sm:grid-cols-4">
+        {origin && <dl className="mt-3 grid grid-cols-2 gap-3 rounded-lg bg-slate-50 p-3 text-xs sm:grid-cols-5">
           <div><dt className="text-slate-500">Nợ phát sinh trong vụ</dt><dd className="mt-1 font-semibold tabular-nums text-slate-900">{formatVnd(origin.originatedAmount)}</dd></div>
+          <div><dt className="text-slate-500">Lãi đã cộng</dt><dd className="mt-1 font-semibold tabular-nums text-slate-900">{formatVnd(origin.interestAmount ?? 0)}</dd></div>
           <div><dt className="text-slate-500">Đã thu</dt><dd className="mt-1 font-semibold tabular-nums text-emerald-700">{formatVnd(origin.collectedAmount)}</dd></div>
           <div><dt className="text-slate-500">Trả hàng, giảm, xóa</dt><dd className="mt-1 font-semibold tabular-nums text-slate-900">{formatVnd(origin.returnedAmount + origin.reducedAmount + origin.cancelledAmount)}</dd></div>
           <div><dt className="text-slate-500">Đã gia hạn sang vụ sau</dt><dd className="mt-1 font-semibold tabular-nums text-slate-900">{formatVnd(origin.carriedOverAmount)}</dd></div>
