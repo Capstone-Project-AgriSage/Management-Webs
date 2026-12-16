@@ -3,6 +3,7 @@ import type { CustomerResponse, AddressResponse } from '@/api/customersApi'
 import type { CreditSummary } from '@/api/customerCreditApi'
 import type { CreateOrderRequest, DeliveryAddressRequest } from '@/api/ordersApi'
 import { ApiError } from '@/api/client'
+import type { CreditPlanChoice } from '@/api/creditPlansApi'
 
 // The order being put together at the counter (FE_GUIDE_FLOW_1 §M3/§M7, FLOW_3 §5).
 
@@ -34,7 +35,11 @@ export interface DraftAddress {
   province: string
 }
 
+/** The plan chosen for a credit sale, remembered with what it was quoted for. */
+export type DraftPlan = CreditPlanChoice & { farmerProfileId: string; amount: number }
+
 export interface OrderDraft {
+  creditPlan: DraftPlan | null
   customer: DraftCustomer
   settlementType: 'FULL_PAYMENT' | 'CREDIT'
   paymentTiming: 'PREPAID' | 'COD'
@@ -52,6 +57,7 @@ export const newDraft = (): OrderDraft => ({
   fulfillmentType: 'PICKUP',
   address: EMPTY_ADDRESS,
   note: '',
+  creditPlan: null,
 })
 
 export const MAX_LINES = 100
@@ -85,10 +91,16 @@ export function creditUsable(customer: DraftCustomer): boolean {
 }
 
 /** Field errors of the order options; empty when the draft can be sent. */
-export function validateDraft(draft: OrderDraft): Record<string, string> {
+export function validateDraft(draft: OrderDraft, total: number): Record<string, string> {
   const e: Record<string, string> = {}
   if (draft.customer.kind === 'REGISTERED' && !draft.customer.customer) e.customer = 'Chọn khách quen.'
   if (draft.settlementType === 'CREDIT' && !creditUsable(draft.customer)) e.settlementType = 'Khách này chưa được mua chịu.'
+  if (draft.settlementType === 'CREDIT' && !e.settlementType) {
+    const plan = draft.creditPlan
+    const current = plan && plan.amount === total && draft.customer.kind === 'REGISTERED' && plan.farmerProfileId === draft.customer.customer?.id
+    if (!current) e.creditPlan = 'Chọn cách trả cho đơn mua chịu.'
+    else if (!plan.termsAccepted) e.creditPlan = 'Đọc lịch trả và điều khoản cho khách rồi đánh dấu đồng ý.'
+  }
   if (draft.fulfillmentType === 'DELIVERY' && draft.customer.kind === 'WALK_IN') e.fulfillmentType = 'Khách lẻ chỉ nhận hàng tại quầy.'
   if (draft.note.length > MAX_NOTE) e.note = `Ghi chú tối đa ${MAX_NOTE} ký tự.`
   if (draft.fulfillmentType === 'DELIVERY' && !draft.address.addressId) {
@@ -119,19 +131,26 @@ export function toCreateRequest(draft: OrderDraft, items: CartItem[]): CreateOrd
     note: draft.note.trim() || null,
     ...(delivery ? (a.addressId ? { addressId: a.addressId } : { deliveryAddress: typed }) : {}),
     items: toItemRequests(items),
+    ...(draft.settlementType === 'CREDIT' && draft.creditPlan ? { creditPlan: toChoice(draft.creditPlan) } : {}),
   }
 }
+
+const toChoice = ({ plan, installments, termsAccepted, termsKey }: DraftPlan): CreditPlanChoice => ({ plan, installments, termsAccepted, termsKey })
 
 export const CREDIT_REASON: Record<string, string> = {
   INSUFFICIENT_CREDIT: 'Vượt hạn mức mua chịu còn lại của khách.',
   CREDIT_DISABLED: 'Khách chưa được mở mua chịu, hoặc tín dụng đang tạm dừng / bị khoá.',
   NO_CREDIT_LIMIT: 'Hạn mức mua chịu của khách đang là 0.',
   NO_CREDIT_TERM: 'Khách chưa có hạng tín dụng (kỳ hạn trả).',
+  OVERDUE_DEBT: 'Khách còn nợ quá hạn. Thu xong phần đó mới bán chịu tiếp được.',
+  TERMS_CHANGED: 'Điều khoản mua chịu vừa đổi. Đọc lại lịch trả cho khách rồi đánh dấu đồng ý lại.',
+  AMOUNT_TOO_SMALL: 'Đơn quá nhỏ cho số kỳ đã chọn. Chọn lại cách trả.',
+  NO_OPEN_SEASON: 'Không còn vụ đang nhận đơn. Chọn cách trả khác.',
 }
 
 /** A readable reason for a refused credit order ("Credit refused: INSUFFICIENT_CREDIT"), or null for other errors. */
 export function creditRefusal(err: unknown): string | null {
   if (!(err instanceof ApiError)) return null
-  const code = err.errors?.credit?.[0] ?? /Credit refused: (\w+)/.exec(err.detail ?? '')?.[1]
+  const code = err.errors?.creditPlan?.[0] ?? err.errors?.credit?.[0] ?? /Credit refused: (\w+)/.exec(err.detail ?? '')?.[1]
   return code ? CREDIT_REASON[code] ?? `Không được mua chịu (${code}).` : null
 }

@@ -1,3 +1,4 @@
+import { canExtend, chargedInterest, entryPlanText } from '@/utils/creditPlans'
 import { useAutoRefresh } from '@/hooks/useAutoRefresh'
 import { debtAmountProblem, dueDateProblem, latestDebtDay } from '@/utils/debtLimits'
 import { describeError } from '@/api/client'
@@ -190,9 +191,10 @@ export default function DebtEntryModal({ entryId, onClose, onChanged }: DebtEntr
             {entry.customer?.fullName ?? '--'} · {label(DEBT_SOURCE_LABEL, entry.sourceType)}
             {entry.orderNumber ? ` · đơn ${entry.orderNumber}` : ''}
           </div>
-          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 pt-1">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-1">
             {[
-              ['Nợ gốc', formatVnd(entry.originalAmount)],
+              ['Tiền hàng', formatVnd(entry.originalAmount)],
+              ['Lãi', formatVnd(chargedInterest(entry))],
               ['Đã trả', formatVnd(entry.totalPaid)],
               ['Đã giảm', formatVnd(reducedOf(entry))],
               ['Còn nợ', formatVnd(entry.outstandingAmount)],
@@ -205,7 +207,15 @@ export default function DebtEntryModal({ entryId, onClose, onChanged }: DebtEntr
             ))}
           </div>
           {/* A1: the four figures add up; returns, reductions and write-offs lower the balance without being payments. */}
-          <p className="text-xs text-slate-500">Nợ gốc = Đã trả + Đã giảm (trả hàng, giảm nợ, xóa nợ) + Còn nợ</p>
+          <p className="text-xs text-slate-500">Tiền hàng + Lãi = Đã trả + Đã giảm (trả hàng, giảm nợ, xóa nợ) + Còn nợ</p>
+          {entry.interest?.planType && (
+            <p className="text-xs text-slate-700">
+              <strong>{entryPlanText(entry.interest)}</strong>
+              {entry.interest.interestAmount > 0 && <> · lãi trong kỳ {formatVnd(entry.interest.interestAmount)}</>}
+              {entry.interest.overdueInterestAmount > 0 && <> · <span className="text-rose-700">lãi trả trễ {formatVnd(entry.interest.overdueInterestAmount)}</span></>}
+              {(entry.interest.upcomingInterest ?? 0) > 0 && <> · đến hạn khách trả {formatVnd(entry.outstandingAmount + (entry.interest.upcomingInterest ?? 0))} (gồm lãi chưa tới ngày tính)</>}
+            </p>
+          )}
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600">
             <span><span className="text-slate-500">Vụ phát sinh: </span><strong className="text-slate-800">{entry.originSeason?.name ?? 'Ngoài vụ mùa'}</strong></span>
             <span><span className="text-slate-500">Vụ đang thu: </span><strong className="text-slate-800">{entry.collectionSeason?.name ?? 'Ngoài vụ mùa (thu theo kỳ hạn)'}</strong></span>
@@ -230,7 +240,7 @@ export default function DebtEntryModal({ entryId, onClose, onChanged }: DebtEntr
                 Giữ nguyên
               </button></PermissionAction>
             )}
-            {!disputed && entry.outstandingAmount > 0 && (
+            {!disputed && entry.outstandingAmount > 0 && canExtend(entry.interest) && (
               <PermissionAction codes={["DEBT.ROLLOVER"]}><button type="button" className={`${btn} border-sky-300 text-sky-800 hover:bg-sky-50`} onClick={() => setRollingOver(true)}>
                 Gia hạn
               </button></PermissionAction>

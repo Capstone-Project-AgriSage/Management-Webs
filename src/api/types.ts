@@ -40,6 +40,7 @@ export interface OrderResponse {
   version: number; items: OrderItemResponse[]
   /** Credit order: the season it belongs to (by confirmation day) and the due date it would get. Only an estimate until delivery. */
   originSeason?: { id: Uuid; code: string; name: string } | null; expectedDueDate?: string | null
+  creditPlan?: import('./creditPlansApi').OrderCreditPlan | null
 }
 
 export interface OrderItemRequest {

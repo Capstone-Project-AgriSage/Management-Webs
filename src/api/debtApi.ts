@@ -61,7 +61,23 @@ export interface DebtAccount {
 
 export type DebtEntryStatus = 'OPEN' | 'PARTIALLY_PAID' | 'PAID' | 'DISPUTED' | 'ADJUSTED' | 'CANCELLED' | string
 
+/** Interest and plan of a debt. The three outstanding parts add up to outstandingAmount. planType null: no interest. */
+export interface DebtInterestInfo {
+  planType: 'END_OF_MONTH' | 'INSTALLMENTS' | 'SEASON_END' | null
+  installmentNumber: number
+  installmentCount: number
+  principalOutstanding: number
+  interestOutstanding: number
+  overdueInterestOutstanding: number
+  /** All interest added so far, paid or not. */
+  interestAmount: number
+  overdueInterestAmount: number
+  /** Not owed yet: what this payment still gets by its due date when paid on time. */
+  upcomingInterest?: number
+}
+
 export interface DebtEntryListItem extends DebtEntrySeasonFields {
+  interest?: DebtInterestInfo | null
   id: string
   entryNumber: string
   farmerProfileId: string
@@ -71,7 +87,7 @@ export interface DebtEntryListItem extends DebtEntrySeasonFields {
   orderNumber: string | null
   originalAmount: number
   totalPaid: number
-  /** Returns, reductions and write-offs: originalAmount = totalPaid + reducedAmount + outstandingAmount (absent on an older server). */
+  /** Returns, reductions and write-offs: originalAmount + interest = totalPaid + reducedAmount + outstandingAmount (absent on an older server). */
   reducedAmount?: number
   outstandingAmount: number
   dueDate: string
@@ -133,6 +149,7 @@ export interface DebtTransaction {
 }
 
 export interface DebtEntry extends DebtEntrySeasonFields {
+  interest?: DebtInterestInfo | null
   id: string
   entryNumber: string
   sourceType: string
@@ -208,6 +225,10 @@ export interface DebtFollowUpRequest {
 export interface DebtFollowUpDashboard { windowDays: number; overdueCustomerCount: number; notContactedCount: number; brokenPromiseCount: number }
 
 export interface DebtDashboard {
+  /** The parts of totalOutstandingDebt. */
+  principalOutstanding?: number
+  interestOutstanding?: number
+  overdueInterestOutstanding?: number
   totalOutstandingDebt: number
   totalOverdueDebt: number
   collectedToday: number
@@ -274,6 +295,11 @@ export interface DebtEntryListSummary {
   reducedAmount: number
   outstandingAmount: number
   overdueAmount: number
+  interestAmount?: number
+  overdueInterestAmount?: number
+  principalOutstanding?: number
+  interestOutstanding?: number
+  overdueInterestOutstanding?: number
 }
 
 export interface DebtAccountListSummary { count: number; currentBalance: number; overdueAmount: number }

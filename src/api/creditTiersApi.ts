@@ -14,6 +14,8 @@ export interface CreditTierResponse {
   defaultPaymentTermDays: number
   isActive: boolean
   profileCount: number
+  /** First months of a credit order without interest (1 to 3). */
+  interestFreeMonths: number
   groups?: CustomerReference[]
 }
 
@@ -23,6 +25,7 @@ export interface CreditTierRequest {
   description?: string
   defaultCreditLimit: number
   defaultPaymentTermDays: number
+  interestFreeMonths?: number
 }
 
 export const creditTiersApi = {

@@ -43,6 +43,8 @@ export const DEBT_TRANSACTION_LABEL: Record<string, string> = {
   ADJUSTMENT_IN: 'Tăng nợ',
   ADJUSTMENT_OUT: 'Giảm nợ',
   RETURN: 'Trả hàng',
+  INTEREST: 'Lãi trong kỳ',
+  OVERDUE_INTEREST: 'Lãi trả trễ',
 }
 
 export const DEBT_ACTION_LABEL: Record<string, string> = {

@@ -26,6 +26,8 @@ export interface CreateOrderRequest {
   addressId?: Uuid | null
   deliveryAddress?: DeliveryAddressRequest | null
   items: OrderItemRequest[]
+  /** CREDIT only: how it is paid, from the quote read to the customer. */
+  creditPlan?: import('./creditPlansApi').CreditPlanChoice | null
 }
 
 export interface PickupLotRequest {

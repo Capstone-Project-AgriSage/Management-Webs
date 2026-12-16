@@ -192,7 +192,8 @@ export default function CreditConfigPage() {
     ...(withCode ? [{ key: 'code', label: 'Mã hạng (không đổi được sau khi tạo)', required: true, placeholder: 'VD: LOYAL' }] : []),
     { key: 'name', label: 'Tên hạng', required: true },
     { key: 'defaultCreditLimit', label: 'Hạn mức mặc định (đ)', type: 'number', required: true, min: '0', step: '0.01', max: String(MAX_CREDIT_LIMIT), check: creditLimitProblem, preview: creditLimitPreview, hint: `Tối đa ${formatVnd(MAX_CREDIT_LIMIT)}.` },
-    { key: 'defaultPaymentTermDays', label: 'Thời hạn nợ (ngày)', type: 'number', required: true, min: '0', max: String(MAX_TERM_DAYS), check: termDaysProblem, hint: 'Là kỳ hạn của khoản nợ khi bán chịu cho khách thuộc hạng này.' },
+    { key: 'defaultPaymentTermDays', label: 'Thời hạn nợ (ngày)', type: 'number', required: true, min: '0', max: String(MAX_TERM_DAYS), check: termDaysProblem, hint: 'Dùng cho đơn mua chịu không chọn cách trả; đơn có cách trả tính hạn theo cách đã chọn.' },
+    { key: 'interestFreeMonths', label: 'Số tháng đầu miễn lãi', type: 'select', required: true, options: [1, 2, 3].map((n) => ({ value: String(n), label: `${n} tháng` })), hint: 'Đơn đã đặt giữ số tháng lúc đặt.' },
     { key: 'description', label: 'Mô tả', type: 'textarea' },
   ]
 
@@ -251,13 +252,14 @@ export default function CreditConfigPage() {
         return {
           title: 'Thêm hạng tín dụng',
           fields: tierFields(true),
-          initialValues: { defaultPaymentTermDays: '30' },
+          initialValues: { defaultPaymentTermDays: '30', interestFreeMonths: '1' },
           submitLabel: 'Tạo hạng',
           onSubmit: (v: Record<string, string>) =>
             run(
               () =>
                 creditTiersApi.createCreditTier({
                   code: v.code.trim(),
+                  interestFreeMonths: Number(v.interestFreeMonths),
                   name: v.name.trim(),
                   description: v.description || undefined,
                   defaultCreditLimit: Number(v.defaultCreditLimit),
@@ -276,12 +278,14 @@ export default function CreditConfigPage() {
             defaultCreditLimit: String(prompt.tier.defaultCreditLimit),
             defaultPaymentTermDays: String(prompt.tier.defaultPaymentTermDays),
             description: prompt.tier.description ?? '',
+            interestFreeMonths: String(prompt.tier.interestFreeMonths ?? 1),
           },
           submitLabel: 'Lưu',
           onSubmit: (v: Record<string, string>) =>
             run(
               () =>
                 creditTiersApi.updateCreditTier(prompt.tier.id, {
+                  interestFreeMonths: Number(v.interestFreeMonths),
                   name: v.name.trim(),
                   description: v.description || undefined,
                   defaultCreditLimit: Number(v.defaultCreditLimit),
@@ -383,6 +387,7 @@ export default function CreditConfigPage() {
                   <th className={th}>Hạng</th>
                   <th className={`${th} text-right`}>Hạn mức mặc định</th>
                   <th className={`${th} text-center`}>Thời hạn nợ</th>
+                  <th className={`${th} text-center`}>Miễn lãi</th>
                   <th className={`${th} text-center`}>Hồ sơ đang dùng</th>
                   <th className={th}>Nhóm dùng làm mặc định</th>
                   <th className={`${th} text-center`}>Trạng thái</th>
@@ -391,9 +396,9 @@ export default function CreditConfigPage() {
               </thead>
               <tbody>
                 {loading ? (
-                  <EmptyTableRow colSpan={7} message="Đang tải..." />
+                  <EmptyTableRow colSpan={8} message="Đang tải..." />
                 ) : tiers.length === 0 ? (
-                  <EmptyTableRow colSpan={7} message="Chưa có hạng tín dụng nào" />
+                  <EmptyTableRow colSpan={8} message="Chưa có hạng tín dụng nào" />
                 ) : (
                   tiers.map((t) => (
                     <tr key={t.id} className="border-b border-outline-variant hover:bg-surface-container-lowest">
@@ -403,6 +408,7 @@ export default function CreditConfigPage() {
                       </td>
                       <td className="p-3 text-sm text-right font-medium text-primary tabular-nums">{formatVnd(t.defaultCreditLimit)}</td>
                       <td className="p-3 text-sm text-center">{t.defaultPaymentTermDays} ngày</td>
+                      <td className="p-3 text-sm text-center">{t.interestFreeMonths ?? 1} tháng</td>
                       <td className="p-3 text-sm text-center tabular-nums">{t.profileCount}</td>
                       <td className="p-3 text-sm">{t.groups?.length ? t.groups.map((g) => g.name).join(', ') : <span className="text-on-surface-variant">--</span>}</td>
                       <td className="p-3 text-sm text-center">

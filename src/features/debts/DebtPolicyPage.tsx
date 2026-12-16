@@ -1,6 +1,6 @@
 import { MAX_COUNT, MAX_HORIZON_DAYS, MAX_TERM_DAYS } from '@/utils/debtLimits';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { BellRing, CalendarClock, Lock, WalletCards, type LucideIcon } from 'lucide-react'
+import { BellRing, CalendarClock, Lock, Percent, WalletCards, type LucideIcon } from 'lucide-react'
 import DetailModal from '@/components/ui/DetailModal'
 import ModalLayout from '@/components/ui/ModalLayout'
 import ConfirmModal from '@/components/ui/ConfirmModal'
@@ -29,6 +29,8 @@ interface Values {
   maxTotalExtensionDays: string
   maxExtensionDaysPerRollover: string
   creditSuspensionWarningDays: string
+  monthlyInterestRate: string
+  overdueMonthlyRate: string
   reason: string
 }
 
@@ -44,8 +46,13 @@ const toValues = (p: DebtPolicy): Values => ({
   maxTotalExtensionDays: String(p.maxTotalExtensionDays),
   maxExtensionDaysPerRollover: p.maxExtensionDaysPerRollover == null ? '' : String(p.maxExtensionDaysPerRollover),
   creditSuspensionWarningDays: p.creditSuspensionWarningDays == null ? '' : String(p.creditSuspensionWarningDays),
+  monthlyInterestRate: String(p.monthlyInterestRate ?? 0),
+  overdueMonthlyRate: String(p.overdueMonthlyRate ?? 0),
   reason: '',
 })
+
+/** The legal ceiling the server enforces: 20% a year. */
+const MAX_MONTHLY_RATE = 1.64
 
 const whole = (text: string) => (text.trim() !== '' && Number.isInteger(Number(text)) ? Number(text) : null)
 
@@ -77,6 +84,10 @@ function validatePolicy(v: Values): Partial<Record<keyof Values, string>> {
   for (const [key, max] of [['maxExtensionDaysPerRollover', MAX_HORIZON_DAYS], ['creditSuspensionWarningDays', MAX_TERM_DAYS]] as const) {
     const value = whole(v[key])
     if (v[key].trim() !== '' && (value === null || value < 1 || value > max)) errors[key] = `Để trống để không áp dụng, hoặc nhập từ 1 đến ${max} ngày.`
+  }
+  for (const key of ['monthlyInterestRate', 'overdueMonthlyRate'] as const) {
+    const rate = Number(v[key])
+    if (v[key].trim() === '' || !(rate >= 0 && rate <= MAX_MONTHLY_RATE) || Math.abs(rate * 100 - Math.round(rate * 100)) > 1e-7) errors[key] = `Từ 0 đến ${MAX_MONTHLY_RATE} % một tháng, tối đa hai số lẻ.`
   }
   return errors
 }
@@ -131,6 +142,8 @@ export function DebtPolicyPanel({ popup }: { popup?: { open: boolean; onClose: (
         maxTotalExtensionDays: Number(values.maxTotalExtensionDays),
         maxExtensionDaysPerRollover: values.maxExtensionDaysPerRollover.trim() === '' ? null : Number(values.maxExtensionDaysPerRollover),
         creditSuspensionWarningDays: values.creditSuspensionWarningDays.trim() === '' ? null : Number(values.creditSuspensionWarningDays),
+        monthlyInterestRate: Number(values.monthlyInterestRate),
+        overdueMonthlyRate: Number(values.overdueMonthlyRate),
         version: policy.version,
         ...(values.reason.trim() ? { reason: values.reason.trim() } : {}),
       })
@@ -166,7 +179,7 @@ export function DebtPolicyPanel({ popup }: { popup?: { open: boolean; onClose: (
         <label htmlFor={`policy-${key}`} className="text-xs font-medium text-slate-600">{labelText}</label>
         <div className="relative">
           <input id={`policy-${key}`} type="number" inputMode="numeric" value={values[key]} disabled={!canManage || saving}
-            step="1" placeholder={placeholder} onChange={e => set(key, e.target.value)} aria-invalid={!!error} aria-describedby={`policy-${key}-${error ? 'error' : 'hint'}`}
+            step={unit === '%' ? '0.01' : '1'} placeholder={placeholder} onChange={e => set(key, e.target.value)} aria-invalid={!!error} aria-describedby={`policy-${key}-${error ? 'error' : 'hint'}`}
             className={`${input} ${unit ? 'pr-14' : ''} ${error ? 'border-rose-300' : 'border-slate-200'}`} />
           {unit && values[key] !== '' && <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-500">{unit}</span>}
         </div>
@@ -235,6 +248,10 @@ export function DebtPolicyPanel({ popup }: { popup?: { open: boolean; onClose: (
             {rule('Chuyển chủ cửa hàng xử lý', `${handlingDays || '—'} ngày quá hạn`)}
             {field('ownerReviewAfterRollovers', 'Chủ cửa hàng xem lại sau', 'Đưa khoản nợ vào mục Cần quyết định.', 'lần')}
           </>, 3)}
+          {section(Percent, 'Lãi mua chịu', 'Mức mới chỉ áp dụng cho đơn đặt sau khi lưu; khoản nợ đang có giữ mức cũ.', <>
+            {field('monthlyInterestRate', 'Lãi trong kỳ mỗi tháng', 'Trả góp và trả cuối vụ, sau các tháng miễn lãi. Trả cuối tháng không lãi.', '%')}
+            {field('overdueMonthlyRate', 'Lãi trả trễ mỗi tháng', 'Tính theo số ngày trễ trên phần gốc trễ.', '%')}
+          </>)}
           {section(WalletCards, 'Chính sách tín dụng', 'Thiết lập điều kiện đề xuất điều chỉnh hạn mức mua chịu.', <>
             {field('onTimeSeasonsForLimitRaise', 'Số vụ trả đúng hạn để đề xuất tăng hạn mức', 'Hệ thống đề xuất khi đạt số vụ liên tiếp này.', 'vụ')}
             {rule('Điều chỉnh hạn mức', 'Chủ cửa hàng phê duyệt')}

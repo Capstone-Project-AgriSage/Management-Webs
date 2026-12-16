@@ -6,7 +6,8 @@ import { useWriteOperation } from '@/api/useWriteOperation'
 import { formatVnd } from '@/utils/money'
 import { describeApiError } from '@/utils/apiError'
 import { paymentLink } from '@/features/payments/paymentLink'
-import { toCreateRequest, type CartItem, type OrderDraft } from './orderDraft'
+import { planLabel } from '@/utils/creditPlans'
+import { creditRefusal, toCreateRequest, type CartItem, type OrderDraft } from './orderDraft'
 
 export default function CheckoutPaymentPanel({ draft, items, preview, onBack, onDone }: {
   draft: OrderDraft; items: CartItem[]; preview: CounterSalePreviewResponse; onBack: (pending?: OrderResponse) => void; onDone: (order: OrderResponse) => void
@@ -73,7 +74,7 @@ export default function CheckoutPaymentPanel({ draft, items, preview, onBack, on
           : await counterSalesApi.checkout(operation.keyed({ order: toCreateRequest(draft, items), collectCash: !credit, handOver: pickup && handover }))
         onDone(target)
       }
-    } catch (e) { setError(describeApiError(e)) } finally { lock.current = false; setBusy(false) }
+    } catch (e) { setError(creditRefusal(e) ?? describeApiError(e)) } finally { lock.current = false; setBusy(false) }
   }
   const url = paymentLink(link?.checkoutUrl)
   return <section aria-labelledby="pos-payment-heading" aria-busy={busy} className="flex flex-col flex-1 min-h-0 xl:max-h-[calc(100dvh-220px)]">
@@ -85,6 +86,7 @@ export default function CheckoutPaymentPanel({ draft, items, preview, onBack, on
       <p className="text-xs font-semibold uppercase tracking-wide text-on-surface-variant">{credit ? 'Giá trị bán chịu' : 'Số tiền cần thanh toán'}</p>
       <p className="text-3xl font-bold text-primary">{formatVnd(preview.totalAmount)}</p>
       <p className="text-xs text-on-surface-variant">{items.length} sản phẩm · {pickup ? 'Nhận tại quầy' : 'Giao tận nơi'}</p>
+      {credit && draft.creditPlan && <p className="text-xs font-semibold">{planLabel(draft.creditPlan.plan, draft.creditPlan.installments ?? 1)} · khách đã đồng ý điều khoản</p>}
     </div>
     {!credit && !link && <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Phương thức thu tiền">
       {(['CASH', 'PAYOS'] as const).map(m => <label key={m} className={`relative cursor-pointer rounded-full px-4 py-2 text-sm font-semibold border focus-within:ring-2 focus-within:ring-primary/40 ${method === m ? 'bg-primary/10 text-primary border-primary/30' : 'border-transparent text-on-surface-variant hover:bg-surface-container'}`}>

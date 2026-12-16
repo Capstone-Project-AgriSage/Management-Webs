@@ -13,6 +13,9 @@ export interface DebtPolicy {
   maxTotalExtensionDays: number
   maxExtensionDaysPerRollover: number | null
   creditSuspensionWarningDays: number | null
+  /** Percent per month; apply to new orders only. */
+  monthlyInterestRate: number
+  overdueMonthlyRate: number
   /** 0 and isDefault when the store never saved a policy; required on every save (409 = someone else saved first). */
   version: number
   isDefault: boolean

@@ -1,3 +1,4 @@
+import { planLabel } from '@/utils/creditPlans'
 import { useEffect, useState } from 'react'
 import { CheckCircle2, ReceiptText } from 'lucide-react'
 import { formatVnd } from '@/utils/money'
@@ -52,7 +53,7 @@ export default function SaleResult({ result, printOnComplete, onOpenOrder, onNew
             {[
               ['Mã đơn', order.orderNumber],
               ['Khách', order.customerName || 'Khách lẻ'],
-              ['Thanh toán', order.settlementType === 'CREDIT' ? `Mua chịu${order.creditTermDays ? ` · ${order.creditTermDays} ngày` : ''}` : order.settlementType === 'COD' ? 'Thanh toán khi nhận hàng (COD)' : 'Trả đủ'],
+              ['Thanh toán', order.settlementType === 'CREDIT' ? `Mua chịu${order.creditPlan ? ` · ${planLabel(order.creditPlan.plan, order.creditPlan.installments).toLowerCase()}` : order.creditTermDays ? ` · ${order.creditTermDays} ngày` : ''}` : order.settlementType === 'COD' ? 'Thanh toán khi nhận hàng (COD)' : 'Trả đủ'],
               ['Nhận hàng', order.fulfillmentType === 'DELIVERY' ? 'Giao tận nơi' : 'Tại quầy'],
               ...(sale ? [['Mã thanh toán', result.payment.paymentNumber]] : []),
             ].map(([k, v]) => (

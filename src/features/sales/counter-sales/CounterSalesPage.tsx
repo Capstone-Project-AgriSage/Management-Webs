@@ -43,6 +43,7 @@ export default function CounterSalesPage() {
   const [result, setResult] = useState<OrderResponse | null>(null)
   const [delivery, setDelivery] = useState<DeliveryResponse | null>(null)
   const operation = useWriteOperation()
+  const [quoteVersion, setQuoteVersion] = useState(0)
   const locked = useRef(false)
   const ready = draft.customer.kind === 'WALK_IN' || !!draft.customer.customer
   useEffect(() => {
@@ -88,18 +89,23 @@ export default function CounterSalesPage() {
   }
   async function submit(defer: boolean) {
     if (locked.current || adding || !items.length) return
-    const validation = validateDraft(draft)
+    const validation = validateDraft(draft, total)
     setFieldErrors(validation)
     if (Object.keys(validation).length) { setError(validation.customer ?? Object.values(validation)[0]); return }
     locked.current = true; setBusy(true); setError('')
     try {
       const current = await counterSalesApi.preview({ ...customerFields(draft.customer), items: toItemRequests(items) })
       setPreview(current)
+      if (draft.settlementType === 'CREDIT' && current.totalAmount !== draft.creditPlan?.amount) throw new Error('Giá vừa đổi nên lịch trả cũng đổi. Chọn lại cách trả.')
       if (!defer && current.items.some(i => i.shortageBaseQuantity > 0)) throw new Error('Không đủ tồn kho theo quy cách. Điều chỉnh số lượng trước khi xác nhận.')
       if (!defer && (!deliveryMode || !credit && !cod)) { setReview(current); return }
       const order = await counterSalesApi.checkout(operation.keyed({ order: toCreateRequest(draft, items), defer }))
       showOrder(order)
-    } catch (e) { setLineErrors(rowErrors(e)); setError(creditRefusal(e) ?? describeApiError(e)) }
+    } catch (e) {
+      setLineErrors(rowErrors(e)); setError(creditRefusal(e) ?? describeApiError(e))
+      // Terms, season or debt changed since the quote: show the new one and ask the customer again.
+      if (draft.settlementType === 'CREDIT') { setDraft(d => ({ ...d, creditPlan: null })); setQuoteVersion(v => v + 1) }
+    }
     finally { locked.current = false; setBusy(false) }
   }
   const discountItem = discounting ? items.find(i => i.product.id === discounting.productId && i.packagingId === discounting.packagingId) : undefined
@@ -136,7 +142,11 @@ export default function CounterSalesPage() {
                 onDiscount={(index, discount) => setItems(prev => prev.map((i, k) => k === index ? { ...i, discount } : i))}
                 onEditDiscount={index => setDiscounting({ productId: items[index].product.id, packagingId: items[index].packagingId })}
                 onRemove={index => setItems(prev => prev.filter((_, k) => k !== index))} />}
-            {!!items.length && <OrderOptions draft={draft} total={total} errors={fieldErrors} onChange={setDraft} />}
+            {!!items.length && <OrderOptions draft={draft} total={total} errors={fieldErrors} quoteVersion={quoteVersion} onChange={next => {
+              // Choosing or agreeing answers the complaint about the plan.
+              if (next.creditPlan !== draft.creditPlan) { setError(''); setFieldErrors({}) }
+              setDraft(next)
+            }} />}
           </div>
           <div className="p-4 shrink-0 border-t border-outline-variant space-y-3">
             {error && <p role="alert" className="text-sm text-rose-600">{error}</p>}

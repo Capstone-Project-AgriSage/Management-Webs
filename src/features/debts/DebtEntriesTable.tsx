@@ -8,6 +8,7 @@ import { debtStatusLabel, DEBT_SOURCE_LABEL, formatDay, label } from '@/utils/cr
 import { DueStateBadge, EntryFlags, OriginalDue, SeasonPair } from './DebtSeasonBits'
 import { LastFollowUp } from './DebtFollowUps'
 import { reducedOf } from './debtFigures'
+import { chargedInterest, entryPlanText } from '@/utils/creditPlans'
 
 interface DebtEntriesTableProps {
   entries: DebtEntryListItem[]
@@ -56,7 +57,8 @@ export default function DebtEntriesTable({ entries, loading, showCustomer = true
       : <ul className="divide-y divide-slate-100" aria-label="Khoản nợ của khách hàng">{entries.map(entry => <li key={entry.id} className="py-3">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0"><button type="button" onClick={() => onOpen(entry)} className="text-left text-sm font-semibold text-emerald-800 hover:underline">{entry.entryNumber}</button>
-            <p className="mt-1 text-xs text-slate-500">{label(DEBT_SOURCE_LABEL, entry.sourceType)}{entry.orderNumber && ` · ${entry.orderNumber}`}</p></div>
+            <p className="mt-1 text-xs text-slate-500">{label(DEBT_SOURCE_LABEL, entry.sourceType)}{entry.orderNumber && ` · ${entry.orderNumber}`}</p>
+            {entryPlanText(entry.interest) && <p className="mt-0.5 text-xs font-medium text-slate-700">{entryPlanText(entry.interest)}</p>}</div>
           <div className="flex shrink-0 items-start gap-2">
             <div className="text-right"><p className="text-sm font-semibold tabular-nums">{formatVnd(entry.outstandingAmount)}</p><div className="mt-1"><DueStateBadge state={entry.dueState} /></div></div>
             <RowActionsMenu triggerLabel={`Thao tác khoản nợ ${entry.entryNumber}`} actions={[{ label: 'Xem chi tiết và xử lý', icon: 'visibility', onClick: () => onOpen(entry) }]} />
@@ -66,13 +68,13 @@ export default function DebtEntriesTable({ entries, loading, showCustomer = true
           <SeasonPair entry={entry} />
           <div className="sm:text-right"><p>Hạn trả <strong className="text-slate-800">{formatDay(entry.dueDate)}</strong></p><OriginalDue originalDueDate={entry.originalDueDate} dueDate={entry.dueDate} /></div>
         </div>
-        <p className="mt-2 text-xs text-slate-500">Nợ gốc <span className="tabular-nums">{formatVnd(entry.originalAmount)}</span> · Đã trả <span className="tabular-nums">{formatVnd(entry.totalPaid)}</span>{reducedOf(entry) > 0 && <> · Đã giảm <span className="tabular-nums">{formatVnd(reducedOf(entry))}</span></>} · {debtStatusLabel(entry)}</p>
+        <p className="mt-2 text-xs text-slate-500">Tiền hàng <span className="tabular-nums">{formatVnd(entry.originalAmount)}</span>{chargedInterest(entry) > 0 && <> · Lãi <span className="tabular-nums">{formatVnd(chargedInterest(entry))}</span></>} · Đã trả <span className="tabular-nums">{formatVnd(entry.totalPaid)}</span>{reducedOf(entry) > 0 && <> · Đã giảm <span className="tabular-nums">{formatVnd(reducedOf(entry))}</span></>} · {debtStatusLabel(entry)}</p>
         <EntryFlags entry={entry} />
         <DisputeTag entry={entry} />
         <ExtensionTag request={extensionRequests?.[entry.id]} />
       </li>)}</ul>}
   </div>
-  const cols = showCustomer ? 10 : 9
+  const cols = showCustomer ? 11 : 10
   return (
     <div className="overflow-x-auto">
       <table className="agrisage-flat-table w-full text-left border-collapse min-w-[1120px]">
@@ -81,7 +83,8 @@ export default function DebtEntriesTable({ entries, loading, showCustomer = true
             <th className="py-3 px-4" scope="col">Khoản nợ</th>
             {showCustomer && <th className="py-3 px-3" scope="col">Khách hàng</th>}
             <th className="py-3 px-3" scope="col">Vụ</th>
-            <th className="py-3 px-3 text-right" scope="col">Nợ gốc</th>
+            <th className="py-3 px-3 text-right" scope="col">Tiền hàng</th>
+            <th className="py-3 px-3 text-right" scope="col" title="Lãi trong kỳ và lãi trả trễ đã cộng">Lãi</th>
             <th className="py-3 px-3 text-right" scope="col">Đã trả</th>
             <th className="py-3 px-3 text-right" scope="col" title="Trả hàng, giảm nợ hoặc xóa nợ">Đã giảm</th>
             <th className="py-3 px-3 text-right" scope="col">Còn nợ</th>
@@ -104,6 +107,7 @@ export default function DebtEntriesTable({ entries, loading, showCustomer = true
                     {label(DEBT_SOURCE_LABEL, e.sourceType)}
                     {e.orderNumber ? ` · ${e.orderNumber}` : ''}
                   </div>
+                  {entryPlanText(e.interest) && <div className="text-xs font-medium text-slate-700">{entryPlanText(e.interest)}</div>}
                 </td>
                 {showCustomer && (
                   <td className="py-3 px-3">
@@ -114,6 +118,7 @@ export default function DebtEntriesTable({ entries, loading, showCustomer = true
                 )}
                 <td className="py-3 px-3"><SeasonPair entry={e} /></td>
                 <td className="py-3 px-3 text-right tabular-nums whitespace-nowrap">{formatVnd(e.originalAmount)}</td>
+                <td className="py-3 px-3 text-right tabular-nums whitespace-nowrap text-slate-600">{formatVnd(chargedInterest(e))}</td>
                 <td className="py-3 px-3 text-right tabular-nums whitespace-nowrap text-slate-600">{formatVnd(e.totalPaid)}</td>
                 <td className="py-3 px-3 text-right tabular-nums whitespace-nowrap text-slate-600">{formatVnd(reducedOf(e))}</td>
                 <td className="py-3 px-3 text-right tabular-nums whitespace-nowrap font-semibold">{formatVnd(e.outstandingAmount)}</td>
@@ -139,6 +144,7 @@ export default function DebtEntriesTable({ entries, loading, showCustomer = true
             <tr className="border-t-2 border-slate-200 bg-slate-50 text-sm font-semibold text-slate-900" data-testid="entries-filter-total">
               <th scope="row" colSpan={showCustomer ? 3 : 2} className="py-3 px-4 text-left">Tổng theo bộ lọc <span className="font-normal text-slate-500">({summary.count.toLocaleString('vi-VN')} khoản)</span></th>
               <td className="py-3 px-3 text-right tabular-nums whitespace-nowrap">{formatVnd(summary.originalAmount)}</td>
+              <td className="py-3 px-3 text-right tabular-nums whitespace-nowrap">{formatVnd((summary.interestAmount ?? 0) + (summary.overdueInterestAmount ?? 0))}</td>
               <td className="py-3 px-3 text-right tabular-nums whitespace-nowrap">{formatVnd(summary.totalPaid)}</td>
               <td className="py-3 px-3 text-right tabular-nums whitespace-nowrap">{formatVnd(summary.reducedAmount)}</td>
               <td className="py-3 px-3 text-right tabular-nums whitespace-nowrap">{formatVnd(summary.outstandingAmount)}</td>
