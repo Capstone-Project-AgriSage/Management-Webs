@@ -28,6 +28,8 @@ export interface CreateOrderRequest {
   items: OrderItemRequest[]
   /** CREDIT only: how it is paid, from the quote read to the customer. */
   creditPlan?: import('./creditPlansApi').CreditPlanChoice | null
+  /** Store owner only: why this credit order may go through although the customer has debt overdue past the store's limit. */
+  overdueCreditReason?: string | null
 }
 
 export interface PickupLotRequest {

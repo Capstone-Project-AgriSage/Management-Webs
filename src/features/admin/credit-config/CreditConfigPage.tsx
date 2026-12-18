@@ -55,6 +55,19 @@ interface PromptSpec {
 
 const errorText = (err: unknown, fallback: string) => (err instanceof Error && err.message ? err.message : fallback)
 
+/** The legal ceiling the server enforces: 20% a year. */
+const MAX_MONTHLY_RATE = 1.64
+/** Blank is allowed (the store's rate); otherwise 0–1.64 with at most two decimals. */
+const rateProblem = (text: string) => {
+  if (text.trim() === '') return null
+  const rate = Number(text)
+  return rate >= 0 && rate <= MAX_MONTHLY_RATE && Math.abs(rate * 100 - Math.round(rate * 100)) < 1e-7
+    ? null : `Từ 0 đến ${MAX_MONTHLY_RATE} % một tháng, tối đa hai số lẻ.`
+}
+const rateOrNull = (text: string | undefined) => (text == null || text.trim() === '' ? null : Number(text))
+const tierRates = (v: Record<string, string>) => ({ monthlyInterestRate: rateOrNull(v.monthlyInterestRate), overdueMonthlyRate: rateOrNull(v.overdueMonthlyRate) })
+const rateLabel = (rate: number | null | undefined) => (rate == null ? 'Theo cửa hàng' : rate === 0 ? 'Không lãi' : `${rate.toLocaleString('vi-VN')}%`)
+
 // FLOW_3 §3–§4.2 (Manage): customer groups → price list + default credit tier; tier term = debt term (decision F-D2).
 export default function CreditConfigPage() {
   usePageHeader({ title: 'Nhóm khách hàng & Hạng tín dụng', subtitle: 'Nhóm khách quyết định bảng giá và hạng tín dụng (thời hạn nợ)' })
@@ -194,6 +207,8 @@ export default function CreditConfigPage() {
     { key: 'defaultCreditLimit', label: 'Hạn mức mặc định (đ)', type: 'number', required: true, min: '0', step: '0.01', max: String(MAX_CREDIT_LIMIT), check: creditLimitProblem, preview: creditLimitPreview, hint: `Tối đa ${formatVnd(MAX_CREDIT_LIMIT)}.` },
     { key: 'defaultPaymentTermDays', label: 'Thời hạn nợ (ngày)', type: 'number', required: true, min: '0', max: String(MAX_TERM_DAYS), check: termDaysProblem, hint: 'Dùng cho đơn mua chịu không chọn cách trả; đơn có cách trả tính hạn theo cách đã chọn.' },
     { key: 'interestFreeMonths', label: 'Số tháng đầu miễn lãi', type: 'select', required: true, options: [1, 2, 3].map((n) => ({ value: String(n), label: `${n} tháng` })), hint: 'Đơn đã đặt giữ số tháng lúc đặt.' },
+    { key: 'monthlyInterestRate', label: 'Lãi trong kỳ riêng (%/tháng)', type: 'number', min: '0', max: String(MAX_MONTHLY_RATE), step: '0.01', placeholder: 'Theo cửa hàng', check: rateProblem, hint: 'Bỏ trống = theo mức của cửa hàng. Nhập 0 = khách hạng này không bị tính lãi trong kỳ.' },
+    { key: 'overdueMonthlyRate', label: 'Lãi trả trễ riêng (%/tháng)', type: 'number', min: '0', max: String(MAX_MONTHLY_RATE), step: '0.01', placeholder: 'Theo cửa hàng', check: rateProblem, hint: 'Bỏ trống = theo mức của cửa hàng. Nhập 0 = không tính lãi trả trễ.' },
     { key: 'description', label: 'Mô tả', type: 'textarea' },
   ]
 
@@ -260,6 +275,7 @@ export default function CreditConfigPage() {
                 creditTiersApi.createCreditTier({
                   code: v.code.trim(),
                   interestFreeMonths: Number(v.interestFreeMonths),
+                  interestRates: tierRates(v),
                   name: v.name.trim(),
                   description: v.description || undefined,
                   defaultCreditLimit: Number(v.defaultCreditLimit),
@@ -279,6 +295,8 @@ export default function CreditConfigPage() {
             defaultPaymentTermDays: String(prompt.tier.defaultPaymentTermDays),
             description: prompt.tier.description ?? '',
             interestFreeMonths: String(prompt.tier.interestFreeMonths ?? 1),
+            monthlyInterestRate: prompt.tier.monthlyInterestRate == null ? '' : String(prompt.tier.monthlyInterestRate),
+            overdueMonthlyRate: prompt.tier.overdueMonthlyRate == null ? '' : String(prompt.tier.overdueMonthlyRate),
           },
           submitLabel: 'Lưu',
           onSubmit: (v: Record<string, string>) =>
@@ -286,6 +304,7 @@ export default function CreditConfigPage() {
               () =>
                 creditTiersApi.updateCreditTier(prompt.tier.id, {
                   interestFreeMonths: Number(v.interestFreeMonths),
+                  interestRates: tierRates(v),
                   name: v.name.trim(),
                   description: v.description || undefined,
                   defaultCreditLimit: Number(v.defaultCreditLimit),
@@ -388,6 +407,7 @@ export default function CreditConfigPage() {
                   <th className={`${th} text-right`}>Hạn mức mặc định</th>
                   <th className={`${th} text-center`}>Thời hạn nợ</th>
                   <th className={`${th} text-center`}>Miễn lãi</th>
+                  <th className={`${th} text-center`}>Lãi trong kỳ / trả trễ</th>
                   <th className={`${th} text-center`}>Hồ sơ đang dùng</th>
                   <th className={th}>Nhóm dùng làm mặc định</th>
                   <th className={`${th} text-center`}>Trạng thái</th>
@@ -396,9 +416,9 @@ export default function CreditConfigPage() {
               </thead>
               <tbody>
                 {loading ? (
-                  <EmptyTableRow colSpan={8} message="Đang tải..." />
+                  <EmptyTableRow colSpan={9} message="Đang tải..." />
                 ) : tiers.length === 0 ? (
-                  <EmptyTableRow colSpan={8} message="Chưa có hạng tín dụng nào" />
+                  <EmptyTableRow colSpan={9} message="Chưa có hạng tín dụng nào" />
                 ) : (
                   tiers.map((t) => (
                     <tr key={t.id} className="border-b border-outline-variant hover:bg-surface-container-lowest">
@@ -409,6 +429,7 @@ export default function CreditConfigPage() {
                       <td className="p-3 text-sm text-right font-medium text-primary tabular-nums">{formatVnd(t.defaultCreditLimit)}</td>
                       <td className="p-3 text-sm text-center">{t.defaultPaymentTermDays} ngày</td>
                       <td className="p-3 text-sm text-center">{t.interestFreeMonths ?? 1} tháng</td>
+                      <td className="p-3 text-sm text-center">{rateLabel(t.monthlyInterestRate)} / {rateLabel(t.overdueMonthlyRate)}</td>
                       <td className="p-3 text-sm text-center tabular-nums">{t.profileCount}</td>
                       <td className="p-3 text-sm">{t.groups?.length ? t.groups.map((g) => g.name).join(', ') : <span className="text-on-surface-variant">--</span>}</td>
                       <td className="p-3 text-sm text-center">
