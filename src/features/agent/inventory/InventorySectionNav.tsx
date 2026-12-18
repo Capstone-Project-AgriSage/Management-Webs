@@ -15,7 +15,7 @@ export default function InventorySectionNav({ active, alertCount, canReadInvento
     { id: 'history', label: 'Lịch sử kho', to: '/agent/inventory?section=history' },
   ] : []
   if (canReadInventory || canReadReports) items.splice(canReadInventory ? 1 : 0, 0, {
-    id: 'alerts', label: `Cảnh Báo Tồn Kho${alertCount ? ` (${alertCount})` : ''}`, to: '/agent/inventory?section=alerts',
+    id: 'alerts', label: `Cảnh báo tồn kho${alertCount ? ` (${alertCount})` : ''}`, to: '/agent/inventory?section=alerts',
   })
   if (canReadReports) items.push({
     id: 'reports', label: 'Báo cáo kho',

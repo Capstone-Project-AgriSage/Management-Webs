@@ -64,7 +64,7 @@ function auditError(error: unknown): string {
 export default function AuditLogsPage() {
   const { currentRole } = useAuth()
   const ownerView = currentRole === 'agent'
-  usePageHeader({ title: ownerView ? 'Nhật ký đại lý' : 'Nhật ký hệ thống (Audit Logs)', subtitle: 'Theo dõi lịch sử thao tác và thay đổi dữ liệu' })
+  usePageHeader({ title: ownerView ? 'Nhật ký thao tác' : 'Nhật ký hệ thống', subtitle: 'Theo dõi lịch sử thao tác và thay đổi dữ liệu' })
 
   const [draft, setDraft] = useState<Filters>(defaults)
   const [applied, setApplied] = useState(() => ({ filters: defaults, params: queryFor(defaults) }))
@@ -151,14 +151,14 @@ export default function AuditLogsPage() {
 
   return (
     <div className="w-full min-w-0 max-w-[1600px] mx-auto flex flex-col gap-space-lg">
-      <ListReportCards title={ownerView ? 'Tổng hợp nhật ký đại lý' : 'Tổng hợp nhật ký hệ thống'} totalCount={result?.totalCount ?? null} unit="nhật ký" loading={loading} error={!!loadError} metrics={[
+      <ListReportCards title={ownerView ? 'Tổng hợp nhật ký thao tác' : 'Tổng hợp nhật ký hệ thống'} totalCount={result?.totalCount ?? null} unit="nhật ký" loading={loading} error={!!loadError} metrics={[
         { label: 'Thao tác thành công', value: result?.items.filter(item => eventStatus(item) === 'SUCCESS').length ?? 0 },
         { label: 'Thao tác thất bại', value: result?.items.filter(item => eventStatus(item) === 'FAILURE').length ?? 0 },
         { label: 'Người thực hiện', value: new Set(result?.items.map(item => item.actorUserId).filter(Boolean) ?? []).size },
       ]} />
       <div className="flex flex-wrap items-start justify-between gap-3 mt-2">
         <div className="flex flex-col gap-1.5">
-          <h1 className="text-3xl font-semibold text-on-surface">{ownerView ? 'Nhật ký đại lý' : 'Nhật ký Hệ thống'}</h1>
+          <h1 className="text-3xl font-semibold text-on-surface">{ownerView ? 'Nhật ký thao tác' : 'Nhật ký hệ thống'}</h1>
         </div>
         <div className="flex items-center gap-3">
           <button type="button" onClick={reload} disabled={loading} className={buttonClass}>Tải lại</button>
@@ -242,7 +242,7 @@ export default function AuditLogsPage() {
       </div>
 
       <DetailModal open={detailId !== null} onClose={() => setDetailId(null)} widthClassName="max-w-5xl">
-        <ModalLayout header={<h2 className="text-xl font-semibold text-on-surface">Chi tiết Audit Log</h2>} footer={<div className="flex justify-end"><button type="button" className={buttonClass} onClick={() => setDetailId(null)}>Đóng</button></div>}>
+        <ModalLayout header={<h2 className="text-xl font-semibold text-on-surface">Chi tiết nhật ký</h2>} footer={<div className="flex justify-end"><button type="button" className={buttonClass} onClick={() => setDetailId(null)}>Đóng</button></div>}>
           <p className="text-sm text-on-surface-variant font-mono break-all">Mã tham chiếu: {detailId}</p>
           {detailLoading ? <p role="status" className="py-8 text-center text-on-surface-variant">Đang tải chi tiết...</p>
             : detailError ? <div role="alert" className="space-y-3"><p className="text-error">{detailError}</p><button type="button" className={buttonClass} onClick={retryDetail}>Thử lại</button></div>
