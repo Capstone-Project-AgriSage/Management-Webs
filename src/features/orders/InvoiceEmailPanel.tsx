@@ -17,7 +17,9 @@ export default function InvoiceEmailPanel({ invoice, autoFocusRecipient = false,
   onSendingChange?: (sending: boolean) => void
 }) {
   const { has } = usePermission()
-  const canSend = has('INVOICES.SEND_EMAIL')
+  // Walk-in customers get a printed or downloaded invoice, not an email.
+  const walkIn = invoice.snapshot.order.customerType === 'WALK_IN'
+  const canSend = has('INVOICES.SEND_EMAIL') && !walkIn
   const sectionRef = useRef<HTMLElement>(null)
   const recipientRef = useRef<HTMLInputElement>(null)
   const [recipient, setRecipient] = useState(invoice.customerEmail ?? '')
@@ -31,6 +33,8 @@ export default function InvoiceEmailPanel({ invoice, autoFocusRecipient = false,
   const history = snapshot.history
   const historyError = loadingHistory ? '' : snapshot.error
   const [message, setMessage] = useState('')
+  // A walk-in invoice only shows history when an email was already sent before this rule existed.
+  const showHistory = !walkIn || (history?.items.length ?? 0) > 0
   const pending = useRef<{ recipient: string; id: string } | null>(null)
 
   useEffect(() => { onSendingChange?.(sending) }, [sending, onSendingChange])
@@ -66,7 +70,8 @@ export default function InvoiceEmailPanel({ invoice, autoFocusRecipient = false,
   }
 
   return <section ref={sectionRef} aria-label="Email hóa đơn" className="min-w-0 space-y-4 rounded-xl border border-outline-variant bg-surface-container-lowest p-4 text-sm sm:p-5">
-    <h3 className="font-semibold text-on-surface">Gửi email &amp; lịch sử gửi</h3>
+    <h3 className="font-semibold text-on-surface">{walkIn ? 'Email hóa đơn' : 'Gửi email & lịch sử gửi'}</h3>
+    {walkIn && <p className="text-on-surface-variant">Khách lẻ không nhận hóa đơn qua email. Dùng &quot;In hóa đơn&quot; hoặc &quot;Tải PDF&quot;.</p>}
     {canSend && <form onSubmit={send} className="space-y-2">
       <label htmlFor={`invoice-email-${invoice.id}`} className="block font-medium">Email nhận hóa đơn</label>
       <div className="flex flex-wrap gap-2">
@@ -77,6 +82,7 @@ export default function InvoiceEmailPanel({ invoice, autoFocusRecipient = false,
     </form>}
     {error && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-rose-700">{error}</p>}
     {message && <p role="status" className="rounded-lg border border-outline-variant bg-surface-container-low p-3 break-words">{message}</p>}
+    {showHistory && <>
     <div className="flex flex-wrap justify-between items-center gap-2 border-t border-outline-variant pt-4"><h4 className="font-medium">Lịch sử gửi email</h4><Button variant="outlined" size="small" disabled={loadingHistory} onClick={() => setRevision(value => value + 1)}><RefreshCw size={14} aria-hidden="true" /> Làm mới lịch sử gửi</Button></div>
     {historyError && <p role="alert" className="text-rose-700">{historyError}</p>}
     {!history && !historyError && <p role="status" className="text-on-surface-variant">Đang tải lịch sử gửi...</p>}
@@ -89,5 +95,6 @@ export default function InvoiceEmailPanel({ invoice, autoFocusRecipient = false,
       </li>)}
     </ul>}
     {history && history.totalPages > 1 && <Pagination page={page} totalPages={history.totalPages} totalCount={history.totalCount} startIndex={(page - 1) * 5} endIndex={Math.min(page * 5, history.totalCount)} unitLabel="lần gửi" goPrev={() => setPage(value => Math.max(1, value - 1))} goNext={() => setPage(value => Math.min(history.totalPages, value + 1))} setPage={setPage} />}
+    </>}
   </section>
 }
