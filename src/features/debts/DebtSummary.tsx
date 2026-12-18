@@ -23,7 +23,7 @@ export function DebtSummaryCards({ dashboard, overview = false, onShow, unavaila
     <div className={`debt-stats grid grid-cols-1 gap-3 sm:grid-cols-2 ${overview ? 'xl:grid-cols-5' : 'xl:grid-cols-3'}`}>
       <KpiCard title="Khách đang nợ" value={dashboard?.customersWithDebt ?? '—'} subtitle={dashboard ? `${dashboard.customersWithOverdueDebt} khách có nợ quá hạn` : 'Chưa có số liệu tổng hợp'}><ShowList label="Xem danh sách khách đang nợ" onClick={show('customers')} /></KpiCard>
       <KpiCard title="Tổng dư nợ" value={money(dashboard?.totalOutstandingDebt)} subtitle={dashboard && ((dashboard.interestOutstanding ?? 0) > 0 || (dashboard.overdueInterestOutstanding ?? 0) > 0)
-        ? `Tiền hàng ${money(dashboard.principalOutstanding)} · lãi ${money(dashboard.interestOutstanding)} · lãi trễ ${money(dashboard.overdueInterestOutstanding)}`
+        ? `Còn nợ gồm tiền hàng ${money(dashboard.principalOutstanding)} · lãi ${money(dashboard.interestOutstanding)} · lãi trễ ${money(dashboard.overdueInterestOutstanding)}`
         : 'Dư nợ còn phải thu'}><ShowList label="Xem các khoản còn nợ" onClick={show('outstanding')} /></KpiCard>
       <KpiCard title="Nợ quá hạn" value={money(dashboard?.totalOverdueDebt)} valueClassName={dashboard && dashboard.totalOverdueDebt > 0 ? 'text-rose-600' : 'text-emerald-700'} subtitle="Các khoản đã qua hạn trả"><ShowList label="Xem các khoản nợ quá hạn" onClick={show('overdue')} /></KpiCard>
       {overview && <>

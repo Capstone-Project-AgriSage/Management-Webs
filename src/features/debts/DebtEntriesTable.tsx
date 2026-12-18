@@ -147,7 +147,10 @@ export default function DebtEntriesTable({ entries, loading, showCustomer = true
               <td className="py-3 px-3 text-right tabular-nums whitespace-nowrap">{formatVnd((summary.interestAmount ?? 0) + (summary.overdueInterestAmount ?? 0))}</td>
               <td className="py-3 px-3 text-right tabular-nums whitespace-nowrap">{formatVnd(summary.totalPaid)}</td>
               <td className="py-3 px-3 text-right tabular-nums whitespace-nowrap">{formatVnd(summary.reducedAmount)}</td>
-              <td className="py-3 px-3 text-right tabular-nums whitespace-nowrap">{formatVnd(summary.outstandingAmount)}</td>
+              <td className="py-3 px-3 text-right tabular-nums whitespace-nowrap">{formatVnd(summary.outstandingAmount)}
+                {/* The same parts as the "Tổng dư nợ" card: what is still owed, not the interest added so far (column Lãi). */}
+                {((summary.interestOutstanding ?? 0) > 0 || (summary.overdueInterestOutstanding ?? 0) > 0) && <div data-testid="debt-outstanding-parts" className="mt-0.5 min-w-[9rem] whitespace-normal text-xs font-normal text-slate-500">gồm tiền hàng {formatVnd(summary.principalOutstanding ?? 0)} · lãi {formatVnd(summary.interestOutstanding ?? 0)} · lãi trễ {formatVnd(summary.overdueInterestOutstanding ?? 0)}</div>}
+              </td>
               <td colSpan={3} className="py-3 px-3 text-xs font-normal text-slate-500">{summary.overdueAmount > 0 ? <>Trong đó quá hạn <strong className="tabular-nums text-rose-600">{formatVnd(summary.overdueAmount)}</strong></> : 'Không có khoản quá hạn'}</td>
             </tr>
           </tfoot>
