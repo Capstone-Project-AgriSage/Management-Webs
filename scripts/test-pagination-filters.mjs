@@ -207,10 +207,10 @@ try {
     await f.page.getByRole('button', { name: 'Trang 2', exact: true }).waitFor()
     await f.page.getByRole('button', { name: '+ Thêm danh mục', exact: true }).click()
     await f.page.getByLabel(/^Tên/).fill('Danh mục API')
-    await f.page.getByLabel(/^Mã/).fill('DM-API')
+    assert.equal(await f.page.getByLabel(/^Mã/).count(), 0)
     await f.page.getByRole('button', { name: 'Lưu', exact: true }).click()
     await f.page.waitForTimeout(300)
-    assert.deepEqual(f.state.requests.find(r => r.path === '/api/categories' && r.method === 'POST').body, { name: 'Danh mục API', code: 'DM-API', description: null, displayOrder: null, parentId: null })
+    assert.deepEqual(f.state.requests.find(r => r.path === '/api/categories' && r.method === 'POST').body, { name: 'Danh mục API', description: null, displayOrder: null, parentId: null })
     await f.page.getByRole('button', { name: 'Thao tác Bản ghi 0', exact: true }).click()
     await f.page.getByRole('menuitem', { name: 'Sửa thông tin', exact: true }).click()
     await f.page.getByLabel(/^Tên/).fill('Danh mục sửa')
@@ -220,7 +220,7 @@ try {
     assert.equal(request.postDataJSON().parentId, '00000000-0000-4000-8000-000000009999')
     assert.equal(request.postDataJSON().displayOrder, 0)
     assert.equal(request.postDataJSON().code, undefined)
-    pass('Category API create/update contracts: required code, immutable code and existing parent preserved')
+    pass('Category API create/update contracts: server-generated code, immutable code and existing parent preserved')
     await f.context.close()
   }
   for (const path of process.env.UI_ADMIN_ONLY ? [] : ['/agent/inventory/reports', '/agent/debts/reports', '/agent/deliveries/reports']) {

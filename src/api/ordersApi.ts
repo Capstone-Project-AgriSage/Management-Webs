@@ -21,11 +21,15 @@ export interface CreateOrderRequest {
   customerName?: string | null
   customerPhone?: string | null
   note?: string | null
-  settlementType: 'FULL_PAYMENT' | 'CREDIT'
+  settlementType: 'FULL_PAYMENT' | 'CREDIT' | 'COD'
   fulfillmentType: 'PICKUP' | 'DELIVERY'
   addressId?: Uuid | null
   deliveryAddress?: DeliveryAddressRequest | null
   items: OrderItemRequest[]
+  /** CREDIT only: how it is paid, from the quote read to the customer. */
+  creditPlan?: import('./creditPlansApi').CreditPlanChoice | null
+  /** Store owner only: why this credit order may go through although the customer has debt overdue past the store's limit. */
+  overdueCreditReason?: string | null
 }
 
 export interface PickupLotRequest {
@@ -73,7 +77,7 @@ export const ordersApi = {
     })
   },
   /** fromDate/toDate are Vietnam days (yyyy-MM-dd) on the creation date (FE_GUIDE_FLOW_1 §0.9). */
-  getOrders: (params?: { page?: number; pageSize?: number; search?: string; status?: OrderStatus; source?: string; fromDate?: string; toDate?: string }, signal?: AbortSignal) => {
+  getOrders: (params?: { page?: number; pageSize?: number; search?: string; status?: OrderStatus; source?: string; fromDate?: string; toDate?: string; excludeExchangeReplacements?: boolean }, signal?: AbortSignal) => {
     const searchParams = new URLSearchParams()
     if (params?.page) searchParams.append('page', params.page.toString())
     if (params?.pageSize) searchParams.append('pageSize', params.pageSize.toString())
@@ -82,6 +86,7 @@ export const ordersApi = {
     if (params?.source) searchParams.append('source', params.source)
     if (params?.fromDate) searchParams.append('fromDate', params.fromDate)
     if (params?.toDate) searchParams.append('toDate', params.toDate)
+    if (params?.excludeExchangeReplacements) searchParams.append('excludeExchangeReplacements', 'true')
     const qs = searchParams.toString()
     return api<Paged<OrderResponse>>(`/api/orders${qs ? `?${qs}` : ''}`, { signal })
   },

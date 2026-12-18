@@ -166,7 +166,7 @@ export const productsApi = {
       `/api/products${toQuery({ Search: q.search, CategoryId: q.categoryId, Status: q.status, Page: q.page, PageSize: q.pageSize })}`, { signal },
     ),
 
-  get: (id: Uuid) => api<ProductResponse>(`/api/products/${id}`),
+  get: (id: Uuid, signal?: AbortSignal) => api<ProductResponse>(`/api/products/${id}`, { signal }),
 
   create: (data: CreateProductInput) => api<ProductResponse>('/api/products', { method: 'POST', body: JSON.stringify(data) }),
 
@@ -183,6 +183,10 @@ export const productsApi = {
   brands: () => api<Paged<BrandOption>>(`/api/brands${toQuery({ IsActive: true, PageSize: MAX_LOOKUP })}`),
 
   units: () => api<Paged<UnitOption>>(`/api/units${toQuery({ PageSize: MAX_LOOKUP })}`),
+
+  /** A unit the nine seeded ones do not cover (can, lon...); the server makes its code from the name. 409 when the name exists. */
+  createUnit: (data: { name: string; symbol: string | null }) =>
+    api<UnitOption>('/api/units', { method: 'POST', body: JSON.stringify(data) }),
 
   /** Every store product (a store has a few dozen): lets the product list show which ones are on sale. */
   async storeProducts(): Promise<StoreProductRow[]> {

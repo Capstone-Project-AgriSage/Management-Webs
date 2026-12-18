@@ -7,6 +7,12 @@
 import { formatVnd } from './money'
 
 const EXACT: Record<string, string> = {
+  'The operation key was already used with a different request.': 'Yêu cầu này đã được gửi với nội dung khác. Hãy đối chiếu chứng từ trước khi tạo thao tác mới.',
+  'This bank transaction code was already recorded.': 'Mã giao dịch ngân hàng này đã được ghi nhận. Hãy kiểm tra phiếu chuyển khoản đã có.',
+  'Header and body operation keys differ.': 'Mã thao tác trong yêu cầu không khớp. Vui lòng tải lại và kiểm tra chứng từ.',
+  'Verify and supply the bank transaction code before confirming this receipt.': 'Hãy đối soát và nhập mã giao dịch ngân hàng trước khi duyệt phiếu này.',
+  'The receipt already has a different bank transaction code.': 'Phiếu đã có mã giao dịch ngân hàng khác. Không thể thay mã khi duyệt.',
+  'A posted receipt cannot acquire or change its bank transaction code.': 'Không thay mã ngân hàng của phiếu đã hạch toán. Cần đối soát lịch sử riêng.',
   // Debt input limits
   'The due date must be within three years of today.': 'Hạn trả phải trong vòng 3 năm so với hôm nay.',
   'A harvest lasts at most 365 days.': 'Thời gian thu hoạch không quá 365 ngày.',
@@ -27,6 +33,10 @@ const EXACT: Record<string, string> = {
   'Payment does not cover the order total.': 'Số tiền thanh toán chưa đủ cho tổng giá trị đơn.',
   'Not enough sellable stock for the credit order.': 'Không đủ tồn kho có thể bán cho đơn chịu.',
 
+  'The harvest must fit inside the crop season calendar.': 'Thời gian thu hoạch phải nằm trong thời gian mùa vụ.',
+  'A closed crop season cannot change its seasonal rule.': 'Vụ mùa đã đóng, không thể thay đổi quy tắc nhập hàng.',
+  'This crop season already has a seasonal rule.': 'Vụ mùa này đã có quy tắc nhập hàng. Hãy mở quy tắc hiện có để chỉnh sửa.',
+  'This seasonal rule already belongs to another crop season.': 'Quy tắc nhập hàng này đã liên kết với một vụ mùa khác.',
   // Crop seasons
   'The crop season changed. Reload it before closing.': 'Vụ mùa vừa được thay đổi. Hãy tải lại rồi đóng vụ.',
   'The crop season changed. Reload it before saving.': 'Vụ mùa vừa được thay đổi. Hãy tải lại rồi lưu.',
@@ -41,6 +51,7 @@ const EXACT: Record<string, string> = {
 
   // Debt policy
   'The debt policy changed. Reload it before saving.': 'Chính sách công nợ vừa được thay đổi. Hãy tải lại rồi lưu.',
+  'The rollover exceeds the per-rollover extension limit; only the store owner can confirm an override.': 'Vượt số ngày gia hạn tối đa mỗi lần. Chỉ chủ cửa hàng được xác nhận vượt giới hạn.',
 
   // Rollover
   'A rollover needs a hardship reason code: MAT_MUA, THIEN_TAI, KHO_KHAN or KHAC.': 'Gia hạn cần mã lý do: Mất mùa, Thiên tai, Kinh tế khó khăn hoặc Khác.',
@@ -68,6 +79,21 @@ const EXACT: Record<string, string> = {
   'Rejection requires a reason.': 'Từ chối cần có lý do.',
   'Only bank debt receipts use manual confirmation or rejection.': 'Chỉ biên nhận trả nợ bằng chuyển khoản mới cần xác nhận hoặc từ chối thủ công.',
   'Only pending payments can be reviewed.': 'Chỉ duyệt được các khoản thanh toán đang chờ.',
+  // Exchanges in one trip (EXCHANGES.md, 2026-12-07)
+  'A one-trip exchange is collected by the driver who delivers the new goods.': 'Đổi tại nhà một chuyến: tài xế giao hàng mới nhận luôn hàng cũ, không phân công lấy hàng riêng.',
+  'A one-trip exchange is received at the door, with the delivery.': 'Đổi tại nhà một chuyến: hàng cũ được nhận tại nhà khách cùng lúc giao hàng mới.',
+  'An exchange hands over all the new goods at once, or records EXCHANGE_REFUSED.': 'Đổi hàng phải giao đủ hàng mới một lần, hoặc ghi nhận không đổi hàng.',
+  'Choose the store owner or sales staff member who checked the old goods on the video call.': 'Chọn chủ cửa hàng hoặc nhân viên bán hàng đã kiểm tra hàng cũ qua video.',
+  'The exchange was refused at the door: write why and attach a photo of the old goods.': 'Không đổi hàng: ghi lý do và đính kèm ảnh hàng cũ.',
+  "Hand the cash refund to the customer and take the recipient's signature.": 'Đưa tiền hoàn cho khách và lấy chữ ký người nhận.',
+  'EXCHANGE_REFUSED is only for the delivery of an exchange at home.': 'Lý do "không đổi hàng" chỉ dùng cho phiếu giao đổi hàng tại nhà.',
+  'The store refunds this difference by bank transfer: choose BANK_TRANSFER and give the bank details.': 'Cửa hàng hoàn phần chênh lệch này bằng chuyển khoản: chọn Chuyển khoản và nhập thông tin ngân hàng.',
+  'Cancel the delivery note of the replacement order first.': 'Hãy hủy phiếu giao của đơn thay thế trước.',
+  'Only a completed exchange has a refund to transfer.': 'Chỉ yêu cầu đổi đã hoàn thành mới có tiền hoàn cần chuyển khoản.',
+  'This exchange has no bank transfer waiting.': 'Yêu cầu đổi này không còn khoản chuyển khoản nào đang chờ.',
+  'Attach the screenshot of the transfer.': 'Hãy đính kèm ảnh chuyển khoản.',
+  'Switch to an exchange at home before approving it.': 'Hãy chuyển sang đổi tại nhà trước khi duyệt.',
+  'The replacement order is already created; cancel the exchange instead.': 'Đơn thay thế đã được tạo; hãy hủy yêu cầu đổi thay vì đổi cách đổi.',
 }
 
 const CLOSING_REASONS: Record<string, string> = {
@@ -79,12 +105,16 @@ const CLOSING_REASONS: Record<string, string> = {
 
 /** Messages that carry a value (season code, number, date); the pattern captures it into the Vietnamese sentence. */
 const PATTERNS: [RegExp, (...m: string[]) => string][] = [
+  [/^The difference (\d+(?:\.\d+)?) added to debt exceeds the available credit (-?\d+(?:\.\d+)?); the exchange is refused\.$/, (_, d, a) =>
+    `Không thể đổi: phần chênh lệch ${formatVnd(Number(d))} cộng vào nợ vượt hạn mức còn lại ${formatVnd(Math.max(0, Number(a)))} của khách.`],
   [/^The customer owes (\d+(?:\.\d+)?); the payment is (\d+(?:\.\d+)?)\.$/, (_, owed, paid) => Number(owed) <= 0
     ? 'Khách hiện không còn nợ, không thể thu thêm.'
     : `Số tiền thu ${formatVnd(Number(paid))} lớn hơn dư nợ hiện tại ${formatVnd(Number(owed))}.`],
   [/^Season '(.+)' is closed; debt cannot move into it\.$/, (_, c) => `Vụ '${c}' đã đóng, không thể chuyển nợ vào.`],
   [/^Season '(.+)' is closed; debt cannot be recorded in it\.$/, (_, c) => `Vụ '${c}' đã đóng, không thể ghi nợ vào.`],
   [/^Season '(.+)' is closed and can no longer change\.$/, (_, c) => `Vụ '${c}' đã đóng, không thể chỉnh sửa nữa.`],
+  [/^A unit named '(.+)' already exists\.$/, (_, n) => `Đơn vị '${n}' đã có trong danh sách.`],
+  [/^A unit with the same code already exists; try again\.$/, () => 'Đơn vị vừa được thêm bởi người khác, hãy thử lại.'],
   [/^Season code '(.+)' already exists in this store\.$/, (_, c) => `Mã vụ '${c}' đã tồn tại trong cửa hàng này.`],
   [/^The due date of season '(.+)' has passed; give a dueDate\.$/, (_, c) => `Hạn trả của vụ '${c}' đã qua, hãy nhập hạn trả cụ thể.`],
   [/^The harvest must start before the next season '(.+)' starts its harvest\.$/, (_, c) => `Ngày bắt đầu thu hoạch phải trước ngày bắt đầu thu hoạch của vụ kế tiếp '${c}'.`],

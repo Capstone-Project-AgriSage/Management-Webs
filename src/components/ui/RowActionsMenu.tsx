@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { usePermission } from '@/context/PermissionContext'
 import { MoreVertical } from 'lucide-react'
@@ -18,9 +18,10 @@ interface RowActionsMenuProps {
   /** Accessible label for the trigger button, e.g. "Thao tác đơn #DH-2024-1082" */
   triggerLabel?: string
   disabled?: boolean
+  triggerContent?: ReactNode
 }
 
-export default function RowActionsMenu({ actions: allActions, triggerLabel = 'Thao tác', disabled = false }: RowActionsMenuProps) {
+export default function RowActionsMenu({ actions: allActions, triggerLabel = 'Thao tác', disabled = false, triggerContent }: RowActionsMenuProps) {
   const { has } = usePermission()
   const permitted = allActions.filter(action => !action.permissionCodes || action.permissionCodes.every(has))
   const actions = [...permitted.filter(action => action.tone !== 'danger'), ...permitted.filter(action => action.tone === 'danger')]
@@ -111,7 +112,7 @@ export default function RowActionsMenu({ actions: allActions, triggerLabel = 'Th
           e.stopPropagation()
           toggleOpen()
         }}
-        className="agrisage-row-menu-trigger inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+        className={triggerContent ? 'agrisage-button inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-outline-variant px-3 py-2 text-sm font-semibold disabled:opacity-40' : 'agrisage-row-menu-trigger inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 disabled:opacity-40 disabled:cursor-not-allowed transition-colors'}
         title={triggerLabel}
         aria-haspopup="menu"
         aria-expanded={open && !disabled}
@@ -122,7 +123,7 @@ export default function RowActionsMenu({ actions: allActions, triggerLabel = 'Th
         }}
         aria-label={triggerLabel}
       >
-        <MoreVertical size={16} />
+        {triggerContent ?? <MoreVertical size={16} />}
       </button>
       {open && !disabled ? createPortal(
         <div

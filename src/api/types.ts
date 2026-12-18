@@ -13,7 +13,7 @@ export type PagedResult<T> = Paged<T>
 
 export type OrderStatus =
   | 'PENDING_CONFIRMATION' | 'CONFIRMED' | 'PREPARING' | 'READY_FOR_FULFILLMENT'
-  | 'PARTIALLY_FULFILLED' | 'COMPLETED' | 'CANCELLED' | 'PARTIALLY_CANCELLED'
+  | 'OUT_FOR_DELIVERY' | 'PARTIALLY_FULFILLED' | 'COMPLETED' | 'CANCELLED' | 'PARTIALLY_CANCELLED'
 
 export interface OrderItemResponse {
   id: Uuid; storeProductId: Uuid; productPackagingId: Uuid; sku: string; productName: string; packagingName: string
@@ -29,7 +29,7 @@ export interface OrderResponse {
   id: Uuid; orderNumber: string; source: 'COUNTER' | 'FARMER_WEB' | 'FARMER_MOBILE'
   customerType: 'REGISTERED' | 'WALK_IN'; farmerProfileId: Uuid | null; customerName: string; customerPhone: string | null
   customerGroupId: Uuid | null; priceListId: Uuid | null
-  settlementType: 'FULL_PAYMENT' | 'CREDIT'; creditTermDays: number | null
+  settlementType: 'FULL_PAYMENT' | 'CREDIT' | 'COD'; creditTermDays: number | null
   fulfillmentType: 'PICKUP' | 'DELIVERY'
   deliveryAddress: { recipientName: string; recipientPhone: string; addressLine: string; ward: string | null; district: string | null
                      province: string; latitude: number | null; longitude: number | null } | null
@@ -40,10 +40,12 @@ export interface OrderResponse {
   version: number; items: OrderItemResponse[]
   /** Credit order: the season it belongs to (by confirmation day) and the due date it would get. Only an estimate until delivery. */
   originSeason?: { id: Uuid; code: string; name: string } | null; expectedDueDate?: string | null
+  creditPlan?: import('./creditPlansApi').OrderCreditPlan | null
 }
 
 export interface OrderItemRequest {
   storeProductId: Uuid; productPackagingId: Uuid; quantity: number; unitPrice?: Money | null; overrideReason?: string | null
+  discount?: { type: 'PERCENT' | 'AMOUNT'; value: number; reason: string } | null
 }
 
 export interface FefoLotSuggestion { 
@@ -58,6 +60,7 @@ export interface PaymentResponse {
   id: Uuid; paymentNumber: string; paymentContext: 'ORDER_PAYMENT' | 'DEBT_REPAYMENT'; paymentMethod: 'CASH' | 'PAYOS' | 'BANK_TRANSFER' | 'EXCHANGE_CREDIT'
   amount: Money; status: 'PENDING' | 'PAID' | 'FAILED' | 'CANCELLED' | 'PARTIALLY_REFUNDED' | 'REFUNDED'
   payerName: string | null; confirmedAt: string | null; initiatedAt: string
+  reference?: string | null; bankTransactionCode?: string | null
   currency: string; payerFarmerProfileId: Uuid | null; confirmationSource: 'STAFF' | 'PAYOS_WEBHOOK' | null
   confirmedBy: Uuid | null; checkoutUrl: string | null; providerOrderCode: number | null
   failedAt: string | null; cancelledAt: string | null; note: string | null; unallocatedAmount: Money

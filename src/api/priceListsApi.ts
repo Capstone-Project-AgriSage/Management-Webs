@@ -63,8 +63,8 @@ const withUtcDays = <T extends PriceListWriteRequest>(data: T): T => ({
 })
 
 export const priceListsApi = {
-  getPriceLists: (params: { status?: string; isWalkInDefault?: boolean; search?: string; page?: number; pageSize?: number } = {}) =>
-    api<PriceListPage>(`/api/price-lists${toQuery(params)}`),
+  getPriceLists: (params: { status?: string; isWalkInDefault?: boolean; search?: string; page?: number; pageSize?: number } = {}, signal?: AbortSignal) =>
+    api<PriceListPage>(`/api/price-lists${toQuery(params)}`, { signal }),
 
   create: (data: PriceListWriteRequest & { code: string }) =>
     api<PriceList>('/api/price-lists', { method: 'POST', body: JSON.stringify(withUtcDays(data)) }),

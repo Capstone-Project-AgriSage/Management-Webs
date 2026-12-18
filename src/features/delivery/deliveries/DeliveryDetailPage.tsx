@@ -1,3 +1,4 @@
+import { formatVnd } from '@/utils/money'
 import { useDetailBusy } from '@/hooks/useDetailBusy'
 import PermissionAction from '@/components/auth/PermissionAction'
 import { useState, useEffect, useMemo } from 'react'
@@ -14,11 +15,12 @@ import { formatAddress } from '@/utils/address'
 import {
   ATTEMPT_STATUS_LABEL,
   DELIVERY_STATUS_LABEL,
-  FAILURE_REASON_LABEL,
   formatDate,
   formatDateTime,
   labelOf,
+  ATTEMPT_REASON_LABEL,
 } from '@/utils/deliveryLabels'
+import { paymentLink } from '@/features/payments/paymentLink'
 import { prepareProofPhoto } from './proofPhoto'
 import { CompleteAttemptModal, ReportIncidentModal, carriedLines, type AttemptOutcome } from './AttemptModals'
 
@@ -77,6 +79,7 @@ export default function DeliveryDetailPage() {
     subtitle: delivery?.deliveryAddress?.recipientName || '',
   })
 
+  const [codUrl, setCodUrl] = useState<string | null>(null)
   const activeAttempt = delivery?.attempts.find((a) => a.status === 'IN_PROGRESS') ?? null
   // Memoised: the modals reset their inputs whenever this array changes.
   const lines = useMemo(() => (delivery && activeAttempt ? carriedLines(delivery.items, activeAttempt) : []), [delivery, activeAttempt])
@@ -114,7 +117,11 @@ export default function DeliveryDetailPage() {
       setDelivery(updated)
       setOutcome(null)
       showToast(
-        updated.status === 'DELIVERED'
+        request.failureReasonCode === 'EXCHANGE_REFUSED'
+          ? 'Đã ghi nhận không đổi hàng. Mang hàng mới về cửa hàng.'
+          : updated.status === 'DELIVERED' && delivery.exchange
+          ? `Đã đổi hàng xong (${updated.deliveryNumber}).`
+          : updated.status === 'DELIVERED'
           ? `Đã giao xong phiếu ${updated.deliveryNumber}.`
           : updated.status === 'PARTIALLY_DELIVERED'
             ? 'Đã ghi nhận giao một phần. Cửa hàng sẽ xuất phát lại phần còn lại.'
@@ -223,6 +230,17 @@ export default function DeliveryDetailPage() {
         </div>
       </Card>
 
+      {delivery.exchange && (
+        <Card className="space-y-2">
+          <h3 data-testid="exchange-card" className="font-label-sm text-label-sm uppercase text-on-surface-variant">Đổi hàng — hàng cũ cần nhận lại ({delivery.exchange.returnNumber})</h3>
+          <ul className="space-y-1 text-sm">
+            {delivery.exchange.oldItems.map((o, i) => <li key={i} className="flex justify-between gap-2"><span>{o.productName}</span><span className="tabular-nums shrink-0">{o.quantity} {o.packagingName}</span></li>)}
+          </ul>
+          <p className="text-xs text-on-surface-variant">Gọi video cho chủ cửa hàng hoặc nhân viên bán hàng để kiểm tra hàng cũ. Đạt hết thì giao hàng mới và nhận hàng cũ; có món không đạt thì không đổi và mang hàng mới về.</p>
+          {delivery.exchange.cashAtDoor > 0 && <p className="text-xs font-semibold text-amber-800">Khi đổi xong: đưa khách {formatVnd(delivery.exchange.cashAtDoor)} tiền mặt và lấy chữ ký.</p>}
+        </Card>
+      )}
+
       <Card className="space-y-2">
         <h3 className="font-label-sm text-label-sm uppercase text-on-surface-variant">Hàng cần giao</h3>
         <div className="divide-y divide-outline-variant/60">
@@ -246,6 +264,19 @@ export default function DeliveryDetailPage() {
         </div>
       </Card>
 
+      {delivery.payment && <Card className="space-y-2 text-sm">
+        <div className="flex justify-between"><strong>{delivery.payment.settlementType === 'COD' ? 'COD cần thu' : delivery.payment.settlementType === 'CREDIT' ? 'Mua chịu · Không thu tiền' : 'Thanh toán trước'}</strong><strong>{formatVnd(delivery.payment.amountToCollect)}</strong></div>
+        <p>Đã thanh toán: {formatVnd(delivery.payment.paidAmount)}</p>
+        {activeAttempt && delivery.payment.settlementType === 'COD' && delivery.payment.amountToCollect > 0 && <>
+          <button type="button" className="text-primary font-bold" onClick={async () => {
+            try { const result = await deliveriesApi.createCodPayment(delivery.id); setCodUrl(paymentLink(result.checkoutUrl)) }
+            catch (e) { handleApiError(e, 'Không tạo được thanh toán COD') }
+          }}>Khách chuyển khoản về cửa hàng qua payOS</button>
+          {codUrl && <a href={codUrl} target="_blank" rel="noreferrer" className="block underline text-primary">Mở liên kết thanh toán</a>}
+          <button type="button" onClick={fetchDelivery} className="block text-primary">Cập nhật kết quả xác minh thanh toán</button>
+        </>}
+      </Card>}
+
       {delivery.attempts.length > 0 && (
         <Card className="space-y-2">
           <h3 className="font-label-sm text-label-sm uppercase text-on-surface-variant">Lịch sử các lần giao</h3>
@@ -262,7 +293,7 @@ export default function DeliveryDetailPage() {
                   </div>
                   {attempt.receiverName && <p className="font-body-sm text-body-sm text-on-surface-variant mt-0.5">Người nhận: {attempt.receiverName}</p>}
                   {attempt.failureReasonCode && (
-                    <p className="font-body-sm text-body-sm text-error mt-0.5">{labelOf(FAILURE_REASON_LABEL, attempt.failureReasonCode)}</p>
+                    <p className="font-body-sm text-body-sm text-error mt-0.5">{labelOf(ATTEMPT_REASON_LABEL, attempt.failureReasonCode)}</p>
                   )}
                   {attempt.note && <p className="font-body-sm text-body-sm text-on-surface-variant mt-0.5">{attempt.note}</p>}
                   {attempt.proofImageUrl && (
@@ -308,17 +339,18 @@ export default function DeliveryDetailPage() {
             <Button variant="outline-danger" icon="close" className="flex-1" onClick={() => setOutcome('failed')} disabled={actionLoading}>
               Không giao được
             </Button>
-            <Button variant="outlined" icon="done_all" className="flex-1" onClick={() => setOutcome('partial')} disabled={actionLoading}>
-              Một phần
+            {/* A one-trip exchange goes all at once or not at all: its second choice is "not exchanged". */}
+            <Button variant="outlined" icon={delivery.exchange ? 'block' : 'done_all'} className="flex-1" onClick={() => setOutcome(delivery.exchange ? 'refused' : 'partial')} disabled={actionLoading}>
+              {delivery.exchange ? 'Không đổi hàng' : 'Một phần'}
             </Button>
-            <Button icon="check_circle" className="flex-1" onClick={() => setOutcome('full')} disabled={actionLoading}>
-              Giao hết
+            <Button icon={delivery.exchange ? 'swap_horiz' : 'check_circle'} className="flex-1" onClick={() => setOutcome('full')} disabled={actionLoading}>
+              {delivery.exchange ? 'Đã đổi hàng' : 'Giao hết'}
             </Button>
           </div>
         </StickyActionBar>
       )}
 
-      <PermissionAction codes={["DELIVERY_ATTEMPTS.COMPLETE"]}><CompleteAttemptModal outcome={outcome} lines={lines} loading={actionLoading} onClose={() => setOutcome(null)} onSubmit={handleComplete} cashRefund={delivery?.cashRefund} /></PermissionAction>
+      <PermissionAction codes={["DELIVERY_ATTEMPTS.COMPLETE"]}><CompleteAttemptModal outcome={outcome} lines={lines} loading={actionLoading} onClose={() => setOutcome(null)} onSubmit={handleComplete} cashRefund={delivery?.cashRefund} exchange={delivery?.exchange} codDue={delivery?.payment?.amountToCollect} /></PermissionAction>
       <PermissionAction codes={["DELIVERY_INCIDENTS.REPORT"]}><ReportIncidentModal open={incidentOpen} lines={lines} loading={actionLoading} onClose={() => setIncidentOpen(false)} onSubmit={handleReportIncident} /></PermissionAction>
     </div>
   )

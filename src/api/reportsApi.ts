@@ -49,7 +49,7 @@ export interface DebtBySeasonItem {
   /** A closed season shows the figures recorded when it closed. */
   isFrozen: boolean
   /** originated - collected - returned - reduced - cancelled = outstanding; carriedOver is the part now collected in a later season. */
-  origin: { originatedAmount: number; collectedAmount: number; returnedAmount: number; reducedAmount: number; cancelledAmount: number; carriedOverAmount: number; outstandingAmount: number; entryCount: number; customerCount: number }
+  origin: { originatedAmount: number; interestAmount?: number; collectedAmount: number; returnedAmount: number; reducedAmount: number; cancelledAmount: number; carriedOverAmount: number; outstandingAmount: number; entryCount: number; customerCount: number }
   collection: { carriedInAmount: number; toCollectAmount: number; openEntryCount: number }
 }
 

@@ -76,6 +76,7 @@ export const REFUND_STATUS_BADGE_CLASS: Record<RefundStatus, string> = {
 }
 
 export const REFUND_METHOD_LABEL: Record<RefundMethod, string> = {
+  EXCHANGE_CREDIT: 'Bù trừ đổi hàng',
   CASH: 'Tiền mặt',
   BANK_TRANSFER: 'Chuyển khoản',
   OTHER_EXTERNAL: 'Hình thức khác',

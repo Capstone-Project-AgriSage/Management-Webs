@@ -37,7 +37,7 @@ const page = await context.newPage()
 page.on('pageerror', error => errors.push(error.message))
 try {
   await page.goto(base + '/agent/inventory/movements')
-  await page.getByText('Không có phiếu kho nào.', { exact: true }).waitFor()
+  await page.getByText('Không có phiếu kho phù hợp.', { exact: true }).waitFor()
   await page.waitForTimeout(350) // initial connection snapshot has completed
   assert(sockets.length >= 1)
   state.movements = [{ id: 'm1', movementNumber: 'SM-REALTIME', movementType: 'STOCK_IN', status: 'POSTED', occurredAt: '2026-10-27T03:00:00Z', itemCount: 1 }]

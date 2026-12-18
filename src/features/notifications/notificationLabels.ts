@@ -33,7 +33,10 @@ export function notificationTime(value: string) {
 export function notificationTarget(item: NotificationItem, role: string | null): string | null {
   const data = item.data
   if (!data || typeof data.entityId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(data.entityId)) return null
-  if (role === 'delivery_staff') return data.entityType === 'DELIVERY' ? '/delivery/deliveries/' + data.entityId : null
+  if (role === 'delivery_staff') {
+    if (data.entityType === 'SALES_RETURN') return '/delivery/pickups'
+    return data.entityType === 'DELIVERY' ? '/delivery/deliveries/' + data.entityId : null
+  }
   const prefix = role === 'agent' ? '/agent' : role === 'sales_staff' ? '/sales' : null
   if (!prefix) return null
   switch (data.entityType) {

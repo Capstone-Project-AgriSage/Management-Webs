@@ -34,6 +34,7 @@ export default function StockDisposalsPage({ onChanged }: { onChanged: () => voi
   const [busy, setBusy] = useState(false)
   const manager = currentRole === 'agent' || currentRole === 'admin'
   const canWrite = has('STOCK_ADJUSTMENTS.CREATE')
+  const canSubmit = has('STOCK_DISPOSALS.CREATE')
   const canRead = has('INVENTORY.READ')
   const load = useCallback((signal: AbortSignal) => canRead
     ? stockDisposalsApi.list({ search: term.trim() || undefined, status: status || undefined, page, pageSize: 10 }, signal)
@@ -70,7 +71,7 @@ export default function StockDisposalsPage({ onChanged }: { onChanged: () => voi
         <td className="px-4 py-3 text-right"><RowActionsMenu triggerLabel={`Thao tác phiếu xuất hủy ${row.number}`} actions={[
           { label: 'Xem chi tiết', icon: 'visibility', onClick: () => setSelected(row) },
           ...(row.status === 'PENDING_CONFIRMATION' && manager && canWrite ? [{ label: 'Xác nhận đã xuất hủy', icon: 'check_circle', onClick: () => setDecision({ row, action: 'confirm' }) }] : []),
-          ...(row.status === 'PENDING_CONFIRMATION' && canWrite && (manager || row.createdBy === user?.id) ? [{ label: 'Hủy phiếu', icon: 'cancel', tone: 'danger' as const, onClick: () => setDecision({ row, action: 'cancel' }) }] : []),
+          ...(row.status === 'PENDING_CONFIRMATION' && canSubmit && (manager || row.createdBy === user?.id) ? [{ label: 'Hủy phiếu', icon: 'cancel', tone: 'danger' as const, onClick: () => setDecision({ row, action: 'cancel' }) }] : []),
         ]} /></td>
       </tr>)}</tbody>
     </table></div><ServerPagination page={page} pageSize={10} totalCount={data?.totalCount ?? 0} totalPages={data?.totalPages ?? 1} unitLabel="phiếu xuất hủy" onPageChange={setPage} /></div>

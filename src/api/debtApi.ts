@@ -1,3 +1,4 @@
+import { financialWrite } from './financialWrite'
 import { api, toQuery } from './client'
 import type { PagedResult } from './types'
 import type { CustomerReference, PaymentListItem } from './customersApi'
@@ -60,7 +61,33 @@ export interface DebtAccount {
 
 export type DebtEntryStatus = 'OPEN' | 'PARTIALLY_PAID' | 'PAID' | 'DISPUTED' | 'ADJUSTED' | 'CANCELLED' | string
 
+export interface DebtPrepayPreview {
+  entryId: string
+  amount: number
+  toInterest: number
+  toPrincipal: number
+  upcomingInterestBefore: number
+  upcomingInterestAfter: number
+  interestSaved: number
+}
+
+/** Interest and plan of a debt. The three outstanding parts add up to outstandingAmount. planType null: no interest. */
+export interface DebtInterestInfo {
+  planType: 'END_OF_MONTH' | 'INSTALLMENTS' | 'SEASON_END' | null
+  installmentNumber: number
+  installmentCount: number
+  principalOutstanding: number
+  interestOutstanding: number
+  overdueInterestOutstanding: number
+  /** All interest added so far, paid or not. */
+  interestAmount: number
+  overdueInterestAmount: number
+  /** Not owed yet: what this payment still gets by its due date when paid on time. */
+  upcomingInterest?: number
+}
+
 export interface DebtEntryListItem extends DebtEntrySeasonFields {
+  interest?: DebtInterestInfo | null
   id: string
   entryNumber: string
   farmerProfileId: string
@@ -70,6 +97,8 @@ export interface DebtEntryListItem extends DebtEntrySeasonFields {
   orderNumber: string | null
   originalAmount: number
   totalPaid: number
+  /** Returns, reductions and write-offs: originalAmount + interest = totalPaid + reducedAmount + outstandingAmount (absent on an older server). */
+  reducedAmount?: number
   outstandingAmount: number
   dueDate: string
   isOverdue: boolean
@@ -130,6 +159,7 @@ export interface DebtTransaction {
 }
 
 export interface DebtEntry extends DebtEntrySeasonFields {
+  interest?: DebtInterestInfo | null
   id: string
   entryNumber: string
   sourceType: string
@@ -140,6 +170,8 @@ export interface DebtEntry extends DebtEntrySeasonFields {
   prepaymentAppliedAmount: number
   originalAmount: number
   totalPaid: number
+  /** Returns, reductions and write-offs (absent on an older server). */
+  reducedAmount?: number
   outstandingAmount: number
   dueDate: string
   isOverdue: boolean
@@ -203,6 +235,10 @@ export interface DebtFollowUpRequest {
 export interface DebtFollowUpDashboard { windowDays: number; overdueCustomerCount: number; notContactedCount: number; brokenPromiseCount: number }
 
 export interface DebtDashboard {
+  /** The parts of totalOutstandingDebt. */
+  principalOutstanding?: number
+  interestOutstanding?: number
+  overdueInterestOutstanding?: number
   totalOutstandingDebt: number
   totalOverdueDebt: number
   collectedToday: number
@@ -247,6 +283,10 @@ export interface DebtEntryQuery {
   dueState?: DueState
   rolledOverOnly?: boolean
   needsDecision?: boolean
+  /** Only entries with money still owed. */
+  hasOutstanding?: boolean
+  /** Only entries collected outside any season ("Ngoài vụ mùa"); not with collectionSeasonId. */
+  withoutCollectionSeason?: boolean
   dueFrom?: string
   dueTo?: string
   sortBy?: DebtEntrySortBy
@@ -255,14 +295,70 @@ export interface DebtEntryQuery {
   pageSize?: number
 }
 
+export type DebtAccountQuery = { search?: string; hasOutstanding?: boolean; overdueOnly?: boolean; page?: number; pageSize?: number }
+
+/** Totals of every entry the filters select (paging ignored): originalAmount = totalPaid + reducedAmount + outstandingAmount. */
+export interface DebtEntryListSummary {
+  count: number
+  originalAmount: number
+  totalPaid: number
+  reducedAmount: number
+  outstandingAmount: number
+  overdueAmount: number
+  interestAmount?: number
+  overdueInterestAmount?: number
+  principalOutstanding?: number
+  interestOutstanding?: number
+  overdueInterestOutstanding?: number
+}
+
+export interface DebtAccountListSummary { count: number; currentBalance: number; overdueAmount: number }
+
+const entryQuery = (q: DebtEntryQuery) => ({
+  FarmerProfileId: q.farmerProfileId,
+  OrderId: q.orderId,
+  Status: q.status,
+  Search: q.search,
+  OverdueOnly: q.overdueOnly,
+  OriginSeasonId: q.originSeasonId,
+  CollectionSeasonId: q.collectionSeasonId,
+  DueState: q.dueState,
+  RolledOverOnly: q.rolledOverOnly,
+  NeedsDecision: q.needsDecision,
+  HasOutstanding: q.hasOutstanding,
+  WithoutCollectionSeason: q.withoutCollectionSeason,
+  DueFrom: q.dueFrom,
+  DueTo: q.dueTo,
+})
+const accountQuery = (q: DebtAccountQuery) => ({ Search: q.search, HasOutstanding: q.hasOutstanding, OverdueOnly: q.overdueOnly })
+
+/** A farmer's request to extend one debt entry. Answering yes is the rollover (or a new due date) itself; no is rejectExtension. */
+export interface DebtExtensionRequest {
+  id: string
+  debtEntryId: string
+  entryNumber: string
+  farmerProfileId: string
+  farmerName: string
+  outstandingAmount: number
+  dueDate: string
+  reasonCode: string
+  note: string
+  /** CLOSED: nothing was owed any more (paid, returned, reduced or written off), so the request closed by itself. */
+  status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'CLOSED'
+  requestedAt: string
+  decidedAt: string | null
+  decisionNote: string | null
+}
+
 const entry = (id: string) => `/api/debt-entries/${id}`
 const post = <T>(path: string, body: unknown) => api<T>(path, { method: 'POST', body: JSON.stringify(body) })
 
 export const debtApi = {
-  getDebtAccounts: (q: { search?: string; hasOutstanding?: boolean; overdueOnly?: boolean; page?: number; pageSize?: number } = {}) =>
-    api<PagedResult<DebtAccountListItem>>(
-      `/api/debt-accounts${toQuery({ Search: q.search, HasOutstanding: q.hasOutstanding, OverdueOnly: q.overdueOnly, Page: q.page, PageSize: q.pageSize })}`,
-    ),
+  getDebtAccounts: (q: DebtAccountQuery = {}) =>
+    api<PagedResult<DebtAccountListItem>>(`/api/debt-accounts${toQuery({ ...accountQuery(q), Page: q.page, PageSize: q.pageSize })}`),
+  /** Totals of the whole filtered customer list ("Tổng theo bộ lọc"). */
+  getDebtAccountsSummary: (q: DebtAccountQuery = {}) =>
+    api<DebtAccountListSummary>(`/api/debt-accounts/summary${toQuery(accountQuery(q))}`),
 
   getCustomerDebt: (farmerProfileId: string) => api<DebtAccount>(`/api/customers/${farmerProfileId}/debt`),
 
@@ -273,25 +369,11 @@ export const debtApi = {
 
   getEntries: (q: DebtEntryQuery = {}) =>
     api<PagedResult<DebtEntryListItem>>(
-      `/api/debt-entries${toQuery({
-        FarmerProfileId: q.farmerProfileId,
-        OrderId: q.orderId,
-        Status: q.status,
-        Search: q.search,
-        OverdueOnly: q.overdueOnly,
-        OriginSeasonId: q.originSeasonId,
-        CollectionSeasonId: q.collectionSeasonId,
-        DueState: q.dueState,
-        RolledOverOnly: q.rolledOverOnly,
-        NeedsDecision: q.needsDecision,
-        DueFrom: q.dueFrom,
-        DueTo: q.dueTo,
-        SortBy: q.sortBy,
-        Descending: q.descending,
-        Page: q.page,
-        PageSize: q.pageSize,
-      })}`,
+      `/api/debt-entries${toQuery({ ...entryQuery(q), SortBy: q.sortBy, Descending: q.descending, Page: q.page, PageSize: q.pageSize })}`,
     ),
+  /** Totals of the whole filtered entry list ("Tổng theo bộ lọc"). */
+  getEntriesSummary: (q: DebtEntryQuery = {}) =>
+    api<DebtEntryListSummary>(`/api/debt-entries/summary${toQuery(entryQuery(q))}`),
 
   getEntry: (id: string) => api<DebtEntry>(entry(id)),
   getEntryPayments: (id: string) => api<PaymentListItem[]>(`${entry(id)}/payments`),
@@ -311,15 +393,31 @@ export const debtApi = {
   /** Staff once (DEBT.ROLLOVER), the owner without limit. 403 = staff out of rollovers, 422 = rule broken (e.g. total extension). */
   rollover: (id: string, data: RolloverRequest) => post<DebtEntry>(`${entry(id)}/rollover`, data),
 
+  /** DEBT.READ: requests to extend a debt, newest first (at most 200). */
+  getExtensionRequests: (params: { status?: 'PENDING' | 'APPROVED' | 'REJECTED'; debtEntryId?: string } = {}) =>
+    api<DebtExtensionRequest[]>(`/api/debt/extension-requests${toQuery(params)}`),
+  /** DEBT.ROLLOVER: says no to a request; the note is the reason the farmer reads. */
+  rejectExtension: (requestId: string, note: string) =>
+    post<DebtExtensionRequest>(`/api/debt/extension-requests/${requestId}/reject`, { note }),
+
   /** Manage: amount > 0 is the amount to REDUCE (≤ outstanding). */
   adjust: (id: string, amount: number, reason: string, reasonCode: DebtReasonCode) =>
-    post<DebtEntry>(`${entry(id)}/adjust`, { amount, reason, reasonCode }),
+    financialWrite<DebtEntry>(`${entry(id)}/adjust`, { amount, reason, reasonCode }),
+  /** Owner: takes off interest only, at most the interest and late interest still owed (422 MORE_THAN_INTEREST). */
+  waiveInterest: (id: string, amount: number, reason: string, reasonCode: DebtReasonCode) =>
+    financialWrite<DebtEntry>(`${entry(id)}/waive-interest`, { amount, reason, reasonCode }),
+  /** Owner: moves every unpaid payment of an instalment purchase 1–3 months later; hardship reason codes only.
+   * chargeInterest false = no monthly interest for the added months. */
+  reschedule: (id: string, data: { months: number; chargeInterest: boolean; reason: string; reasonCode: DebtReasonCode }) =>
+    post<DebtEntry>(`${entry(id)}/reschedule`, data),
+  /** What paying `amount` on this debt today does: interest first, then principal, and the upcoming interest it saves. */
+  getPrepayPreview: (id: string, amount: number) => api<DebtPrepayPreview>(`${entry(id)}/prepay-preview${toQuery({ amount })}`),
   /** Manage: writes off the full outstanding. */
   cancel: (id: string, reason: string, reasonCode: DebtReasonCode) => post<DebtEntry>(`${entry(id)}/cancel`, { reason, reasonCode }),
   /** Manage: the only way to increase receivable by hand. */
   /** With cropSeasonId the debt belongs to that season and dueDate may be left out (it takes the season's due date); without a season dueDate is required. */
   createManualEntry: (farmerProfileId: string, data: { amount: number; dueDate?: string; reason: string; cropSeasonId?: string }) =>
-    post<DebtEntry>(`/api/customers/${farmerProfileId}/debt/manual-entries`, data),
+    financialWrite<DebtEntry>(`/api/customers/${farmerProfileId}/debt/manual-entries`, data),
 
   /** Manage. */
   getDashboard: (signal?: AbortSignal) => api<DebtDashboard>('/api/debt-entries/dashboard', { signal }),

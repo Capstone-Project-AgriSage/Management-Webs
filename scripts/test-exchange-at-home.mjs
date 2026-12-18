@@ -79,18 +79,18 @@ await check('the store assigns the pickup of an exchange at home and sees the re
   await context.close()
 })
 
-await check('a bank transfer refund needs the screenshot and the reference, and no lots are picked', async () => {
+await check('a bank transfer refund requires proof and accepts an optional bank reference, and no lots are picked', async () => {
   const { context, page, state } = await fixture({ role: 'STORE_OWNER', permissions: OWNER }, exchange({ status: 'READY_TO_COMPLETE', difference: -1000000, return: { ...exchange().return, status: 'INSPECTED' } }))
   await page.goto(`${base}/agent/exchanges/ex-1`)
   await page.getByRole('button', { name: 'Quyết toán và giao hàng mới' }).click()
   const dialog = page.getByRole('dialog').last()
-  await dialog.getByText('Cần ảnh chuyển khoản và mã giao dịch trước khi xác nhận.').waitFor()
+  await dialog.getByText('Cần ảnh chuyển khoản trước khi xác nhận. Mã giao dịch không bắt buộc.').waitFor()
   assert.equal(await page.getByText('Xác nhận lô thực tế giao khách').count(), 0)
   const confirm = dialog.getByRole('button', { name: 'Xác nhận' })
   assert.equal(await confirm.isDisabled(), true)
   await dialog.getByLabel('Ảnh chuyển khoản').setInputFiles({ name: 'ck.png', mimeType: 'image/png', buffer: Buffer.from([0x89, 0x50, 0x4e, 0x47]) })
   await dialog.getByText('Đã đính kèm: ck.png').waitFor()
-  assert.equal(await confirm.isDisabled(), true)
+  assert.equal(await confirm.isEnabled(), true, 'Proof is required, settlementReference is optional for bank refunds')
   await dialog.getByLabel('Mã giao dịch chuyển khoản').fill('FT2612020001')
   await confirm.click()
   await page.getByText('Hoàn tất đổi hàng').first().waitFor({ state: 'detached' }).catch(() => {})

@@ -9,10 +9,13 @@ export interface DeliveryLotRequest {
 export interface DeliveryItemRequest {
   orderItemId: Uuid
   plannedQuantity: number
+  lots?: { inventoryLotId: string; baseQuantity: number }[]
 }
 
 export interface CreateDeliveryRequest {
   orderId: Uuid
+  assignedToUserId?: Uuid
+  operationKey?: string
   items: DeliveryItemRequest[]
   /** null = the order's own address. */
   deliveryAddress?: DeliveryAddressResponse | null
@@ -88,7 +91,7 @@ export interface DeliveryAttempt {
   completedAt: string | null
   receiverName: string | null
   proofImageUrl: string | null
-  failureReasonCode: FailureReason | null
+  failureReasonCode: FailureReason | 'EXCHANGE_REFUSED' | null
   note: string | null
   saleStockMovementId: string | null
   items: DeliveryAttemptItem[]
@@ -96,6 +99,9 @@ export interface DeliveryAttempt {
 
 /** GET /api/deliveries/{id} — the full delivery with lines, lots and attempts. */
 export interface DeliveryResponse {
+  issueStockMovementId?: string | null
+  stockReturnedAt?: string | null
+  payment?: { settlementType: 'FULL_PAYMENT' | 'CREDIT' | 'COD'; orderTotal: number; paidAmount: number; deliveryValue: number; amountToCollect: number; cashCollected: number; cashRemitted: number } | null
   id: Uuid
   deliveryNumber: string
   orderId: Uuid
@@ -116,6 +122,16 @@ export interface DeliveryResponse {
   attempts: DeliveryAttempt[]
   /** Cash the driver hands over with the replacement of an exchange at home (EXCHANGES.md). */
   cashRefund?: { refundId: Uuid; refundNumber: string; amount: number; status: string } | null
+  /** One-trip exchange at home (EXCHANGES.md, 2026-12-07): the old goods to take back, cash due and who can decide. */
+  exchange?: DeliveryExchange | null
+}
+
+export interface DeliveryExchange {
+  exchangeId: Uuid
+  returnNumber: string
+  oldItems: { productName: string; packagingName: string; quantity: number }[]
+  cashAtDoor: number
+  deciders: { userId: Uuid; fullName: string; role: 'STORE_OWNER' | 'SALES_STAFF' }[]
 }
 
 /** Row of GET /api/deliveries — summary only; open the detail for lines and address. */
@@ -155,14 +171,17 @@ export interface DeliveryIncident {
 }
 
 export interface CompleteAttemptRequest {
+  codCashCollected?: number
   items?: { allocationId: string; deliveredBaseQuantity: number }[]
   receiverName?: string | null
   proofImageUrl?: string | null
-  failureReasonCode?: FailureReason | null
+  failureReasonCode?: FailureReason | 'EXCHANGE_REFUSED' | null
   note?: string | null
   /** Required while the delivery carries a PENDING cash refund and goods are handed over. */
   cashHandedOver?: boolean | null
   signatureImageUrl?: string | null
+  /** One-trip exchange: the store owner or sales staff member who checked the old goods on the video call. */
+  exchangeDecidedBy?: string | null
 }
 
 export interface CreateIncidentRequest {
@@ -224,6 +243,10 @@ export interface WriteOffIncidentRequest {
 }
 
 export const deliveriesApi = {
+  getDrivers: () => api<StaffRef[]>('/api/deliveries/drivers'),
+  updateSchedule: (id: string, data: { scheduledAt?: string | null; note?: string | null }) => api<DeliveryResponse>(`/api/deliveries/${id}/schedule`, { method: 'PUT', body: JSON.stringify(data) }),
+  receiveRemainder: (id: string, reason: string) => api<DeliveryResponse>(`/api/deliveries/${id}/receive-remainder`, { method: 'POST', body: JSON.stringify({ reason, receivedAll: true }) }),
+  createCodPayment: (id: string) => api<import('./paymentsApi').PayOsPaymentResponse>(`/api/deliveries/${id}/cod-payment`, { method: 'POST' }),
   create: (data: CreateDeliveryRequest) => {
     return api<DeliveryResponse>('/api/deliveries', {
       method: 'POST',

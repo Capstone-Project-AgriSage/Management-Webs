@@ -2,6 +2,7 @@ import { useEffect, type ReactNode } from 'react'
 import { useLocation, useMatches } from 'react-router-dom'
 import { usePermission } from '@/context/PermissionContext'
 import { inventoryPlanningPath, inventoryPlanningSections } from '@/features/agent/inventory/inventoryPlanningNavigation'
+import { canViewDebtTab, debtTabs } from '@/features/debts/debtNavigation'
 const routes: [RegExp, string[]][] = [
   [/^\/$|^\/(agent|sales|delivery)$|^\/notifications$|\/settings$/, []],
   // AI diagnosis queue and case pages (the API additionally needs the member's review right to decide a case).
@@ -19,6 +20,8 @@ const routes: [RegExp, string[]][] = [
   [/^\/admin\/audit-logs|\/activity-log$/, ['AUDIT.READ']],
   // Simulated SMS with their codes ("Tin nhắn hệ thống"): Admin only, not delegable.
   [/^\/admin\/system-messages/, ['SYSTEM_MESSAGES.READ']],
+  // The store's details: Admin page; the Store Owner and Sales Staff see the same panel inside "Cài đặt".
+  [/^\/admin\/store(?:\/|$)/, ['STORE.READ']],
   [/^\/admin\/credit-config/, ['CUSTOMER_GROUPS.READ', 'CREDIT_TIERS.READ']],
   [/\/(admin|agent)\/articles(?:\/|$)/, ['ARTICLES.READ']],
   [/\/contact-requests(?:\/|$)/, ['CONTACT_REQUESTS.READ']],
@@ -42,6 +45,7 @@ const routes: [RegExp, string[]][] = [
   [/\/inventory\/replenishment/, ['REPLENISHMENT.READ']],
   [/\/inventory\/seasonal-rules/, ['SEASONAL_RULES.READ']],
   [/\/inventory/, ['INVENTORY.READ']],
+  [/^\/delivery\/pickups(?:\/|$)/, ['RETURN_PICKUPS.READ']],
   [/\/deliveries/, ['DELIVERIES.READ']],
   [/\/purchases\/suppliers/, ['SUPPLIERS.READ']],
   [/\/purchases\/receipts/, ['GOODS_RECEIPTS.READ']],
@@ -57,6 +61,7 @@ const routes: [RegExp, string[]][] = [
 export function routePermissions(path: string): string[] | null { return routes.find(([pattern]) => pattern.test(path))?.[1] ?? null }
 export function canAccessRoute(path: string, has: (code: string) => boolean): boolean {
   const [pathname, search = ''] = path.split('?')
+  if (/^\/(agent|sales)\/debts\/?$/.test(pathname)) return debtTabs.some(tab => canViewDebtTab(tab, has))
   const section = new URLSearchParams(search).get('section')
   if (pathname.replace(/\/$/, '') === '/agent/inventory' && section === 'alerts') {
     return has('INVENTORY.READ') || has('REPORTS.READ')

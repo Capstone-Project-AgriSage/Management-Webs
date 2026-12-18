@@ -1,4 +1,8 @@
-import type { ReceiptStatus } from '@/api/goodsReceiptsApi'
+import type { ReceiptStatus, ReturnProgress } from '@/api/goodsReceiptsApi'
+
+export const RETURN_PROGRESS_LABEL: Record<ReturnProgress, string> = {
+  WAITING: 'Chờ giao bù', PARTIAL: 'Giao bù một phần', COMPLETED: 'Hoàn thành', RETURNED: 'Đã trả, không giao bù',
+}
 
 export const RECEIPT_STATUS_LABEL: Record<ReceiptStatus, string> = {
   DRAFT: 'Nháp',
@@ -57,6 +61,8 @@ const IMPORT_COLUMN_LABEL: Record<string, string> = {
   LotNumber: 'Số lô nhà sản xuất',
   ExpiryDate: 'Hạn dùng',
   ManufactureDate: 'Ngày sản xuất',
+  RejectedQuantity: 'Số lượng lỗi / hỏng',
+  QualityNote: 'Ghi chú chất lượng',
 }
 
 /** Known server messages of the Excel check (and of manual receiving) in Vietnamese; unknown ones stay as the server wrote them. */
@@ -102,8 +108,8 @@ export function translateImportMessage(message: string): string {
   if (prefixed) return `${importColumnLabel(prefixed[1])}: ${translateImportMessage(prefixed[2])}`
   const duplicateRow = message.match(/^Duplicate of Excel row (\d+)\.$/)
   if (duplicateRow) return `Trùng dữ liệu với dòng Excel ${duplicateRow[1]}.`
-  const duplicateInvoice = message.match(/^Supplier invoice is already used by receipt ([\w-]+)\.$/)
-  if (duplicateInvoice) return `Số hóa đơn đã được nhà cung cấp sử dụng trên phiếu ${duplicateInvoice[1]}.`
+  const duplicateInvoice = message.match(/^Supplier (?:invoice|invoice or delivery reference|invoice and delivery reference) (?:is|are) already used by receipt ([\w-]+)\.$/)
+  if (duplicateInvoice) return `Hóa đơn hoặc chứng từ giao hàng đã được sử dụng trên phiếu ${duplicateInvoice[1]}.`
   return IMPORT_MESSAGES.find(([re]) => re.test(message))?.[1] ?? message
 }
 

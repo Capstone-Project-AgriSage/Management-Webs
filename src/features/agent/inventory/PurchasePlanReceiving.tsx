@@ -40,7 +40,7 @@ export default function PurchasePlanReceiving({ plan }: { plan: PurchasePlan }) 
 
   return <>
     <section className={panel}>
-      <h4 className="font-semibold">Tiến độ theo sản phẩm</h4>
+      <h4 className="font-semibold">Tiến độ nhận hàng</h4>
       <ul className="divide-y divide-outline-variant">
         {plan.lines.map(line => <li key={line.storeProductId} className="space-y-2 py-3 first:pt-0 last:pb-0">
           <div><p className="font-medium">{line.productName}</p><p className="text-xs text-on-surface-variant">{line.sku}</p><PackagingDescription packaging={line.displayPackaging} baseUnit={line.baseUnit} /></div>
@@ -55,7 +55,7 @@ export default function PurchasePlanReceiving({ plan }: { plan: PurchasePlan }) 
     </section>
     <section className={panel}>
       <h4 className="font-semibold">Các đợt nhận hàng</h4>
-      {plan.receipts.length === 0 ? <p className="text-sm text-on-surface-variant">Chưa có phiếu nhận.</p> :
+      {plan.receipts.length === 0 ? <p className="flex items-center justify-center gap-2 py-3 text-sm text-on-surface-variant"><Package size={16} aria-hidden="true" />Chưa có đợt nhận hàng</p> :
         <ol className="space-y-3">
           {plan.receipts.map((receipt, index) => {
             const cumulative = progress.get(receipt.id)

@@ -67,13 +67,18 @@ interface PackagingEditorProps {
   rowErrors: Record<number, string>
   tableError?: string
   onChange: (rows: PackagingDraft[]) => void
+  /** Offers "Thêm đơn vị…" at the end of every unit list; receives the index of the row it was picked in. */
+  onAddUnit?: (rowIndex: number) => void
 }
+
+/** Value of the last option of a unit list: it opens the add-unit dialog and never becomes a row's unit. */
+const ADD_UNIT = '__add-unit__'
 
 const cell =
   'w-full h-9 px-2 rounded-lg border border-slate-200 text-sm text-slate-900 placeholder:text-slate-400 focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 disabled:bg-slate-100'
 
 /** Packagings of a new product: the base unit first, then the bigger packs (bag, box...) with how many base units each holds. */
-export default function PackagingEditor({ rows, units, rowErrors, tableError, onChange }: PackagingEditorProps) {
+export default function PackagingEditor({ rows, units, rowErrors, tableError, onChange, onAddUnit }: PackagingEditorProps) {
   const patch = (index: number, change: Partial<PackagingDraft>) => onChange(rows.map((r, i) => (i === index ? { ...r, ...change } : r)))
 
   const makeBase = (index: number) =>
@@ -103,7 +108,12 @@ export default function PackagingEditor({ rows, units, rowErrors, tableError, on
       {rows.map((r, i) => (
         <div key={r.key} className="space-y-1">
           <div className="grid grid-cols-2 sm:grid-cols-[1.2fr_1.3fr_80px_52px_44px_44px_1fr_32px] gap-2 items-center">
-            <Select aria-label={`Đơn vị dòng ${i + 1}`} className={cell} value={r.unitId} onChange={(e) => patch(i, { unitId: e.target.value })}>
+            <Select
+              aria-label={`Đơn vị dòng ${i + 1}`}
+              className={cell}
+              value={r.unitId}
+              onChange={(e) => (e.target.value === ADD_UNIT ? onAddUnit?.(i) : patch(i, { unitId: e.target.value }))}
+            >
               <option value="">Chọn đơn vị</option>
               {units.map((u) => (
                 <option key={u.id} value={u.id} disabled={used.has(u.id) && u.id !== r.unitId}>
@@ -111,6 +121,7 @@ export default function PackagingEditor({ rows, units, rowErrors, tableError, on
                   {u.symbol ? ` (${u.symbol})` : ''}
                 </option>
               ))}
+              {onAddUnit && <option value={ADD_UNIT}>+ Thêm đơn vị…</option>}
             </Select>
             <input aria-label={`Tên quy cách dòng ${i + 1}`} className={cell} placeholder="VD: Bao 50 kg" value={r.packagingName} maxLength={150} onChange={(e) => patch(i, { packagingName: e.target.value })} />
             <input

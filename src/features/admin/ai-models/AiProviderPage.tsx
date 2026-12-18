@@ -35,7 +35,7 @@ const formOf = (s: AiProviderSettings): Form => ({ modelId: s.modelId, timeoutSe
 const input = 'w-full h-10 px-3 rounded-lg border border-slate-200 text-sm text-slate-900 focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 disabled:bg-slate-50 disabled:text-slate-500'
 
 export default function AiProviderPage() {
-  usePageHeader({ title: 'Nhà cung cấp AI', subtitle: 'Model AI chẩn đoán ảnh theo cây trồng và API key của từng nhà cung cấp' })
+  usePageHeader({ title: 'Nhà cung cấp AI', subtitle: 'Mô hình AI chẩn đoán ảnh theo cây trồng và API key của từng nhà cung cấp' })
   const [params, setParams] = useSearchParams()
   const provider: AiProvider = params.get('provider')?.toUpperCase() === 'GOOGLE' ? 'GOOGLE' : 'ANTHROPIC'
   return (

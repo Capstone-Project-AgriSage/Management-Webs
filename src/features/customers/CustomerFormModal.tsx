@@ -255,7 +255,7 @@ export default function CustomerFormModal({ open, customer, groups, tiers, onClo
                     </Select>
                   </Field>
                   <Field label="Hạn mức (đ)" error={errors.creditLimit}>
-                    <input className={inputClassName} type="number" min={0} max={MAX_CREDIT_LIMIT} value={v.creditLimit} onChange={(e) => set('creditLimit', e.target.value)} placeholder="Mặc định theo hạng" />
+                    <input className={inputClassName} type="number" min={0} step="0.01" max={MAX_CREDIT_LIMIT} value={v.creditLimit} onChange={(e) => set('creditLimit', e.target.value)} placeholder="Mặc định theo hạng" />
                     {/* The amount written out while typing (an extra zero shows at once), or the maximum when the field is empty. */}
                     {!errors.creditLimit && <span className="block text-xs font-medium tabular-nums text-slate-600">{creditLimitPreview(v.creditLimit) ?? `Tối đa ${formatVnd(MAX_CREDIT_LIMIT)}.`}</span>}
                   </Field>

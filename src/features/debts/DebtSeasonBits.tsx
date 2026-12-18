@@ -35,8 +35,8 @@ export function SeasonPair({ entry }: { entry: Pick<DebtEntrySeasonFields, 'orig
   if (!origin && !collecting) return <span className="text-slate-400">Ngoài vụ mùa</span>
   return (
     <div className="text-xs leading-5">
-      <div><span className="text-slate-500">Phát sinh: </span><span className="font-medium text-slate-800">{origin?.code ?? '—'}</span></div>
-      <div><span className="text-slate-500">Đang thu: </span><span className="font-medium text-slate-800">{collecting?.code ?? '—'}</span></div>
+      <div><span className="text-slate-500">Phát sinh: </span><span className="font-medium text-slate-800" title={origin?.code}>{origin?.name ?? '—'}</span></div>
+      <div><span className="text-slate-500">Đang thu: </span><span className="font-medium text-slate-800" title={collecting?.code}>{collecting?.name ?? '—'}</span></div>
     </div>
   )
 }
@@ -59,7 +59,7 @@ export function DebtGroupCards({ groups }: { groups: DebtCollectionGroup[] }) {
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
                 <p className="text-xs text-slate-500">{group.collectionSeason ? 'Đang thu trong vụ' : 'Thu theo kỳ hạn'}</p>
-                <p className="truncate text-sm font-semibold text-slate-900">{group.collectionSeason?.name ?? 'Khoản nợ ngoài vụ mùa'}</p>
+                <p className="text-sm font-semibold text-slate-900">{group.collectionSeason?.name ?? 'Khoản nợ ngoài vụ mùa'}</p>
               </div>
               <DueStateBadge state={group.dueState} />
             </div>

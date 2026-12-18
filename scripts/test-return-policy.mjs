@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict'
 import { pathToFileURL } from 'node:url'
 // The store's return policy on the staff return form (FLOW_4 §6, 2026-12-03): whole selling units per product over
-// its lots, the deadline per lot, the store's reason when the 30 days are over. Mocked API.
+// its lots, the deadline per lot, the store's reason when the 7 days are over. Mocked API.
 const { chromium } = await import(process.env.RETURNS_PLAYWRIGHT_MODULE ? pathToFileURL(process.env.RETURNS_PLAYWRIGHT_MODULE).href : 'playwright')
 const browser = await chromium.launch({ headless: true, channel: process.env.RETURNS_BROWSER_CHANNEL || 'msedge' })
 const base = process.env.RETURNS_TEST_URL || 'http://127.0.0.1:5177'
 const id = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 const orderId = id(1), itemId = id(2), productId = id(3)
-const closedReason = 'Đã quá 30 ngày kể từ ngày nhận hàng nên đơn này không còn đổi hoặc trả được (chính sách đổi trả của cửa hàng).'
+const closedReason = 'Đã quá 7 ngày kể từ ngày nhận hàng nên đơn này không còn đổi hoặc trả được (chính sách đổi trả của cửa hàng).'
 const source = (n, qty, extra = {}) => ({ deliveryItemId: null, deliveryItemLotAllocationId: null, originalStockMovementItemId: id(40 + n), inventoryLotId: id(20 + n), lotNumber: `LOT-${n}`, expiryDate: null,
   fulfilledBaseQuantity: qty, alreadyReturnedBaseQuantity: 0, returnableBaseQuantity: qty, unitPrice: 250000, conversionToBase: 25, originalCogsUnitCost: 9000, returnDeadline: '2026-12-31', ...extra })
 const returnable = { orderId, orderNumber: 'DH-01', fulfillmentType: 'PICKUP', items: [{ orderItemId: itemId, sku: 'NPK', productName: 'Phân NPK', fulfilledBaseQuantity: 50, alreadyReturnedBaseQuantity: 0, returnableBaseQuantity: 50, unitPrice: 250000, conversionToBase: 25, returnDeadline: '2026-12-31', sources: [source(1, 30), source(2, 20)] }] }
@@ -35,7 +35,7 @@ async function fixture(answer = returnable) {
   })
   const page = await context.newPage(); page.on('pageerror', e => state.errors.push(e.message))
   await page.goto(`${base}/agent/returns/new?orderId=${orderId}`)
-  await page.getByText('Chính sách cửa hàng: trả trong 30 ngày', { exact: false }).waitFor({ timeout: 15000 })
+  await page.getByText('Chính sách cửa hàng: trả trong 7 ngày', { exact: false }).waitFor({ timeout: 15000 })
   return { context, page, state }
 }
 const qty = (page, n) => page.getByRole('row').filter({ hasText: `LOT-${n}` }).getByRole('spinbutton')
@@ -65,7 +65,7 @@ try {
     const f = await fixture(closed)
     await f.page.getByTestId('return-blocked').filter({ hasText: closedReason }).waitFor()
     await f.page.getByText('Hết hạn trả 01/11/2026').first().waitFor()
-    pass('past 30 days: the store reason and the passed deadline are shown')
+    pass('past 7 days: the store reason and the passed deadline are shown')
     await f.context.close()
   }
   console.log(`Passed ${checks} return policy checks.`)

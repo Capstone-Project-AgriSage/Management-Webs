@@ -1,3 +1,4 @@
+import { lockPageScroll } from '../ui/scrollLock'
 import { canAccessRoute } from '@/components/auth/PermissionRoute';
 import { usePermission } from '@/context/PermissionContext';
 import { NavLink } from 'react-router-dom';
@@ -37,7 +38,7 @@ function useNavConfig() {
   if (currentRole === 'admin') {
     const items: NavItem[] = [
       { label: 'Tổng quan hệ thống', to: '/', icon: 'monitoring', iconTone: 'primary' },
-      { label: 'Cấu hình Tín dụng', to: '/admin/credit-config', icon: 'credit_score' },
+      { label: 'Cấu hình tín dụng', to: '/admin/credit-config', icon: 'credit_score' },
       { label: 'Quản lý tài khoản', to: '/admin/accounts', icon: 'group' },
       { label: 'Hóa đơn bán hàng', to: '/agent/invoices', icon: 'receipt' },
       { label: 'Đổi hàng', to: '/agent/exchanges', icon: 'swap_horiz' },
@@ -50,14 +51,15 @@ function useNavConfig() {
       { label: 'Phiếu nhập hàng', to: '/agent/purchases/receipts', icon: 'shopping_cart' },
       inventoryPlanningItem,
       { label: 'Hoạt chất', to: '/admin/products/ingredients', icon: 'science' },
-      { label: 'AI Models', to: '/admin/ai/models', icon: 'model_training' },
-      { label: 'AI Policy', to: '/admin/ai/policies', icon: 'settings_suggest' },
+      { label: 'Mô hình AI', to: '/admin/ai/models', icon: 'model_training' },
+      { label: 'Chính sách AI', to: '/admin/ai/policies', icon: 'settings_suggest' },
       { label: 'Nhà cung cấp AI', to: '/admin/ai/provider', icon: 'key' },
       { label: 'Vấn đề & cách xử lý', to: '/admin/diseases', icon: 'healing' },
       { label: 'Thông báo', to: '/admin/notifications', icon: 'notifications' },
-      { label: 'Bài viết & Tin tức', to: '/admin/articles', icon: 'article' },
+      { label: 'Bài viết & tin tức', to: '/admin/articles', icon: 'article' },
       { label: 'Yêu cầu liên hệ', to: '/admin/contact-requests', icon: 'support_agent' },
       { label: 'Nhật ký', to: '/admin/audit-logs', icon: 'manage_search' },
+      { label: 'Thông tin cửa hàng', to: '/admin/store', icon: 'storefront' },
       { label: 'Tin nhắn hệ thống', to: '/admin/system-messages', icon: 'sms' },
     ]
     return { groups: [{ title: '', items }], brandIcon: 'shield_person', brandLabel: 'ADMIN', hubLabel: undefined }
@@ -83,7 +85,7 @@ function useNavConfig() {
         ]
       },
       {
-        title: 'Quản lý kho & Sản phẩm',
+        title: 'Quản lý kho & sản phẩm',
         items: [
           { label: 'Sản phẩm', to: '/agent/products', icon: 'category' },
           { label: 'Danh mục sản phẩm', to: '/agent/products/categories', icon: 'account_tree' },
@@ -96,26 +98,25 @@ function useNavConfig() {
         ]
       },
       {
-        title: 'Mua hàng & Công nợ',
+        title: 'Mua hàng & công nợ',
         items: [
           { label: 'Nhà cung cấp', to: '/agent/purchases/suppliers', icon: 'storefront' },
           { label: 'Phiếu nhập hàng', to: '/agent/purchases/receipts', icon: 'shopping_cart' },
           { label: 'Công nợ', to: '/agent/debts', icon: 'pending_actions' },
           { label: 'Vụ mùa', to: '/agent/crop-seasons', icon: 'agriculture' },
-          { label: 'Chính sách công nợ', to: '/agent/debt-policy', icon: 'rule' },
           { label: 'Nhóm khách & tín dụng', to: '/agent/credit-config', icon: 'credit_score' },
           { label: 'Bảng giá', to: '/agent/price-lists', icon: 'price_change' },
         ]
       },
       {
-        title: 'Cộng đồng & Quản trị',
+        title: 'Cộng đồng & quản trị',
         items: [
-          { label: 'Bài viết & Tin tức', to: '/agent/articles', icon: 'article' },
+          { label: 'Bài viết & tin tức', to: '/agent/articles', icon: 'article' },
           { label: 'Yêu cầu liên hệ', to: '/agent/contact-requests', icon: 'support_agent' },
           { label: 'Khách hàng', to: '/agent/farmers', icon: 'groups' },
           { label: 'Vấn đề & cách xử lý', to: '/agent/diseases', icon: 'healing' },
           { label: 'Nhân sự', to: '/agent/staff', icon: 'manage_accounts' },
-          { label: 'Nhật ký kiểm toán', to: '/agent/activity-log', icon: 'history_toggle_off' },
+          { label: 'Nhật ký thao tác', to: '/agent/activity-log', icon: 'history_toggle_off' },
           { label: 'Cài đặt', to: '/agent/settings', icon: 'settings' },
         ]
       }
@@ -152,7 +153,6 @@ function useNavConfig() {
       { label: 'Nhà cung cấp', to: '/agent/purchases/suppliers', icon: 'storefront' },
       { label: 'Phiếu nhập hàng', to: '/agent/purchases/receipts', icon: 'shopping_cart' },
       { label: 'Vụ mùa', to: '/agent/crop-seasons', icon: 'agriculture' },
-      { label: 'Chính sách công nợ', to: '/agent/debt-policy', icon: 'rule' },
       { label: 'Nhóm khách & tín dụng', to: '/agent/credit-config', icon: 'credit_score' },
     )
     return { groups: [{ title: '', items }], brandIcon: 'eco', brandLabel: 'Sales', hubLabel: user.storeName }
@@ -162,6 +162,7 @@ function useNavConfig() {
   const items: NavItem[] = [
     { label: 'Tổng quan', to: '/delivery', icon: 'dashboard' },
     { label: 'Danh sách giao hàng', to: '/delivery/deliveries', icon: 'local_shipping' },
+      { label: 'Lấy hàng trả/đổi', to: '/delivery/pickups', icon: 'assignment_return' },
   ]
   return { groups: [{ title: '', items }], brandIcon: 'eco', brandLabel: 'Delivery', hubLabel: user.hubName }
 }
@@ -176,11 +177,11 @@ export default function Sidebar({ open, onClose, collapsed, onToggle }: SidebarP
   useEffect(() => {
     if (!open) return
     const opener = document.activeElement as HTMLElement | null
-    const previousOverflow = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
+    const unlock = lockPageScroll()
     const controls = () => Array.from(sidebarRef.current?.querySelectorAll<HTMLElement>('a[href], button') || []).filter(element => element.getClientRects().length > 0)
     controls()[0]?.focus()
     const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || document.querySelector('.modal-overlay')) return
       if (event.key === 'Escape') { event.preventDefault(); onClose() }
       if (event.key !== 'Tab') return
       const items = controls()
@@ -191,9 +192,9 @@ export default function Sidebar({ open, onClose, collapsed, onToggle }: SidebarP
     }
     document.addEventListener('keydown', onKeyDown)
     return () => {
-      document.body.style.overflow = previousOverflow
+      unlock()
       document.removeEventListener('keydown', onKeyDown)
-      opener?.focus()
+      if (!document.querySelector('.modal-overlay')) opener?.focus({ preventScroll: true })
     }
   }, [open, onClose])
 

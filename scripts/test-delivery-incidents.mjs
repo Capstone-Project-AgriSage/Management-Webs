@@ -90,7 +90,6 @@ async function session({ role = 'STORE_OWNER', permissions = OWNER_PERMISSIONS, 
 }
 
 const shot = async (page, name) => { if (screenshotDir) await page.screenshot({ path: join(screenshotDir, `${name}.png`), fullPage: true }) }
-const dialog = page => page.locator('[role="dialog"]').last()
 
 try {
   // 1. An OPEN damaged incident stops dispatch and offers the write-off.
@@ -146,7 +145,7 @@ try {
     incidents: [incident({ status: 'RESOLVED', resolutionType: 'WRITE_OFF' })],
   }
   const short = await session({ state: shortState })
-  await short.page.getByText('Phiếu đang thiếu hàng (Phân bón NPK)').waitFor()
+  await short.page.getByText('Phiếu đang thiếu hàng: Phân bón NPK').waitFor()
   assert.ok(await short.page.getByRole('button', { name: 'Xuất phát lại' }).isDisabled())
   pass('A short delivery disables dispatch and points to "Đổi lô"')
   await short.context.close()

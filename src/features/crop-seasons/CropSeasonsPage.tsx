@@ -32,7 +32,7 @@ export default function CropSeasonsPage() {
   const canManage = useCanManage(['CROP_SEASONS.MANAGE'])
   usePageHeader({
     title: 'Vụ mùa',
-    subtitle: canManage ? 'Lịch vụ của cửa hàng: khoảng nhận đơn mua chịu, ngày thu hoạch và hạn trả nợ' : 'Lịch vụ và hạn trả nợ của cửa hàng',
+    subtitle: canManage ? 'Quản lý lịch mùa vụ, kế hoạch nhập hàng và hạn trả công nợ' : 'Lịch vụ và hạn trả nợ của cửa hàng',
   })
   const { showToast } = useToast()
   const canRollover = usePermission().has('DEBT.ROLLOVER')
@@ -183,6 +183,8 @@ export default function CropSeasonsPage() {
                       <td className="py-3.5 px-4">
                         <div className="font-semibold text-slate-900">{season.name}</div>
                         <div className="text-xs text-slate-500 mt-0.5 font-mono">{season.code}</div>
+                        <div className="mt-1 text-xs text-slate-500">{season.cropType === 'RICE' ? 'Lúa' : season.cropType}{season.region ? ` · ${season.region}` : ''}</div>
+                        <div className="mt-1 text-xs text-slate-500">Mùa vụ: {formatDay(season.startsOn ?? season.orderWindowStart)} – {formatDay(season.endsOn ?? season.harvestEnd)}</div>
                       </td>
                       <td className="py-3.5 px-3 text-slate-700 whitespace-nowrap tabular-nums">{formatDay(season.orderWindowStart)}</td>
                       <td className="py-3.5 px-3 text-slate-700 whitespace-nowrap tabular-nums">{formatDay(season.harvestStart)} → {formatDay(season.harvestEnd)}</td>

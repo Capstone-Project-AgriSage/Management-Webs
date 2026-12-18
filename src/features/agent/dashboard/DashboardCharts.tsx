@@ -58,14 +58,7 @@ function useReport<T>(load: (signal: AbortSignal) => Promise<T>, problem: string
 
 const num = (value: number, digits = 0) => value.toLocaleString('vi-VN', { maximumFractionDigits: digits })
 const percent = (value: number) => `${num(value, Math.abs(value) < 10 ? 1 : 0)}%`
-/** Short money for axes and secondary figures: 1,2 tỷ · 25,3 tr · 751K. */
-function shortVnd(value: number): string {
-  const abs = Math.abs(value)
-  if (abs >= 1e9) return `${num(value / 1e9, 1)} tỷ`
-  if (abs >= 1e6) return `${num(value / 1e6, 1)} tr`
-  if (abs >= 1e3) return `${num(value / 1e3)}K`
-  return num(value)
-}
+const shortVnd = formatVnd
 
 /** What a headline shows without data: a pulse while the report loads, a dash when it failed (never a pulse that never ends). */
 const placeholder = (report: { loading: boolean }, width: string) => (report.loading ? <Skeleton className={`h-7 ${width}`} /> : '—')
@@ -251,7 +244,7 @@ function TrendPanel({ trend, requested, ordersTo, idle = false }: { trend: Repor
             {measure === 'sales' ? <AreaChart data={points} margin={{ top: 12, right: 8, bottom: 0, left: 0 }}>
               <CartesianGrid vertical={false} stroke={C.grid} />
               <XAxis dataKey="key" tickFormatter={key => tickOf(granularity, String(key))} {...axis} minTickGap={24} />
-              <YAxis tickFormatter={value => shortVnd(Number(value))} {...axis} width={56} />
+              <YAxis tickFormatter={value => shortVnd(Number(value))} {...axis} width={125} />
               <Tooltip cursor={{ stroke: C.axis, strokeWidth: 1 }} content={<TrendTooltip measure="sales" />} />
               <Area type="linear" dataKey="netSales" stroke={C.accent} strokeWidth={2} fill={C.accent} fillOpacity={0.06} isAnimationActive={false}
                 dot={points.length === 1 ? { r: 4, fill: C.accent, stroke: '#fff', strokeWidth: 2 } : false} activeDot={{ r: 5, fill: C.accent, stroke: '#fff', strokeWidth: 2 }} />
@@ -259,7 +252,7 @@ function TrendPanel({ trend, requested, ordersTo, idle = false }: { trend: Repor
             </AreaChart> : <BarChart data={points} margin={{ top: 12, right: 8, bottom: 0, left: 0 }} barCategoryGap="20%">
               <CartesianGrid vertical={false} stroke={C.grid} />
               <XAxis dataKey="key" tickFormatter={key => tickOf(granularity, String(key))} {...axis} minTickGap={24} />
-              <YAxis allowDecimals={false} {...axis} width={56} />
+              <YAxis allowDecimals={false} {...axis} width={125} />
               <Tooltip cursor={{ fill: C.track }} content={<TrendTooltip measure="orders" />} />
               <Bar dataKey="orders" fill={C.accent} radius={[4, 4, 0, 0]} maxBarSize={18} isAnimationActive={false} />
             </BarChart>}
@@ -434,9 +427,9 @@ function AgingBars({ totals }: { totals: DebtAgingReport['totals'] }) {
   const buckets = [
     { key: 'due', label: 'Trong hạn', value: totals.notDue, overdue: false },
     { key: '30', label: '1–30 ngày', value: totals.days1To30, overdue: true },
-    { key: '60', label: '31–60', value: totals.days31To60, overdue: true },
-    { key: '90', label: '61–90', value: totals.days61To90, overdue: true },
-    { key: 'over', label: '> 90', value: totals.over90, overdue: true },
+    { key: '60', label: '31–60 ngày', value: totals.days31To60, overdue: true },
+    { key: '90', label: '61–90 ngày', value: totals.days61To90, overdue: true },
+    { key: 'over', label: 'Trên 90 ngày', value: totals.over90, overdue: true },
   ]
   const max = Math.max(...buckets.map(bucket => bucket.value), 1)
   return <div className="mt-4" role="img" aria-label={`Công nợ theo tuổi: ${buckets.map(bucket => `${bucket.label} ${formatVnd(bucket.value)}`).join(', ')}`}>
@@ -465,7 +458,7 @@ function DebtPanel({ report, to, focusOverdue = false }: { report: Report<DebtAg
     <Body state={report} empty={() => total <= 0} emptyText="Không có khoản nợ nào.">
       {() => <>
         {focusOverdue ? <div className="mt-2 space-y-3">
-          <p className="text-xs text-zinc-500">Hiện tại · {data?.asOf ? dayMonthYear(data.asOf) : 'Hôm nay'} · Không theo kỳ báo cáo</p>
+          <p className="text-xs text-zinc-500">Hiện tại · {data?.asOf ? dayMonthYear(data.asOf) : 'Hôm nay'} · không theo kỳ báo cáo</p>
           {totals && <AgingBars totals={totals} />}
           <div className="flex items-baseline justify-between gap-2 border-b border-zinc-100 pb-3 text-sm"><span className="text-zinc-600">Tổng phải thu</span><strong className="font-semibold tabular-nums text-zinc-900">{formatVnd(total)}</strong></div>
           <p className={`flex items-start gap-2 text-sm ${overdue > 0 ? 'text-rose-700' : 'text-green-700'}`}>{overdue > 0 ? <TriangleAlert size={16} className="mt-0.5 shrink-0" aria-hidden="true" /> : <ShieldCheck size={16} className="mt-0.5 shrink-0" aria-hidden="true" />}{overdue > 0 ? 'Ưu tiên liên hệ khách có nợ quá hạn để thu hồi.' : 'Chưa có khoản nợ quá hạn.'}</p>
@@ -561,7 +554,7 @@ function ExpiryPanel({ report, to }: { report: Report<ExpiryRiskPage>; to?: stri
   return <Panel label={`Lô sắp hết hạn (${EXPIRY_WINDOW_DAYS} ngày tới)`} to={to}
     headline={data ? (lots ? `${num(lots)} lô` : undefined) : placeholder(report, 'w-20')}
     sub={data && lots ? (data.summary.knownRiskValue > 0 ? <>có thể không bán kịp <strong className="font-medium text-rose-700">{shortVnd(data.summary.knownRiskValue)}</strong></> : 'cần kiểm tra hạn dùng') : undefined}>
-    <p className="mt-2 text-xs text-zinc-500">Hiện tại · Không theo kỳ báo cáo</p>
+    <p className="mt-2 text-xs text-zinc-500">Hiện tại · không theo kỳ báo cáo</p>
     <Body state={report} empty={() => !lots} emptyText={`Không có lô nào hết hạn trong ${EXPIRY_WINDOW_DAYS} ngày tới.`}>
       {page => <ul className="mt-4 space-y-3">
         {page.items.slice(0, 3).map(lot => {
@@ -614,7 +607,7 @@ function TopCustomersPanel({ report, to }: { report: Report<RevenueReport>; to?:
 
 // ---- Where the money sits and what the advice brings (manager view, 2026-11-23) -------------------------------------------
 
-const NOW_NOTE = 'Hiện tại · Không theo kỳ báo cáo'
+const NOW_NOTE = 'Hiện tại · không theo kỳ báo cáo'
 
 /** One bar per entry, labelled with its amount and its share of the total, so the bars need no color legend. */
 function AmountBars({ rows, total }: { rows: { key: string; name: string; value: number; detail?: string }[]; total: number }) {

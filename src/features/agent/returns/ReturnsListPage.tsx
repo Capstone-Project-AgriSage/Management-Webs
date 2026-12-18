@@ -132,7 +132,7 @@ export default function ReturnsListPage() {
                       <span className="text-xs">{COLLECTION_METHOD_LABEL[r.collectionMethod ?? 'STORE_DROP_OFF']}</span>
                       {r.pickupStatus && <span className={`ml-2 text-[11px] font-bold px-2 py-0.5 rounded ${PICKUP_STATUS_BADGE_CLASS[r.pickupStatus]}`}>{PICKUP_STATUS_LABEL[r.pickupStatus]}</span>}
                     </td>
-                    <td className="py-3 px-3 text-right tabular-nums whitespace-nowrap">{formatVnd(r.totalReturnAmount)}</td>
+                    <td className="py-3 px-3 text-right tabular-nums whitespace-nowrap">{Number.isFinite(r.totalReturnAmount) ? formatVnd(r.totalReturnAmount) : '—'}</td>
                     <td className="py-3 px-3 text-right tabular-nums whitespace-nowrap">{r.totalRefundAmount > 0 ? formatVnd(r.totalRefundAmount) : <span className="text-slate-400">-</span>}</td>
                     <td className="py-3 px-4 whitespace-nowrap">{formatDateTime(r.requestedAt)}</td>
                   <td className="py-3 px-4 text-right whitespace-nowrap"><RowActionsMenu triggerLabel={`Thao tác phiếu ${r.returnNumber}`} actions={[{ label: 'Xem chi tiết', icon: 'visibility', onClick: () => navigate(`${base}/${r.id}`) }]} /></td>

@@ -110,7 +110,7 @@ export default function DeliveryReportsPage() {
             {/* Chart: Hiệu suất theo tài xế / ngày */}
             <div className="lg:col-span-2 flex min-w-0 flex-col">
               <h3 className="font-title-md text-title-md font-bold text-on-surface mb-space-lg">
-                {groupBy === 'STAFF' ? 'Kết quả giao hàng theo Tài xế' : 'Tiến độ giao hàng theo Ngày'}
+                {groupBy === 'STAFF' ? 'Kết quả giao hàng theo tài xế' : 'Tiến độ giao hàng theo ngày'}
               </h3>
               <div className="h-[400px] w-full">
                 <ResponsiveContainer width="100%" height="100%">
@@ -124,7 +124,7 @@ export default function DeliveryReportsPage() {
                     />
                     <Legend wrapperStyle={{ paddingTop: '20px' }} />
                     <Bar dataKey="successful" name="Thành công" stackId="a" fill="#22c55e" radius={[0, 0, 4, 4]} />
-                    <Bar dataKey="partial" name="Giao 1 phần" stackId="a" fill="#eab308" />
+                    <Bar dataKey="partial" name="Giao một phần" stackId="a" fill="#eab308" />
                     <Bar dataKey="failed" name="Thất bại" stackId="a" fill="#ef4444" radius={[4, 4, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>

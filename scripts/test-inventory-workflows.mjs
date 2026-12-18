@@ -11,7 +11,7 @@ async function fixture(role, permissions) {
   const context = await browser.newContext()
   await context.addInitScript(() => localStorage.setItem('agrisage_token', 'inventory-browser-test'))
   const requests = []
-  let line = { id: 'line-1', inventoryLotId: 'lot-101', sku: 'SKU-1', productName: 'Sản phẩm kiểm thử', lotNumber: 'LO-101',
+  let line = { id: 'line-1', baseUnit: 'KG', inventoryLotId: 'lot-101', sku: 'SKU-1', productName: 'Sản phẩm kiểm thử', lotNumber: 'LO-101',
     expiryDate: null, systemQuantitySnapshot: 0, snapshotAt: stamp, countedQuantity: 4, differenceQuantity: 4,
     unitCostSnapshot: 10000, differenceCostValue: 40000, reasonCode: 'OTHER', note: null,
     countedBy: 'test-user', countedAt: stamp, isStale: false }
@@ -20,7 +20,7 @@ async function fixture(role, permissions) {
     createdAt: stamp, startedBy: 'test-user', startedAt: stamp, completedBy: null, completedAt: null,
     totals: { lines: 1, counted: line.countedQuantity === null ? 0 : 1, withDifference: blind ? 0 : 1, differenceCostValue: blind ? 0 : line.differenceCostValue }, movements: [], items: [line] })
   const lot = { id: 'lot-101', storeProductId: 'sp-1', productId: 'p-1', sku: 'SKU-1', productName: 'Sản phẩm kiểm thử',
-    lotNumber: 'LO-101', expiryDate: '2026-11-30', status: 'EXPIRED', isExpired: true,
+    lotNumber: 'LO-101', baseUnit: 'KG', expiryDate: '2026-11-30', status: 'EXPIRED', isExpired: true,
     quantityOnHand: 3, quantityReserved: 0, quantityAvailable: 3, averageUnitCost: 10000, totalCostValue: 30000 }
   const stock = { storeProductId: lot.storeProductId, sku: lot.sku, productName: lot.productName, baseUnit: 'BOTTLE',
     onHandBaseQuantity: 3, reservedBaseQuantity: 0, sellableAvailableBaseQuantity: 0, stockValue: 30000, lotCount: 101 }
@@ -51,7 +51,7 @@ async function fixture(role, permissions) {
     if (path === '/api/inventory/lots') return json({ ...emptyPage, pageSize: 100, totalCount: 101, totalPages: 2,
       items: Array.from({ length: 100 }, (_, index) => ({ ...lot, id: `earlier-${index}` })) })
     if (path === '/api/inventory/alerts') return json({ ...emptyPage, totalCount: 1, totalPages: 1, items: [{
-      type: 'EXPIRED', inventoryLotId: lot.id, lotNumber: lot.lotNumber, storeProductId: lot.storeProductId, sku: lot.sku,
+      type: 'EXPIRED', baseUnit: 'KG', inventoryLotId: lot.id, lotNumber: lot.lotNumber, storeProductId: lot.storeProductId, sku: lot.sku,
       productName: lot.productName, expiryDate: lot.expiryDate, daysToExpiry: -2, lotStatus: lot.status,
       onHandBaseQuantity: 3, reservedBaseQuantity: 0, minStockLevelBase: null,
     }] })
@@ -63,7 +63,7 @@ async function fixture(role, permissions) {
 
 try {
   const { context, page, requests } = await fixture('ADMIN', [
-    'INVENTORY.READ', 'STOCK_ADJUSTMENTS.CREATE', 'STOCKTAKES.READ', 'STOCKTAKES.UPDATE', 'GOODS_RECEIPTS.READ',
+    'INVENTORY.READ', 'STOCK_ADJUSTMENTS.CREATE', 'STOCK_DISPOSALS.CREATE', 'STOCKTAKES.READ', 'STOCKTAKES.UPDATE', 'GOODS_RECEIPTS.READ',
   ])
   await page.goto(`${base}/agent/inventory/stocktake/test-sheet`)
   await page.getByRole('spinbutton', { name: 'Giá vốn cho số lượng tăng thêm' }).waitFor()
@@ -76,8 +76,8 @@ try {
 
   await page.goto(`${base}/agent/inventory?section=alerts`)
   const lotLookup = page.waitForResponse(r => new URL(r.url()).pathname === '/api/inventory/lots/lot-101')
-  await page.getByRole('button', { name: 'Thao tác cảnh báo Sản phẩm kiểm thử' }).click()
-  await page.getByText('Xuất hủy', { exact: true }).click()
+  await page.getByRole('button', { name: 'Thao tác lô LO-101' }).click()
+  await page.getByText('Lập phiếu xuất hủy', { exact: true }).click()
   await lotLookup
   await page.getByRole('dialog').getByText('LO-101', { exact: false }).first().waitFor()
   assert(!requests.includes('/api/inventory/lots'))

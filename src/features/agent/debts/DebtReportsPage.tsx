@@ -59,7 +59,7 @@ function ColumnChart({ data, ariaLabel }: { data: { name: string; value: number;
         <BarChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: 8 }}>
           <CartesianGrid vertical={false} stroke={GRID} strokeWidth={1} />
           <XAxis dataKey="name" tickLine={false} axisLine={{ stroke: GRID }} tick={{ fill: AXIS_TEXT, fontSize: 11 }} interval="preserveStartEnd" />
-          <YAxis tickLine={false} axisLine={false} tick={{ fill: AXIS_TEXT, fontSize: 11 }} tickFormatter={(v: number) => formatVndShort(v)} width={56} />
+          <YAxis tickLine={false} axisLine={false} tick={{ fill: AXIS_TEXT, fontSize: 11 }} tickFormatter={(v: number) => formatVndShort(v)} width={125} />
           <Tooltip cursor={{ fill: '#f1f5f9' }} content={<MoneyTooltip />} />
           <Bar dataKey="value" fill={SERIES} maxBarSize={BAR_SIZE} radius={[4, 4, 0, 0]} />
         </BarChart>

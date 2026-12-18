@@ -1,3 +1,4 @@
+import { Play, Volume2, VolumeX } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useAuth } from '@/context/AuthContext'
 import { usePermission } from '@/context/PermissionContext'
@@ -20,16 +21,23 @@ export default function StoreAlertSettings() {
   const { settings, soundBlocked } = useAlertState()
   const [open, setOpen] = useState(false)
   const panel = useRef<HTMLDivElement>(null)
+  const trigger = useRef<HTMLButtonElement>(null)
 
   useEffect(() => {
     if (!open) return
-    const close = (event: MouseEvent | KeyboardEvent) => {
-      if (event instanceof KeyboardEvent ? event.key === 'Escape' : !panel.current?.contains(event.target as Node)) setOpen(false)
+    const close = (event: MouseEvent | KeyboardEvent | FocusEvent) => {
+      if (event instanceof KeyboardEvent) {
+        if (event.key !== 'Escape' || event.defaultPrevented) return
+        trigger.current?.focus()
+      } else if (panel.current?.contains(event.target as Node)) return
+      setOpen(false)
     }
     document.addEventListener('mousedown', close)
+    document.addEventListener('focusin', close)
     document.addEventListener('keydown', close)
     return () => {
       document.removeEventListener('mousedown', close)
+      document.removeEventListener('focusin', close)
       document.removeEventListener('keydown', close)
     }
   }, [open])
@@ -46,6 +54,7 @@ export default function StoreAlertSettings() {
   return (
     <div className="relative" ref={panel}>
       <button
+        ref={trigger}
         type="button"
         className="topbar-icon flex items-center justify-center rounded-lg hover:bg-surface-container-low text-on-surface-variant relative transition-colors"
         title="Âm thanh thông báo của cửa hàng"
@@ -53,22 +62,22 @@ export default function StoreAlertSettings() {
         aria-expanded={open}
         onClick={() => setOpen(value => !value)}
       >
-        <span className="material-symbols-outlined text-[18px]">{anySound && !soundBlocked ? 'volume_up' : 'volume_off'}</span>
+        {anySound && !soundBlocked ? <Volume2 size={18} aria-hidden="true" /> : <VolumeX size={18} aria-hidden="true" />}
         {anySound && soundBlocked ? <span aria-hidden="true" className="absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-amber-500 ring-2 ring-white" /> : null}
       </button>
       {open && (
-        <div role="dialog" aria-label="Cài đặt âm thanh thông báo" className="absolute right-0 top-11 z-50 w-[min(360px,calc(100vw-2rem))] space-y-3 rounded-xl border border-outline-variant bg-white p-4 text-sm shadow-xl">
+        <div role="dialog" aria-label="Cài đặt âm thanh thông báo" className="fixed right-4 top-16 sm:absolute sm:right-0 sm:top-11 z-50 w-[min(360px,calc(100vw-2rem))] max-h-[calc(100dvh-5rem)] overflow-y-auto overscroll-contain space-y-3 rounded-xl border border-outline-variant bg-white p-4 text-sm shadow-xl">
           <p className="font-semibold text-on-surface">Âm thanh thông báo</p>
           <ul className="space-y-2">
             {ROWS.map(row => (
               <li key={row.sound} className="flex items-start gap-2">
-                <label className="flex flex-1 items-start gap-2">
+                <label className="flex min-w-0 flex-1 items-start gap-2">
                   <input type="checkbox" className="mt-0.5" checked={settings.sounds[row.sound]} onChange={e => setAlertSound(row.sound, e.target.checked)} />
                   <span>{row.label} <span className="text-on-surface-variant">— “{ALERT_SOUNDS[row.sound].text}”</span></span>
                 </label>
                 <button type="button" onClick={() => { void test(row.sound) }} aria-label={`Nghe thử: ${ALERT_SOUNDS[row.sound].text}`}
                   className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-outline-variant text-on-surface-variant hover:bg-surface-container-low">
-                  <span className="material-symbols-outlined text-[16px]">play_arrow</span>
+                  <Play size={16} aria-hidden="true" />
                 </button>
               </li>
             ))}

@@ -40,9 +40,9 @@ async function fixture(exchange) {
     if (path === `/api/orders/${id(2)}`) return json({ id: id(2), orderNumber: 'OD-TEST', items: [{ id: id(4), productName: 'Hàng kiểm thử', sku: 'TEST', storeProductId: id(7), packagingName: 'Chai' }] })
     if (path.endsWith('/inspection') && request.method() === 'PUT') {
       const body = request.postDataJSON(); state.posts.push(body)
-      Object.assign(state.ret.items[0], { conditionStatus: body.conditionStatus, inspectionNote: body.inspectionNote,
-        inventoryDisposition: body.conditionStatus === 'STORE_FAULT' ? 'WRITE_OFF' : 'NONE',
-        returnValue: body.conditionStatus === 'STORE_FAULT' ? 100000 : 0 })
+      const accepted = body.conditionStatus === 'STORE_FAULT' || body.conditionStatus === 'EXPIRED' && body.storeResponsible
+      Object.assign(state.ret.items[0], { conditionStatus: accepted ? 'STORE_FAULT' : body.conditionStatus, inspectionNote: body.inspectionNote,
+        inventoryDisposition: accepted ? 'WRITE_OFF' : 'NONE', returnValue: accepted ? 100000 : 0 })
       state.ret.totalReturnAmount = state.ret.items[0].returnValue
       return json(exchange ? exchangeResponse() : state.ret)
     }
@@ -74,6 +74,15 @@ try {
     await Promise.all([page.waitForResponse(r => r.request().method() === 'PUT' && r.url().endsWith('/inspection')), save.click()])
     await page.getByText(exchange ? 'Dòng bị từ chối:' : 'Từ chối nhận trả', { exact: false }).first().waitFor()
     assert.equal(state.posts[1].conditionStatus, 'DAMAGED')
+    if (!exchange) {
+      await select.selectOption('EXPIRED')
+      assert.equal(await save.isDisabled(), true)
+      await page.getByRole('combobox', { name: 'Trách nhiệm với hàng hết hạn', exact: true }).selectOption('store')
+      await note.fill('Đối chiếu hàng thực tế: cửa hàng giao hàng hết hạn.')
+      await Promise.all([page.waitForResponse(r => r.request().method() === 'PUT' && r.url().endsWith('/inspection')), save.click()])
+      assert.equal(state.posts[2].conditionStatus, 'EXPIRED')
+      assert.equal(state.posts[2].storeResponsible, true)
+    }
     await page.screenshot({ path: new URL(exchange ? 'exchange-desktop.png' : 'return-desktop.png', out).pathname.replace(/^\/([A-Za-z]:)/, '$1'), fullPage: false })
     await page.setViewportSize({ width: 390, height: 844 })
     await page.screenshot({ path: new URL(exchange ? 'exchange-mobile.png' : 'return-mobile.png', out).pathname.replace(/^\/([A-Za-z]:)/, '$1'), fullPage: false })

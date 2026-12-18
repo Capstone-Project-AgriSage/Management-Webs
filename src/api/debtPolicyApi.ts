@@ -11,6 +11,13 @@ export interface DebtPolicy {
   onTimeSeasonsForLimitRaise: number
   maxCreditTermDays: number | null
   maxTotalExtensionDays: number
+  maxExtensionDaysPerRollover: number | null
+  creditSuspensionWarningDays: number | null
+  /** Percent per month; apply to new orders only. */
+  monthlyInterestRate: number
+  overdueMonthlyRate: number
+  /** New credit is refused once a debt is more than this many days overdue (0 = from the first day); the owner may allow one order. */
+  overdueCreditBlockDays: number
   /** 0 and isDefault when the store never saved a policy; required on every save (409 = someone else saved first). */
   version: number
   isDefault: boolean

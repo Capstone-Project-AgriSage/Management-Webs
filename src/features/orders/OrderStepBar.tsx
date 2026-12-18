@@ -5,7 +5,7 @@ import type { OrderStepState } from './orderStepRules'
 export default function OrderStepBar({ state }: { state: OrderStepState }) {
   return (
     <div className="space-y-2" data-testid="order-steps">
-      <ol className="flex flex-wrap items-center gap-x-1 gap-y-2" aria-label="Các bước xử lý đơn">
+      <ol className="flex flex-nowrap overflow-x-auto items-center gap-x-1 pb-1" aria-label="Các bước xử lý đơn">
         {state.steps.map((step, index) => {
           const done = !state.cancelled && index < state.current
           const now = !state.cancelled && index === state.current

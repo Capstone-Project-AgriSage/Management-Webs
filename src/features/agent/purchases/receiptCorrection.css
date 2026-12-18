@@ -66,3 +66,17 @@
 @media (max-width: 639px) {
   .receipt-correction-table :first-child:is(th, td) { width: 50%; }
 }
+
+.modal-panel.receipt-correction { max-width: 880px; }
+.modal-panel.receipt-reversal-panel { max-width: 760px; }
+.receipt-correction-table-scroll { max-width: 100%; overflow-x: auto; }
+.receipt-correction-table.receipt-return-table { min-width: 580px; }
+.receipt-correction-table.receipt-reverse-table { min-width: 460px; }
+.receipt-return-table :first-child:is(th, td) { width: 28%; }
+.receipt-return-table th:nth-child(4) { width: 24%; }
+.receipt-reverse-table :first-child:is(th, td) { width: 40%; }
+.receipt-correction .receipt-return-table input { min-width: 75px; }
+.receipt-return-summary { padding: 16px; background: var(--color-surface-container-low); }
+@media (min-width: 800px) {
+  .receipt-correction-columns { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; }
+}

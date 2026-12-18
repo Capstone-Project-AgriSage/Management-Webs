@@ -129,7 +129,7 @@ try {
   await sales.page.getByRole('menuitem', { name: 'Xem và xử lý', exact: true }).click()
   assert.equal(await sales.page.getByLabel('Phản hồi', { exact: true }).isDisabled(), true)
   assert.equal(await sales.page.getByRole('button', { name: 'Lưu phản hồi', exact: true }).count(), 0)
-  assert.equal(await sales.page.getByRole('link', { name: 'Bài viết & Tin tức', exact: true }).count(), 0)
+  assert.equal(await sales.page.getByRole('link', { name: 'Bài viết & tin tức', exact: true }).count(), 0)
   await sales.context.close()
   console.log('PASS contact read-only permission and article navigation restrictions')
   assert.equal(writes.filter(w => w.name.startsWith('/api/admin/articles') && w.method === 'POST').length, 2)

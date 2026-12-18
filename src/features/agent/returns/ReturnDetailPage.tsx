@@ -43,7 +43,7 @@ export default function ReturnDetailPage() {
   const [dialog, setDialog] = useState<Dialog>(null)
   const [reason, setReason] = useState('')
   const [busy, setBusy] = useState(false)
-  const [inspection, setInspection] = useState<Record<string, { condition: Inspectable | ''; note: string }>>({})
+  const [inspection, setInspection] = useState<Record<string, { condition: Inspectable | ''; note: string; responsibility?: string }>>({})
   const [savingItem, setSavingItem] = useState<string | null>(null)
   useDetailBusy(busy || savingItem !== null)
   const [toRemove, setToRemove] = useState<ReturnItem | null>(null)
@@ -109,10 +109,11 @@ export default function ReturnDetailPage() {
 
   const saveInspection = async (item: ReturnItem) => {
     const edit = inspection[item.id]
-    if (!edit?.condition || (edit.condition === 'STORE_FAULT' && !edit.note.trim())) return
+    if (!edit?.condition || (edit.condition === 'EXPIRED' && !edit.responsibility)
+      || ((edit.condition === 'STORE_FAULT' || edit.responsibility === 'store') && !edit.note.trim())) return
     setSavingItem(item.id)
     try {
-      apply(await returnsApi.inspectItem(id, item.id, { conditionStatus: edit.condition, inspectionNote: edit.note.trim() || null }))
+      apply(await returnsApi.inspectItem(id, item.id, { conditionStatus: edit.condition, inspectionNote: edit.note.trim() || null, storeResponsible: edit.condition === 'EXPIRED' && edit.responsibility === 'store' }))
       setInspection((prev) => {
         const next = { ...prev }
         delete next[item.id]
@@ -272,6 +273,14 @@ export default function ReturnDetailPage() {
                 <dd className="font-medium whitespace-pre-line">{ret.note}</dd>
               </div>
             ) : null}
+            {ret.evidenceImageUrl ? <div className="col-span-2">
+              <dt className="text-slate-500">Ảnh tình trạng hàng khách gửi</dt>
+              <dd className="mt-2">
+                <a href={ret.evidenceImageUrl} target="_blank" rel="noreferrer" className="inline-block rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500" aria-label="Mở ảnh tình trạng hàng">
+                  <img src={ret.evidenceImageUrl} alt="Tình trạng hàng trả do khách gửi" className="h-36 w-36 rounded-lg border border-slate-200 object-cover" />
+                </a>
+              </dd>
+            </div> : null}
           </dl>
         </div>
         <div className="bg-surface-container-lowest rounded-xl border border-outline-variant shadow-sm p-4 space-y-2 text-sm">
@@ -345,27 +354,31 @@ export default function ReturnDetailPage() {
                             <option value="">Chọn tình trạng...</option>
                             {RETURN_CONDITIONS.map((c) => (
                               <option key={c.value} value={c.value}>
-                                {c.label} ({c.hint})
+                                {c.value === 'EXPIRED' ? 'Hết hạn sử dụng — cần đối chiếu trách nhiệm' : `${c.label} (${c.hint})`}
                               </option>
                             ))}
                           </Select>
+                          {edit?.condition === 'EXPIRED' && <label className="space-y-1 text-sm">Trách nhiệm với hàng hết hạn
+                            <Select aria-label="Trách nhiệm với hàng hết hạn" value={edit.responsibility ?? ''} onChange={e => setInspection(prev => ({ ...prev, [it.id]: { ...prev[it.id], responsibility: e.target.value } }))}>
+                              <option value="">Chọn kết quả xác minh...</option><option value="store">Đã xác nhận lỗi cửa hàng — được bồi hoàn</option><option value="other">Không thuộc lỗi cửa hàng — từ chối bồi hoàn</option>
+                            </Select></label>}
                           <input
                             className={`${cellInput} flex-1 min-w-[120px]`}
                             maxLength={500}
                             placeholder="Ghi chú"
                             aria-label="Ghi chú kiểm tra"
                             value={edit?.note ?? it.inspectionNote ?? ''}
-                            onChange={(e) => setInspection((prev) => ({ ...prev, [it.id]: { condition: prev[it.id]?.condition ?? ((inspected ? it.conditionStatus : '') as Inspectable | ''), note: e.target.value } }))}
+                            onChange={(e) => setInspection((prev) => ({ ...prev, [it.id]: { ...prev[it.id], condition: prev[it.id]?.condition ?? ((inspected ? it.conditionStatus : '') as Inspectable | ''), note: e.target.value } }))}
                           />
                           <PermissionAction codes={["RETURNS.UPDATE"]}><button
                             type="button"
                             className="h-9 px-3 rounded-md bg-sky-600 hover:bg-sky-700 text-white text-sm font-medium disabled:opacity-50"
-                            disabled={!edit?.condition || (edit.condition === 'STORE_FAULT' && !edit.note.trim()) || savingItem === it.id}
+                            disabled={!edit?.condition || (edit.condition === 'EXPIRED' && !edit.responsibility) || ((edit.condition === 'STORE_FAULT' || edit.responsibility === 'store') && !edit.note.trim()) || savingItem === it.id}
                             onClick={() => saveInspection(it)}
                           >
                             {savingItem === it.id ? '...' : 'Lưu'}
                           </button></PermissionAction>
-                          {edit?.condition === 'STORE_FAULT' && !edit.note.trim() && <span className="text-xs text-amber-700">Bắt buộc ghi rõ lỗi thuộc cửa hàng.</span>}
+                          {(edit?.condition === 'STORE_FAULT' || edit?.responsibility === 'store') && !edit?.note.trim() && <span className="text-xs text-amber-700">Bắt buộc ghi rõ lỗi thuộc cửa hàng.</span>}
                           {inspected && !edit ? <span className="text-xs text-emerald-700 font-medium">Đã kiểm tra</span> : null}
                           {inspected && it.inventoryDisposition === 'NONE' && <span className="text-xs font-medium text-rose-700">Từ chối nhận trả — không giảm nợ/hoàn tiền.</span>}
                           {requiresCompensationReview(it) && <span className="text-xs font-medium text-amber-700">Cần kiểm tra lại theo chính sách mới trước khi chốt.</span>}

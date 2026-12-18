@@ -16,11 +16,14 @@ import type { Paged } from '@/api/types';
 import FilterSelect from '@/components/ui/FilterSelect'
 import Pagination from '@/components/ui/Pagination'
 import EmptyTableRow from '@/components/ui/EmptyTableRow'
+import SectionTabs from '@/components/ui/SectionTabs'
+import ReceiptProgressStatus from './ReceiptProgressStatus'
+import ReceiptReturnsTab from './ReceiptReturnsTab'
 import { formatVnd } from '@/utils/money';
 import { formatDateTime } from '@/utils/units';
 import CreateReceiptModal from './CreateReceiptModal'
 import SupplierSelect from './SupplierSelect'
-import { RECEIPTS_BASE, RECEIPT_STATUS_BADGE_CLASS, RECEIPT_STATUS_LABEL } from './receiptLabels';
+import { RECEIPTS_BASE, RECEIPT_STATUS_LABEL } from './receiptLabels';
 
 const PAGE_SIZE = 10
 
@@ -37,6 +40,7 @@ export default function GoodsReceiptsPage() {
   const [data, setData] = useState<Paged<GoodsReceiptListItem> | null>(null)
   const [loading, setLoading] = useState(false)
   const [createOpen, setCreateOpen] = useState(false)
+  const [section, setSection] = useState<'receipts' | 'returns'>('receipts')
   const request = useRef(0)
 
   const load = useCallback(async () => {
@@ -68,6 +72,9 @@ export default function GoodsReceiptsPage() {
 
   return (
     <div className="max-w-[1600px] mx-auto flex flex-col gap-space-lg p-space-md">
+      <SectionTabs label="Nhập hàng và trả hàng" active={section} onChange={setSection}
+        items={[{id: 'receipts', label: 'Phiếu nhập hàng'}, {id: 'returns', label: 'Trả hàng & Giao bù'}]} />
+      {section === 'returns' ? <ReceiptReturnsTab onChanged={load} /> : <>
       <BusinessReportCards kind="purchases" searchResult={{ count: data?.totalCount ?? 0, unit: 'phiếu nhập' }} />
       <ListToolbar search={{ value: search, onChange: (v) => {
               setSearch(v)
@@ -140,9 +147,7 @@ export default function GoodsReceiptsPage() {
                     <td className="py-3 px-3 text-center tabular-nums">{r.itemCount}</td>
                     <td className="py-3 px-3 text-right tabular-nums whitespace-nowrap">{formatVnd(r.totalAmount)}</td>
                     <td className="py-3 px-4 text-center">
-                      <span className={`text-[11px] font-bold px-2 py-0.5 rounded uppercase tracking-wide whitespace-nowrap ${RECEIPT_STATUS_BADGE_CLASS[r.status]}`}>
-                        {RECEIPT_STATUS_LABEL[r.status]}
-                      </span>
+                      <ReceiptProgressStatus receipt={r} />
                     </td>
                   <td className="py-3 px-4 text-right whitespace-nowrap"><RowActionsMenu triggerLabel={`Thao tác phiếu ${r.receiptNumber}`} actions={[{ label: 'Xem chi tiết', icon: 'visibility', onClick: () => navigate(`${RECEIPTS_BASE}/${r.id}`) }]} /></td>
                 </tr>
@@ -164,6 +169,7 @@ export default function GoodsReceiptsPage() {
         />
       </div>
 
+      </>}
       {createOpen ? (
         <CreateReceiptModal
           onClose={() => setCreateOpen(false)}

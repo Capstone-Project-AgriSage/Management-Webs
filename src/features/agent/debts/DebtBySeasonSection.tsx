@@ -11,7 +11,7 @@ import { SEASON_STATUS } from '@/features/crop-seasons/seasonRules'
 // FE_GUIDE_FLOW_3 §3.1 mục 8. Each season has two blocks: debt that ARISE in it (origin, never changes) and debt being
 // COLLECTED in it now (moves with rollovers). They answer different questions and are never merged into one "season".
 
-function Line({ label, value, strong, sign }: { label: string; value: number; strong?: boolean; sign?: '−' | '=' }) {
+function Line({ label, value, strong, sign }: { label: string; value: number; strong?: boolean; sign?: '+' | '−' | '=' }) {
   return (
     <div className={`flex items-baseline justify-between gap-3 py-1 text-sm ${strong ? 'border-t border-slate-200 pt-2 font-semibold text-slate-900' : 'text-slate-700'}`}>
       <dt>{sign && <span className="mr-1.5 inline-block w-3 text-slate-400" aria-hidden>{sign}</span>}{label}</dt>
@@ -37,6 +37,7 @@ function SeasonCard({ item }: { item: DebtBySeasonItem }) {
           <h5 className="mb-1 text-xs font-bold uppercase tracking-wider text-slate-500">Theo vụ phát sinh</h5>
           <dl>
             <Line label="Nợ phát sinh" value={origin.originatedAmount} />
+            <Line label="Lãi đã cộng" value={origin.interestAmount ?? 0} sign="+" />
             <Line label="Đã thu" value={origin.collectedAmount} sign="−" />
             <Line label="Trả hàng" value={origin.returnedAmount} sign="−" />
             <Line label="Đã giảm" value={origin.reducedAmount} sign="−" />
@@ -90,7 +91,7 @@ export default function DebtBySeasonSection() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h3 className="text-base font-bold text-slate-900">Nợ theo vụ mùa</h3>
-          <p className="text-xs text-slate-500">Nợ phát sinh trong từng vụ và nợ đang được thu trong vụ. Phát sinh − đã thu − trả hàng − giảm − xóa = còn nợ.</p>
+          <p className="text-xs text-slate-500">Nợ phát sinh trong từng vụ và nợ đang được thu trong vụ. Phát sinh + lãi − đã thu − trả hàng − giảm − xóa = còn nợ.</p>
         </div>
         <div className="flex items-end gap-2">
           <FilterSelect label="Năm thu hoạch" value={year} onChange={setYear} options={[{ value: '', label: 'Tất cả các năm' }, ...[thisYear + 1, thisYear, thisYear - 1, thisYear - 2].map(y => ({ value: String(y), label: String(y) }))]} />

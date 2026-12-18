@@ -5,7 +5,7 @@ export const ORDER_STATUS_OPTIONS: { label: string; value: OrderStatus | '' }[] 
   { label: 'Chờ xác nhận', value: 'PENDING_CONFIRMATION' },
   { label: 'Đã xác nhận', value: 'CONFIRMED' },
   { label: 'Đang chuẩn bị', value: 'PREPARING' },
-  { label: 'Sẵn sàng giao', value: 'READY_FOR_FULFILLMENT' },
+  { label: 'Đang giao', value: 'OUT_FOR_DELIVERY' },
   { label: 'Giao một phần', value: 'PARTIALLY_FULFILLED' },
   { label: 'Hoàn thành', value: 'COMPLETED' },
   { label: 'Đã hủy', value: 'CANCELLED' },

@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState, type ChangeEvent, type ReactNode } from 'react'
+import { debtPolicyApi } from '@/api/debtPolicyApi'
+import DateInput from '@/components/ui/DateInput'
 import Modal from '@/components/ui/Modal'
 import ModalLayout from '@/components/ui/ModalLayout'
 import type { CropSeason, CropSeasonCreateRequest, CropSeasonUpdateRequest } from '@/api/cropSeasonsApi'
@@ -23,7 +25,7 @@ interface Props {
   onSubmit: (result: SeasonFormResult) => void
 }
 
-type Values = SeasonDates & { code: string; name: string; applyNewDueDate: boolean; reason: string; reasonCode: DebtReasonCode | '' }
+type Values = SeasonDates & { code: string; name: string; startsOn: string; endsOn: string; region: string; applyNewDueDate: boolean; reason: string; reasonCode: DebtReasonCode | '' }
 
 const input =
   'w-full h-10 px-3 rounded-lg border text-sm text-slate-900 placeholder:text-slate-400 focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 disabled:bg-slate-50 disabled:text-slate-500'
@@ -33,6 +35,9 @@ const initialValues = (season: CropSeason | null, suggestedStart: string | null)
     ? {
         code: season.code,
         name: season.name,
+        startsOn: season.startsOn ?? season.orderWindowStart,
+        endsOn: season.endsOn ?? season.harvestEnd,
+        region: season.region ?? '',
         orderWindowStart: season.orderWindowStart.slice(0, 10),
         harvestStart: season.harvestStart.slice(0, 10),
         harvestEnd: season.harvestEnd.slice(0, 10),
@@ -41,7 +46,7 @@ const initialValues = (season: CropSeason | null, suggestedStart: string | null)
         reason: '',
         reasonCode: '',
       }
-    : { code: '', name: '', orderWindowStart: suggestedStart ?? '', harvestStart: '', harvestEnd: '', graceDays: String(DEFAULT_GRACE_DAYS), applyNewDueDate: false, reason: '', reasonCode: '' }
+    : { code: '', name: '', startsOn: '', endsOn: '', region: '', orderWindowStart: suggestedStart ?? '', harvestStart: '', harvestEnd: '', graceDays: String(DEFAULT_GRACE_DAYS), applyNewDueDate: false, reason: '', reasonCode: '' }
 
 export default function CropSeasonFormModal({ open, season, suggestedStart, nextSeason, saving, onClose, onSubmit }: Props) {
   const [values, setValues] = useState<Values>(() => initialValues(season, suggestedStart))
@@ -56,6 +61,16 @@ export default function CropSeasonFormModal({ open, season, suggestedStart, next
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
 
+  useEffect(() => {
+    if (!open || season) return
+    let cancelled = false
+    debtPolicyApi.get().then(policy => {
+      if (!cancelled) setValues(current => current.graceDays === String(DEFAULT_GRACE_DAYS)
+        ? { ...current, graceDays: String(policy.defaultGraceDays) } : current)
+    }).catch(() => { /* Keep the documented default when the policy is unavailable. */ })
+    return () => { cancelled = true }
+  }, [open, season])
+
   const dueDate = seasonDueDate(values.harvestEnd, Number(values.graceDays))
   const previousDue = season ? season.paymentDueDate.slice(0, 10) : null
   const datesChanged = !!season && (values.harvestEnd !== season.harvestEnd.slice(0, 10) || Number(values.graceDays) !== season.graceDays)
@@ -66,12 +81,16 @@ export default function CropSeasonFormModal({ open, season, suggestedStart, next
 
   const errors = useMemo(() => {
     const found: Partial<Record<keyof Values, string>> = validateSeasonDates(values)
-    if (!season && !values.code.trim()) found.code = 'Nhập mã vụ.'
+    if (!values.startsOn) found.startsOn = 'Chọn ngày bắt đầu mùa vụ.'
+    if (!values.endsOn) found.endsOn = 'Chọn ngày kết thúc mùa vụ.'
+    if (values.startsOn && values.harvestStart && values.startsOn > values.harvestStart) found.harvestStart = 'Thu hoạch phải nằm trong thời gian mùa vụ.'
+    if (values.endsOn && values.harvestEnd && values.endsOn < values.harvestEnd) found.endsOn = 'Mùa vụ phải kết thúc vào hoặc sau ngày kết thúc thu hoạch.'
+    if (values.startsOn && values.endsOn && values.endsOn < values.startsOn) found.endsOn = 'Ngày kết thúc phải từ ngày bắt đầu mùa vụ.'
     if (!values.name.trim()) found.name = 'Nhập tên vụ.'
     if (offerExtension && values.applyNewDueDate && !values.reasonCode) found.reasonCode = 'Chọn mã lý do.'
     if (offerExtension && values.applyNewDueDate && !values.reason.trim()) found.reason = 'Nhập lý do áp hạn mới.'
     return found
-  }, [values, season, offerExtension])
+  }, [values, offerExtension])
 
   const set = (key: keyof Values, value: string | boolean) => setValues((prev) => ({ ...prev, [key]: value }))
 
@@ -80,6 +99,7 @@ export default function CropSeasonFormModal({ open, season, suggestedStart, next
     if (Object.keys(errors).length > 0 || saving) return
     const common = {
       name: values.name.trim(),
+      startsOn: values.startsOn, endsOn: values.endsOn, region: values.region.trim(),
       harvestStart: values.harvestStart,
       harvestEnd: values.harvestEnd,
       graceDays: Number(values.graceDays),
@@ -88,7 +108,7 @@ export default function CropSeasonFormModal({ open, season, suggestedStart, next
       const apply = offerExtension && values.applyNewDueDate
       onSubmit({ mode: 'edit', body: { ...common, version: season.version, ...(apply && values.reasonCode ? { applyNewDueDateToCollectingDebts: true, reason: values.reason.trim(), reasonCode: values.reasonCode } : {}) } })
     } else {
-      onSubmit({ mode: 'create', body: { ...common, code: values.code.trim().toUpperCase(), orderWindowStart: values.orderWindowStart } })
+      onSubmit({ mode: 'create', body: { ...common, cropType: 'RICE', orderWindowStart: values.orderWindowStart } })
     }
   }
 
@@ -113,9 +133,14 @@ export default function CropSeasonFormModal({ open, season, suggestedStart, next
     className: `${input} ${touched && errors[key] ? 'border-rose-300' : 'border-slate-200'}`,
   })
 
+  const dateControl = (key: 'startsOn' | 'endsOn' | 'harvestStart' | 'harvestEnd' | 'orderWindowStart', min?: string, max?: string, disabled = false) => (
+    <DateInput id={`season-${key}`} className={input} value={values[key]} min={min} max={max} disabled={disabled}
+      onChange={event => set(key, event.target.value)} required />
+  )
+
   return (
     <Modal open={open} onClose={onClose} title={season ? `Sửa vụ ${season.code}` : 'Tạo vụ mùa'} busy={saving}
-      description={season ? undefined : 'Mỗi khoản nợ mua chịu trong khoảng nhận đơn của vụ sẽ có chung hạn trả của vụ.'}>
+      description={season ? undefined : 'Thông tin vụ mùa được sử dụng cho quản lý công nợ và lập kế hoạch nhập hàng.'}>
       <form className="flex min-h-0 flex-1 flex-col" noValidate onSubmit={(e) => { e.preventDefault(); submit() }}>
         <ModalLayout
           bodyClassName="grid grid-cols-1 sm:grid-cols-2 gap-5"
@@ -123,24 +148,27 @@ export default function CropSeasonFormModal({ open, season, suggestedStart, next
             <div className="flex flex-wrap items-center justify-end gap-3">
               <button type="button" className="px-4 py-2 rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50 text-sm font-medium" onClick={onClose}>Hủy</button>
               <button type="submit" disabled={saving} className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium disabled:opacity-50">
-                {saving ? 'Đang xử lý...' : season ? 'Lưu' : 'Tạo vụ'}
+                {saving ? 'Đang xử lý...' : season ? 'Lưu' : 'Tạo vụ mùa'}
               </button>
             </div>
           }
         >
+          <h3 className="sm:col-span-2 border-b border-slate-200 pb-2 text-sm font-semibold">Thông tin chung</h3>
           {season
             ? field('code', 'Mã vụ', <p className="h-10 flex items-center font-mono text-sm text-slate-700">{season.code}</p>)
-            : field('code', 'Mã vụ', <input {...textProps('code')} placeholder="VD: DX-2026" maxLength={30} />, 'Không đổi được sau khi tạo.')}
-          {field('name', 'Tên vụ', <input {...textProps('name')} placeholder="VD: Đông Xuân 2026–2027" maxLength={150} />, 'Nông dân thấy tên này khi mua chịu.')}
-          {field('orderWindowStart', 'Bắt đầu nhận đơn',
-            <input {...textProps('orderWindowStart', 'date')} disabled={windowLocked} />,
-            windowLocked
-              ? 'Hệ thống tự lấy theo ngày bắt đầu thu hoạch của vụ trước, không nhập tay.'
-              : 'Vụ đầu tiên: nhập ngày bắt đầu nhận đơn. Các vụ sau tự nối tiếp.')}
-          {field('graceDays', 'Ân hạn sau thu hoạch (ngày)', <input {...textProps('graceDays', 'number')} min={0} max={365} inputMode="numeric" />, 'Thời gian để nông dân bán lúa trước khi tới hạn.')}
-          {field('harvestStart', 'Bắt đầu thu hoạch (dự kiến)', <input {...textProps('harvestStart', 'date')} />,
-            values.harvestStart ? `Đơn xác nhận từ ${formatDay(values.harvestStart)} tính cho vụ sau.` : 'Từ ngày này, đơn mới tính cho vụ sau.')}
-          {field('harvestEnd', 'Kết thúc thu hoạch (dự kiến)', <input {...textProps('harvestEnd', 'date')} />)}
+            : field('code', 'Mã vụ', <input id="season-code" className={input} value="Tự động sinh khi tạo vụ" readOnly />, 'Mã duy nhất do hệ thống cấp, không đổi sau khi tạo.')}
+          {field('name', 'Tên vụ *', <input {...textProps('name')} placeholder="VD: Đông Xuân 2026–2027" maxLength={150} />, 'Nông dân thấy tên này khi mua chịu.')}
+          <label className="space-y-1 text-sm font-medium text-slate-700">Cây trồng *<input id="season-cropType" className={input} value={season?.cropType === 'RICE' || !season ? 'Lúa' : season.cropType} readOnly /></label>
+          {field('region', 'Khu vực áp dụng', <input {...textProps('region')} maxLength={150} placeholder="VD: Đồng bằng sông Cửu Long" />)}
+          {field('startsOn', 'Bắt đầu mùa vụ *', dateControl('startsOn'))}
+          {field('endsOn', 'Kết thúc mùa vụ *', dateControl('endsOn', values.startsOn))}
+          {field('harvestStart', 'Bắt đầu thu hoạch *', dateControl('harvestStart', values.startsOn, values.endsOn))}
+          {field('harvestEnd', 'Kết thúc thu hoạch *', dateControl('harvestEnd', values.harvestStart, values.endsOn))}
+          <h3 className="sm:col-span-2 border-b border-slate-200 pb-2 text-sm font-semibold">Cấu hình công nợ</h3>
+          {field('orderWindowStart', 'Bắt đầu nhận đơn *',
+            dateControl('orderWindowStart', undefined, values.harvestStart, windowLocked),
+            windowLocked ? 'Tự động lấy theo ngày bắt đầu thu hoạch của vụ trước.' : 'Vụ đầu tiên: chọn ngày bắt đầu nhận đơn. Các vụ sau tự nối tiếp.')}
+          {field('graceDays', 'Ân hạn sau thu hoạch (ngày) *', <input {...textProps('graceDays', 'number')} min={0} max={365} inputMode="numeric" />)}
 
           <div className="sm:col-span-2 rounded-lg border border-emerald-100 bg-emerald-50/60 px-4 py-3" aria-live="polite">
             <p className="text-xs text-slate-600">Hạn trả của vụ</p>

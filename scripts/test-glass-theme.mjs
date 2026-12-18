@@ -10,8 +10,8 @@ const base = process.env.UI_TEST_URL || 'http://127.0.0.1:5175'
 const output = process.env.UI_SCREENSHOT_DIR || 'artifacts/glass-theme'
 await mkdir(output, { recursive: true })
 const permissions = ['REPORTS.READ', 'ORDERS.READ', 'ORDERS.CREATE', 'PAYMENTS.READ', 'RETURNS.READ', 'REFUNDS.READ', 'DELIVERIES.READ', 'DEBT.READ', 'DEBT.READ_DASHBOARD', 'INVENTORY.READ', 'INVENTORY.READ_MOVEMENTS', 'STOCKTAKES.READ', 'SUPPLIERS.READ', 'GOODS_RECEIPTS.READ', 'PRODUCTS.READ', 'STORE_PRODUCTS.READ', 'CUSTOMERS.READ', 'PRICING.READ', 'CUSTOMER_GROUPS.READ', 'CREDIT_TIERS.READ', 'DIAGNOSIS.READ', 'AUDIT.READ', 'STAFF.READ', 'STAFF.READ_GET', 'STAFF.CREATE']
-const statuses = ['PENDING_CONFIRMATION', 'COMPLETED', 'CONFIRMED', 'READY_FOR_FULFILLMENT', 'CANCELLED']
-const orders = statuses.map((status, index) => ({ id: `order-${index}`, orderNumber: `OD-20261009-00${10 - index}`, status, customerName: ['Nguyễn Văn An', 'Nguyễn Văn Hùng', 'Khánh Lê', 'Trần Thanh Mai', 'Nguyễn Minh Tuấn'][index], customerPhone: '0901234567', totalAmount: [115000, 780000, 64000, 1560000, 780000][index], createdAt: '2026-10-09T10:27:00Z', source: 'COUNTER', settlementType: index === 2 ? 'CREDIT' : 'FULL_PAYMENT', customerType: 'REGISTERED', fulfillmentType: 'PICKUP', items: [], version: 1 }))
+const statuses = ['PENDING_CONFIRMATION', 'COMPLETED', 'CONFIRMED', 'OUT_FOR_DELIVERY', 'CANCELLED']
+const orders = statuses.map((status, index) => ({ id: `order-${index}`, orderNumber: `OD-20261009-00${10 - index}`, status, customerName: ['Nguyễn Văn An', 'Nguyễn Văn Hùng', 'Khánh Lê', 'Trần Thanh Mai', 'Nguyễn Minh Tuấn'][index], customerPhone: '0901234567', totalAmount: [115000, 780000, 64000, 1560000, 780000][index], createdAt: '2026-10-09T10:27:00Z', source: 'COUNTER', settlementType: index === 2 ? 'CREDIT' : 'FULL_PAYMENT', customerType: 'REGISTERED', fulfillmentType: status === 'OUT_FOR_DELIVERY' ? 'DELIVERY' : 'PICKUP', items: [], version: 1 }))
 const days = ['2026-10-01', '2026-10-02', '2026-10-03', '2026-10-04', '2026-10-05']
 const net = [115000, 230000, 0, 700000, 540000]
 const rows = days.map((key, index) => ({ key, label: key, orderCount: 1, fulfilledValue: net[index], costOfGoods: net[index] * .6, grossProfit: net[index] * .4, returnValue: 0, netSales: net[index], averageOrderValue: net[index], grossMarginPercent: 40 }))
@@ -137,11 +137,11 @@ try {
   assert.equal(await page.locator('.agrisage-list-toolbar').evaluate(element => getComputedStyle(element).backgroundColor), 'rgb(255, 255, 255)')
   assert.equal(await page.locator('table').evaluate(element => getComputedStyle(element).borderCollapse), 'separate')
   assert.equal(await page.locator('table td').first().evaluate(element => getComputedStyle(element).borderTopLeftRadius), '14px')
-  for (const [label, tone] of [['Chờ xác nhận', 'warning'], ['Hoàn thành', 'success'], ['Sẵn sàng giao', 'info'], ['Mua chịu', 'credit'], ['Chưa thanh toán', 'neutral'], ['Đã thanh toán', 'success'], ['Thanh toán 1 phần', 'warning']]) {
+  for (const [label, tone] of [['Chờ xác nhận', 'warning'], ['Hoàn thành', 'success'], ['Đang giao', 'info'], ['Mua chịu', 'credit'], ['Chưa thanh toán', 'neutral'], ['Đã thanh toán', 'success'], ['Thanh toán 1 phần', 'warning']]) {
     assert.equal(await page.locator('.agrisage-status-badge').filter({ hasText: label }).first().getAttribute('data-tone'), tone)
   }
   assert.equal(await page.locator('.agrisage-status-badge').filter({ hasText: 'Đã xác nhận' }).locator('.lucide-truck').count(), 0, 'Confirmation must not imply delivery')
-  assert.equal(await page.locator('.agrisage-status-badge').filter({ hasText: 'Sẵn sàng giao' }).locator('.lucide-truck').count(), 1)
+  assert.equal(await page.locator('.agrisage-status-badge').filter({ hasText: 'Đang giao' }).locator('.lucide-truck').count(), 1)
   await picture(page, 'orders-desktop')
   await page.getByRole('button', { name: 'Trang 2', exact: true }).click()
   await page.getByText('OD-PAGE-2', { exact: true }).waitFor()

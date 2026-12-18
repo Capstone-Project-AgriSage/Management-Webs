@@ -32,7 +32,7 @@ body { background: #ffffff; }
 .agrisage-glass-app .management-topbar { background: #ffffff; border-color: #e2e8f0; }
 .agrisage-glass-app .topbar-search input { background: #ffffff; border-color: #e2e8f0; border-radius: 14px; }
 .agrisage-glass-app .topbar-search kbd { background: rgb(87 111 94 / .12); border-color: rgb(108 134 115 / .15); }
-.agrisage-glass-app .management-content { padding-top: 26px; }
+.agrisage-glass-app .management-content { padding-top: 18px; }
 .agrisage-glass-app :where(.text-slate-500, .text-slate-400, .text-gray-500) { color: #52655d; }
 
 /* Large panes use the shared fill; table cells use translucent fills without extra filters. */
@@ -47,15 +47,15 @@ body { background: #ffffff; }
   backdrop-filter: var(--glass-content-filter);
 }
 .agrisage-glass-app .agrisage-list-toolbar {
-  padding: 20px;
-  column-gap: 20px;
-  row-gap: 20px;
+  padding: 16px;
+  column-gap: 16px;
+  row-gap: 12px;
   background: #ffffff;
   border: 1px solid var(--glass-border);
   border-radius: 20px;
   box-shadow: var(--glass-shadow);
 }
-.agrisage-glass-app .agrisage-list-filters { gap: 20px; }
+.agrisage-glass-app .agrisage-list-filters { gap: 14px; }
 :is(.agrisage-filter[data-label-placement=inside], .agrisage-date-filter, .agrisage-captioned-search, .agrisage-product-filter) > .agrisage-filter-caption { top: 7px; left: 14px; max-width: calc(100% - 48px); padding: 0; background: transparent; color: #52655d; font-size: 11px; line-height: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .agrisage-select-label { display: block; margin-bottom: 7px; color: #61746c; font-size: 13px; font-weight: 500; line-height: 18px; }
 .agrisage-glass-app .agrisage-date-filter .agrisage-date-input { padding-top: 22px; padding-bottom: 7px; min-height: 54px; }
@@ -113,10 +113,10 @@ body { background: #ffffff; }
   border: 1px solid var(--glass-border);
   border-radius: 18px;
   box-shadow: var(--glass-shadow);
-  min-height: 154px;
+  min-height: 128px;
 }
 .agrisage-glass-app .agrisage-kpi-card h3 { color: #294036; }
-.agrisage-glass-app .agrisage-summary-grid .agrisage-kpi-card { min-height: 154px; }
+.agrisage-glass-app .agrisage-summary-grid .agrisage-kpi-card { min-height: 128px; }
 .agrisage-glass-app .agrisage-kpi-card > .agrisage-kpi-content { width: 100%; }
 
 .agrisage-glass-app .management-content table { border-collapse: separate; border-spacing: 0 8px; padding-inline: 12px; }
@@ -196,7 +196,7 @@ body { background: #ffffff; }
   .agrisage-glass-app .agrisage-list-filters { gap: 14px; }
   .agrisage-glass-app .agrisage-kpi-card { border-radius: 16px; }
   .agrisage-glass-app .agrisage-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-  .agrisage-glass-app .agrisage-summary-grid .agrisage-kpi-card { min-height: 140px; padding: 14px; }
+  .agrisage-glass-app .agrisage-summary-grid .agrisage-kpi-card { min-height: 108px; padding: 12px; }
   .agrisage-glass-app .agrisage-summary-grid .agrisage-kpi-card h3 { font-size: 12px; line-height: 18px; }
   .agrisage-glass-app .agrisage-summary-grid .agrisage-kpi-card .text-2xl { font-size: 19px; line-height: 26px; }
   .agrisage-glass-app .management-content table { padding-inline: 8px; }

@@ -8,7 +8,8 @@ const moduleUrl = source => `data:text/javascript;base64,${Buffer.from(ts.transp
 }).outputText).toString('base64')}`
 const cacheUrl = moduleUrl(fs.readFileSync(new URL('../src/api/lookupCache.ts', import.meta.url), 'utf8'))
 const { LookupCache, lookupCache, lookupKey, installLookupCacheInvalidation } = await import(cacheUrl)
-const messagesUrl = moduleUrl(fs.readFileSync(new URL('../src/utils/serverMessages.ts', import.meta.url), 'utf8'))
+const moneyUrl = moduleUrl(fs.readFileSync(new URL('../src/utils/money.ts', import.meta.url), 'utf8'))
+const messagesUrl = moduleUrl(fs.readFileSync(new URL('../src/utils/serverMessages.ts', import.meta.url), 'utf8').replace("'./money'", JSON.stringify(moneyUrl)))
 const clientSource = fs.readFileSync(new URL('../src/api/client.ts', import.meta.url), 'utf8')
   .replace("'@/utils/serverMessages'", JSON.stringify(messagesUrl)).replace("'./lookupCache'", JSON.stringify(cacheUrl)).replaceAll('import.meta.env', '({})')
 const clientUrl = moduleUrl(clientSource)

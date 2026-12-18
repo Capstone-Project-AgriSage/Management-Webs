@@ -1,0 +1,3 @@
+.modal-panel.stock-product-detail { max-width: 1360px; }
+.stock-detail-lots :is(th, td) { padding-block: 10px; }
+.stock-detail-lots tbody > tr:hover { background: var(--color-surface-container-low); }

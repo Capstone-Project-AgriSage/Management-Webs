@@ -24,10 +24,12 @@ export interface SeasonalProduct {
   priority: ReplenishmentPriority
 }
 export interface SeasonalRule {
+  cropSeasonId?: string | null
   id: string; name: string; cropType: string; region: string | null; startsOn: string; endsOn: string
   prepareDays: number; isActive: boolean; version: number; items: SeasonalProduct[]
 }
 export interface SeasonalRuleInput {
+  cropSeasonId?: string | null
   name: string; cropType: string; region: string | null; startsOn: string; endsOn: string
   prepareDays: number; isActive: boolean; version?: number
   items: { storeProductId: string; targetStockLevelBase: number | null; priority: ReplenishmentPriority }[]
@@ -68,6 +70,7 @@ export interface PlanningPage extends Paged<ReplenishmentItem> {
 }
 export interface ReplenishmentPreviewRequest {
   leadTimeDays: number; safetyStockBase: number; targetCoverageDays: number; fallbackMinStockLevelBase: number | null; autoSafetyStock?: boolean
+  method?: ReplenishmentMethod; minStockLevelBase?: number | null; targetStockLevelBase?: number | null
 }
 export interface ReplenishmentPreview {
   effectiveSafetyStockBase?: number

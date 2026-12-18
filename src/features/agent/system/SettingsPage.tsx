@@ -1,10 +1,13 @@
 import { usePageHeader } from '@/context/PageHeaderContext'
+import { usePermission } from '@/context/PermissionContext'
 import AccountSettings from '@/features/auth/AccountSettings'
+import StoreInformationPanel from '@/features/store/StoreInformationPanel'
 
 export default function SettingsPage() {
-  usePageHeader({ title: 'Cài đặt', subtitle: 'Mật khẩu và các phiên đăng nhập của bạn' })
+  const { has } = usePermission()
+  usePageHeader({ title: 'Cài đặt', subtitle: 'Thông tin cửa hàng, mật khẩu và các phiên đăng nhập của bạn' })
   return <div className="max-w-[1600px] mx-auto flex flex-col gap-space-lg">
+    {has('STORE.READ') && <StoreInformationPanel />}
     <AccountSettings />
-    <p className="text-sm text-slate-500">Thông tin cấu hình cửa hàng chưa có API cập nhật trong backend hiện tại.</p>
   </div>
 }

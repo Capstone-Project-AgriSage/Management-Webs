@@ -29,14 +29,14 @@ export default function ExchangeCreatePage() {
   useEffect(() => {
     if (pinnedOrderId) return
     const controller = new AbortController()
-    ordersApi.getOrders({ status: 'COMPLETED', search: keyword, page: 1, pageSize: 100 }, controller.signal)
+    ordersApi.getOrders({ status: 'COMPLETED', search: keyword, page: 1, pageSize: 100, excludeExchangeReplacements: true }, controller.signal)
       .then(result => { if (!controller.signal.aborted) { setOrders(result.items); setError('') } })
       .catch(error => { if (!controller.signal.aborted) setError(error instanceof Error ? error.message : 'Không tải được đơn hàng') })
       .finally(() => { if (!controller.signal.aborted) setLoading(false) })
     return () => controller.abort()
   }, [pinnedOrderId, keyword, revision])
 
-  return <ExchangeDialog title="Tạo yêu cầu đổi hàng" subtitle="Chọn hàng thu hồi và sản phẩm thay thế từ đơn đã hoàn thành" busy={formState.busy}
+  return <ExchangeDialog title="Tạo yêu cầu đổi hàng" subtitle="Chọn hàng cần đổi từ đơn đã hoàn thành; kiểm tra hàng cũ trước khi chọn hàng mới" busy={formState.busy}
     footer={<div className="flex flex-wrap items-center justify-end gap-3">
       <button type="button" className={exchangeSecondary} disabled={formState.busy} onClick={() => navigate(base, { replace: true })}>Hủy</button>
       <button type="submit" form={formId} className={exchangePrimary} disabled={!orderId || !formState.canSubmit || formState.busy}><Plus size={16} aria-hidden="true" />{formState.busy ? 'Đang gửi...' : 'Gửi yêu cầu đổi hàng'}</button>
@@ -51,6 +51,6 @@ export default function ExchangeCreatePage() {
       {error && <p role="alert" className="text-sm text-rose-700">{error} <button type="button" className="font-semibold underline" onClick={() => { setLoading(true); setRevision(value => value + 1) }}>Thử lại</button></p>}
       {!loading && !error && !orders.length && <p className="text-sm text-on-surface-variant">Không tìm thấy đơn hoàn thành phù hợp.</p>}
     </section>}
-    {orderId ? <ExchangeRequestForm key={orderId} orderId={orderId} formId={formId} onStateChange={setFormState} onCreated={exchange => navigate(`${base}/${exchange.id}`, { replace: true })} /> : <div className="rounded-xl border border-dashed border-outline-variant px-5 py-10 text-center text-sm text-on-surface-variant">Chọn đơn hàng để thêm hàng thu hồi và hàng thay thế.</div>}
+    {orderId ? <ExchangeRequestForm key={orderId} orderId={orderId} formId={formId} onStateChange={setFormState} onCreated={exchange => navigate(`${base}/${exchange.id}`, { replace: true })} /> : <div className="rounded-xl border border-dashed border-outline-variant px-5 py-10 text-center text-sm text-on-surface-variant">Chọn đơn hàng để tạo yêu cầu thu hồi hàng cũ.</div>}
   </ExchangeDialog>
 }

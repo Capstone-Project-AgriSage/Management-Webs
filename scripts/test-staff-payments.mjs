@@ -233,9 +233,16 @@ try {
 
   await openPayment(ledger.page, 'confirm-1')
   await ledger.page.getByRole('dialog').getByRole('button', { name: 'Xác nhận chuyển khoản', exact: true }).click()
-  await ledger.page.getByRole('dialog').last().getByRole('button', { name: 'Xác nhận đã nhận tiền', exact: true }).click()
+  const bankReview = ledger.page.getByRole('dialog', { name: 'Xác nhận chuyển khoản trả công nợ' })
+  const confirmBank = bankReview.getByRole('button', { name: 'Xác nhận đã nhận tiền', exact: true })
+  await bankReview.waitFor()
+  assert.equal(await ledger.page.getByRole('dialog').count(), 1)
+  assert.equal(await confirmBank.isEnabled(), false)
+  await bankReview.locator('#confirm-bank-code').fill('QA-TRANSFER-123')
+  await confirmBank.click()
   await ledger.page.getByText('Trạng thái phiếu: Đã thanh toán.', { exact: true }).waitFor()
   assert.equal(lastRequest(ledger.state, '/api/payments/confirm-1/confirm', 'POST').body, null)
+  assert.equal(lastRequest(ledger.state, '/api/payments/confirm-1/confirm', 'POST').query.banktransactioncode, 'QA-TRANSFER-123')
   await ledger.page.getByRole('dialog').getByRole('button', { name: 'Đóng', exact: true }).last().click()
 
   await openPayment(ledger.page, 'reject-1')

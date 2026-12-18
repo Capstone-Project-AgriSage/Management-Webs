@@ -18,6 +18,16 @@ export default function MySalesSummary({ fromDate, toDate, problem }: { fromDate
   const { data, loading, error } = useReportData(load, allowed ? problem : 'Cần quyền bán tại quầy.')
   if (!allowed) return <p role="status" className="rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-600">Cần quyền bán tại quầy để xem kết quả của bạn.</p>
 
+  if (data && ![
+    data.orders?.createdCount, data.orders?.completedCount, data.orders?.openCount, data.orders?.cancelledCount,
+    data.sales?.netSales, data.sales?.orderCount, data.sales?.averageOrderValue,
+    data.payments?.receivedAmount, data.payments?.paymentCount,
+  ].every(Number.isFinite)) {
+    return <p role="alert" className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
+      Chưa đủ dữ liệu để hiển thị kết quả bán hàng trong kỳ.
+    </p>
+  }
+
   const stats: { label: string; icon: LucideIcon; value: ReactNode; note: ReactNode }[] = [
     {
       label: 'Đơn tôi tạo', icon: ClipboardList, value: data && `${num(data.orders.createdCount)} đơn`,

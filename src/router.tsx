@@ -29,6 +29,7 @@ import AiPolicyConfigsPage from '@/features/admin/ai-models/AiPolicyConfigsPage'
 import AiProviderPage from '@/features/admin/ai-models/AiProviderPage'
 import AuditLogsPage from '@/features/admin/system/AuditLogsPage'
 import SystemMessagesPage from '@/features/admin/system/SystemMessagesPage'
+import StorePage from '@/features/admin/store/StorePage'
 import CreditConfigPage from '@/features/admin/credit-config/CreditConfigPage'
 import ArticlesPage from '@/features/admin/content/ArticlesPage'
 import ContactRequestsPage from '@/features/content/ContactRequestsPage'
@@ -45,6 +46,7 @@ import DiagnosisCasePage from '@/features/diagnosis/DiagnosisCasePage'
 import DiseaseContentPage from '@/features/diagnosis/DiseaseContentPage'
 import AdvisorySessionsPage from '@/features/diagnosis/AdvisorySessionsPage'
 import NotFoundPage from '@/features/not-found/NotFoundPage'
+import RouteErrorPage from '@/components/RouteErrorPage'
 import AgentInventoryPage from '@/features/agent/inventory/StockOverviewPage'
 import { StockHistoryRedirect } from '@/features/agent/inventory/StockHistoryPage'
 import AgentStocktakePage from '@/features/agent/inventory/StocktakeListPage'
@@ -73,7 +75,6 @@ import DebtsPage from '@/features/debts/DebtsPage'
 import CustomerDebtPage from '@/features/debts/CustomerDebtPage'
 import PriceListsPage from '@/features/price-lists/PriceListsPage'
 import CropSeasonsPage from '@/features/crop-seasons/CropSeasonsPage'
-import DebtPolicyPage from '@/features/debts/DebtPolicyPage'
 import SalesSettingsPage from '@/features/sales/settings/SettingsPage'
 
 // =======================
@@ -82,6 +83,8 @@ import SalesSettingsPage from '@/features/sales/settings/SettingsPage'
 import DeliveryDashboardPage from '@/features/delivery/dashboard/DashboardPage'
 import DeliveriesPage from '@/features/delivery/deliveries/DeliveriesPage'
 import DeliveryDetailPage from '@/features/delivery/deliveries/DeliveryDetailPage'
+import ReturnPickupsPage from '@/features/delivery/pickups/ReturnPickupsPage'
+import ReturnPickupDetailPage from '@/features/delivery/pickups/ReturnPickupDetailPage'
 
 // Load chart libraries only when a detailed report is opened.
 const AgentDeliveryReportsPage = lazy(() => import('@/features/agent/deliveries/DeliveryReportsPage'))
@@ -106,12 +109,21 @@ function RootRedirect() {
   return <AdminDashboardPage />
 }
 
+function DebtPolicyRedirect() {
+  const { currentRole } = useAuth()
+  return <Navigate replace to={`${currentRole === 'sales_staff' ? '/sales' : '/agent'}/debts?tab=policy`} />
+}
+
+// Every top-level route shows RouteErrorPage instead of React Router's developer page; a chunk lost to a deploy reloads.
+const routeError = <RouteErrorPage />
+
 export const router = createBrowserRouter([
-  { path: '/login', element: <LoginPage /> },
-  { path: '/forgot-password', element: <ForgotPasswordPage /> },
-  { path: '/reset-password', element: <ResetPasswordPage /> },
+  { path: '/login', element: <LoginPage />, errorElement: routeError },
+  { path: '/forgot-password', element: <ForgotPasswordPage />, errorElement: routeError },
+  { path: '/reset-password', element: <ResetPasswordPage />, errorElement: routeError },
   {
     element: <ProtectedRoute />,
+    errorElement: routeError,
     children: [
       {
         path: '/',
@@ -170,6 +182,10 @@ export const router = createBrowserRouter([
           {
             path: 'admin/notifications',
             element: <RequireRole role="admin"><NotificationsPage /></RequireRole>,
+          },
+          {
+            path: 'admin/store',
+            element: <RequireRole role="admin"><RequirePermission module="store"><StorePage /></RequirePermission></RequireRole>,
           },
           {
             path: 'admin/system-messages',
@@ -341,7 +357,7 @@ export const router = createBrowserRouter([
           },
           {
             path: 'agent/debt-policy',
-            element: <RequireRole role={["agent", "sales_staff"]}><DebtPolicyPage /></RequireRole>,
+            element: <RequireRole role={["agent", "sales_staff"]}><DebtPolicyRedirect /></RequireRole>,
           },
           {
             path: 'agent/credit-config',
@@ -435,6 +451,11 @@ export const router = createBrowserRouter([
           },
 
           // --- DELIVERY ROUTES ---
+          {
+            path: 'delivery/pickups',
+            element: <RequireRole role="delivery_staff"><DetailListLayout><ReturnPickupsPage /></DetailListLayout></RequireRole>,
+            children: [{ path: ':id', element: <DetailRoute><ReturnPickupDetailPage /></DetailRoute> }],
+          },
           {
             path: 'delivery',
             element: <RequireRole role="delivery_staff"><DeliveryDashboardPage /></RequireRole>,

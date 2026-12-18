@@ -1,3 +1,4 @@
+import { LogOut, Menu } from 'lucide-react'
 import { useNavigate } from 'react-router-dom';
 import { usePageHeaderValue } from '@/context/PageHeaderContext';
 import { useAuth } from '@/context/AuthContext';
@@ -36,7 +37,7 @@ export default function Topbar({ onMenuClick, menuOpen }: TopbarProps) {
           aria-controls="management-sidebar"
           aria-expanded={menuOpen}
         >
-          <span className="material-symbols-outlined text-[22px]">menu</span>
+          <Menu size={22} aria-hidden="true" />
         </button>
         <div className="min-w-0">
           <div className="flex items-center gap-2">
@@ -63,10 +64,10 @@ export default function Topbar({ onMenuClick, menuOpen }: TopbarProps) {
             type="button"
             onClick={handleLogout}
           >
-            <span className="material-symbols-outlined text-[18px]">logout</span>
+            <LogOut size={18} aria-hidden="true" />
           </button>
         </div>
-        <div className="flex items-center gap-2 border-l border-outline-variant pl-3" title={`${displayName} · ${roleLabel}`}>
+        <div className="hidden min-[440px]:flex items-center gap-2 border-l border-outline-variant pl-3" title={`${displayName} · ${roleLabel}`}>
             <span className="w-9 h-9 flex items-center justify-center rounded-full bg-primary-container text-on-primary-container text-xs font-semibold">{initials}</span>
             <span className="hidden xl:block text-left max-w-32"><span className="block text-xs font-semibold truncate">{displayName}</span><span className="block text-[11px] text-on-surface-variant">{roleLabel}</span></span>
         </div>

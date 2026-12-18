@@ -127,7 +127,7 @@ try {
   await control(staff.page).waitFor()
   await staff.page.waitForTimeout(300)
   assert.deepEqual(await sounds(staff.page), [])
-  const listLoads = () => staff.state.requests.filter(r => r === 'GET /api/orders?page=1&pageSize=10').length
+  const listLoads = () => staff.state.requests.filter(r => r.startsWith('GET /api/orders?') && new URLSearchParams(r.split('?')[1]).get('pageSize') === '10').length
   const loadsBefore = listLoads()
   const firstOrderId = '00000000-0000-4000-8000-000000000001'
   staff.state.orders[firstOrderId] = order(firstOrderId, 'DH-0012', 'Nguyễn Văn A', 350000)
@@ -137,6 +137,8 @@ try {
   await staff.page.waitForFunction(() => window.__sounds.includes('/sounds/new-order.mp3'))
   assert.deepEqual(await sounds(staff.page), ['/sounds/new-order.mp3'])
   assert.equal(await cards(staff.page).count(), 0)
+  // Audio playback and the subsequent list request are asynchronous.
+  for (let i = 0; i < 40 && listLoads() === loadsBefore; i++) await staff.page.waitForTimeout(50)
   assert(listLoads() > loadsBefore)
   pass('A new online order rings once and reloads the order list without a floating card')
 
@@ -285,10 +287,20 @@ try {
   await control(quiet.page).click()
   const dialog = quiet.page.getByRole('dialog', { name: 'Cài đặt âm thanh thông báo' })
   await shot(quiet.page, 'store-alert-settings.png')
+  const originalSize = quiet.page.viewportSize()
+  for (const [width, height] of [[390, 844], [320, 480], [768, 420]]) {
+    await quiet.page.setViewportSize({ width, height })
+    const box = await dialog.boundingBox()
+    assert.ok(box && box.x >= 0 && box.y >= 0 && box.x + box.width <= width && box.y + box.height <= height, JSON.stringify(box))
+    assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth))
+  }
+  await quiet.page.setViewportSize(originalSize)
   await dialog.getByRole('button', { name: 'Nghe thử: Khách đã huỷ đơn' }).click()
   assert.deepEqual(await sounds(quiet.page), ['/sounds/order-cancelled.mp3'])
   await dialog.getByRole('checkbox', { name: /Khi có đơn hàng mới/ }).uncheck()
   await quiet.page.keyboard.press('Escape')
+  await dialog.waitFor({ state: 'hidden' })
+  assert.equal(await control(quiet.page).evaluate(el => document.activeElement === el), true)
   quiet.state.orders['order-9'] = order('order-9', 'DH-0019', 'Võ E', 75000)
   quiet.state.notifications.push(placed('n-9', 'order-9'))
   await realtime(quiet.page)

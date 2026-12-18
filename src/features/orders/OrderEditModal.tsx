@@ -1,4 +1,5 @@
 import Select from '@/components/ui/Select'
+import MoneyInput from '@/components/ui/MoneyInput'
 import PermissionAction from '@/components/auth/PermissionAction'
 import ModalLayout from '@/components/ui/ModalLayout'
 import { useEffect, useState } from 'react'
@@ -7,7 +8,7 @@ import Modal from '@/components/ui/Modal'
 import { ordersApi } from '@/api/ordersApi'
 import { catalogApi } from '@/api/catalogApi'
 import type { CatalogProduct, CatalogProductDetail, OrderItemResponse, OrderResponse } from '@/api/types'
-import { formatVnd } from '@/utils/money'
+import { formatVnd, parseVnd } from '@/utils/money'
 import { describeApiError } from '@/utils/apiError'
 import { packagingLabel } from '@/utils/packaging'
 
@@ -205,17 +206,17 @@ function PriceForm({ suggested, current, reason: initialReason, onSubmit, onCanc
   const [price, setPrice] = useState(String(current ?? suggested))
   const [reason, setReason] = useState(initialReason)
   const [error, setError] = useState('')
-  const value = Number(price.replace(/[^\d]/g, ''))
+  const value = parseVnd(price)
   return (
     <div className="flex flex-wrap items-start gap-2 p-3 rounded-lg bg-slate-50">
       <span className="text-xs text-slate-500 w-full">Giá gợi ý {formatVnd(suggested)}</span>
-      <input aria-label="Giá mới" inputMode="numeric" className={`${input} w-36 tabular-nums`} value={value ? value.toLocaleString('vi-VN') : ''} onChange={(e) => setPrice(e.target.value)} />
+      <MoneyInput aria-label="Giá mới" className={`${input} w-36 tabular-nums`} value={price} onChange={setPrice} />
       <input aria-label="Lý do sửa giá" maxLength={500} placeholder="Lý do (bắt buộc)" className={`${input} flex-1 min-w-[180px]`} value={reason} onChange={(e) => setReason(e.target.value)} />
       <button type="button" onClick={onCancel} className="h-9 px-3 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100">Huỷ</button>
       <button
         type="button"
         onClick={() => {
-          if (!(value > 0)) return setError('Giá phải lớn hơn 0.')
+          if (!Number.isSafeInteger(value) || !(value > 0)) return setError('Giá phải là số tiền nguyên đồng lớn hơn 0.')
           if (!reason.trim()) return setError('Nhập lý do sửa giá.')
           onSubmit(value, reason.trim())
         }}

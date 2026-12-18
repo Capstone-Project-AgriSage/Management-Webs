@@ -95,6 +95,8 @@ export interface SalesReturn {
   cancelReason: string | null
   reasonSummary: string | null
   note: string | null
+  /** Customer's required photo of the goods when the return was requested. */
+  evidenceImageUrl: string | null
   totalReturnAmount: number
   /** Unpaid debt of the order reduced first. */
   totalDebtAdjustment: number
@@ -118,7 +120,7 @@ export interface ReturnableSource {
   unitPrice: number
   conversionToBase: number
   originalCogsUnitCost: number | null
-  /** Last day (yyyy-MM-dd) it can be asked back: store policy, 30 days after receipt. */
+  /** Last day (yyyy-MM-dd) it can be asked back: store policy, 7 days after receipt. */
   returnDeadline?: string | null
 }
 
@@ -140,7 +142,7 @@ export interface Returnable {
   orderNumber: string
   fulfillmentType: 'PICKUP' | 'DELIVERY'
   items: ReturnableItem[]
-  /** Set when the 30 days after receipt are over for everything left (Vietnamese, shown as is). */
+  /** Set when the 7 days after receipt are over for everything left (Vietnamese, shown as is). */
   returnBlockedReason?: string | null
 }
 
@@ -174,13 +176,13 @@ export const returnsApi = {
   /** Operate (RETURNS.RECEIVE). STAFF_PICKUP needs the address; STORE_DROP_OFF calls off an open attempt. */
   changeCollectionMethod: (id: Uuid, data: { collectionMethod: CollectionMethod; pickupAddress?: PickupAddressInput }) =>
     api<SalesReturn>(`/api/returns/${id}/collection-method`, { method: 'POST', body: JSON.stringify(data) }),
-  list: (params: { status?: ReturnStatus; pickupStatus?: ReturnPickupStatus; orderId?: Uuid; fromDate?: string; toDate?: string; search?: string; page?: number; pageSize?: number }, signal?: AbortSignal) =>
+  list: (params: { includeExchangeRefunds?: boolean; status?: ReturnStatus; pickupStatus?: ReturnPickupStatus; orderId?: Uuid; fromDate?: string; toDate?: string; search?: string; page?: number; pageSize?: number }, signal?: AbortSignal) =>
     api<Paged<ReturnListItem>>(`/api/returns${buildQuery(params)}`, { signal }),
 
   get: (id: Uuid) => api<SalesReturn>(`/api/returns/${id}`),
 
-  /** Orders to pick from when starting a return (any order; the returnable call says what can come back). */
-  searchOrders: (params: { search?: string; page?: number; pageSize?: number }) => api<Paged<OrderSearchItem>>(`/api/orders${buildQuery(params)}`),
+  /** Return picker excludes exchange replacements; returnable checks the remaining eligibility. */
+  searchOrders: (params: { search?: string; page?: number; pageSize?: number }) => api<Paged<OrderSearchItem>>(`/api/orders${buildQuery({ ...params, excludeExchangeReplacements: true })}`),
 
   getReturnable: (orderId: Uuid) => api<Returnable>(`/api/orders/${orderId}/returnable`),
 
@@ -201,7 +203,7 @@ export const returnsApi = {
   /** The goods are physically back in the store. */
   receive: (id: Uuid) => api<SalesReturn>(`/api/returns/${id}/receive`, { method: 'POST' }),
 
-  inspectItem: (id: Uuid, itemId: Uuid, data: { conditionStatus: Exclude<ReturnCondition, 'PENDING_INSPECTION'>; inspectionNote?: string | null }) =>
+  inspectItem: (id: Uuid, itemId: Uuid, data: { conditionStatus: Exclude<ReturnCondition, 'PENDING_INSPECTION'>; inspectionNote?: string | null; storeResponsible?: boolean }) =>
     api<SalesReturn>(`/api/returns/${id}/items/${itemId}/inspection`, { method: 'PUT', body: JSON.stringify(data) }),
 
   /** Manage. Restocks the RESELLABLE lines into their original lot, reduces unpaid debt first and fixes the refund amount. */

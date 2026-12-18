@@ -11,7 +11,7 @@ const base = process.env.UI_TEST_URL || 'http://127.0.0.1:5173'
 const baseline = file => execFileSync('git', ['show', `HEAD:${file}`], { cwd: root, encoding: 'utf8' }).replaceAll('\r\n', '\n')
 const current = file => fs.readFileSync(path.join(root, file), 'utf8').replaceAll('\r\n', '\n')
 const sidebarFile = 'src/components/layout/Sidebar.tsx'
-const navFunction = text => text.slice(text.indexOf('function useNavConfig()'), text.indexOf('export default function Sidebar'))
+const navFunction = text => text.slice(text.indexOf('const inventoryPlanningItem:'), text.indexOf('export default function Sidebar'))
 let checks = 0
 const pass = name => { checks++; console.log('PASS ' + name) }
 
@@ -24,10 +24,12 @@ assert(current(sidebarFile).includes(filterLine), 'Sidebar must preserve its ori
 pass('protected integration source and exact menu definitions are unchanged')
 
 const compile = text => ts.transpileModule(text, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None } }).outputText
-const makeMenu = new Function('useAuth', 'accountsService', compile(navFunction(baseline(sidebarFile))) + '\nreturn useNavConfig()')
+const planningSource = baseline('src/features/agent/inventory/inventoryPlanningNavigation.ts').replaceAll('export ', '')
+const debtSource = baseline('src/features/debts/debtNavigation.ts').replaceAll('export ', '')
+const makeMenu = new Function('useAuth', 'accountsService', compile(planningSource + '\n' + navFunction(baseline(sidebarFile))) + '\nreturn useNavConfig()')
 const routeSource = baseline('src/components/auth/PermissionRoute.tsx')
 const routeLogic = routeSource.slice(routeSource.indexOf('const routes:'), routeSource.indexOf('export function PermissionRoute')).replaceAll('export ', '')
-const canAccess = new Function('path', 'has', compile(routeLogic) + '\nreturn canAccessRoute(path, has)')
+const canAccess = new Function('path', 'has', compile(planningSource + '\n' + debtSource + '\n' + routeLogic) + '\nreturn canAccessRoute(path, has)')
 const allCodes = [...new Set([...routeSource.matchAll(/'([A-Z_]+\.[A-Z_]+)'/g)].map(match => match[1]))]
 const roleMapping = { ADMIN: 'admin', STORE_OWNER: 'agent', SALES_STAFF: 'sales_staff', DELIVERY_STAFF: 'delivery_staff' }
 const user = role => ({ id: '00000000-0000-4000-8000-000000000901', fullName: 'Người kiểm thử', name: 'Người kiểm thử', initials: 'KT', role, roleLabel: 'Nhân viên kiểm thử', status: 'ACTIVE', storeName: 'Cửa hàng kiểm thử', hub: 'Cửa hàng kiểm thử', hubName: 'Cửa hàng kiểm thử' })

@@ -20,6 +20,7 @@ export default function PaymentDetailModal({ paymentId, onClose, onChanged }: { 
   const [message, setMessage] = useState('')
   const [review, setReview] = useState<'cancel' | 'confirm' | 'reject' | null>(null)
   const [reason, setReason] = useState('')
+  const [bankCode, setBankCode] = useState('')
   useEffect(() => {
     const controller = new AbortController()
     paymentsApi.getPayment(paymentId, controller.signal).then(data => { if (!controller.signal.aborted) setPayment(data) })
@@ -32,7 +33,7 @@ export default function PaymentDetailModal({ paymentId, onClose, onChanged }: { 
     setBusy(true); setError(''); setMessage('')
     try {
       const updated = kind === 'sync' ? await paymentsApi.syncPayment(payment.id)
-        : kind === 'confirm' ? await paymentsApi.confirmPayment(payment.id)
+        : kind === 'confirm' ? await paymentsApi.confirmPayment(payment.id, bankCode.trim() || undefined)
           : kind === 'reject' ? await paymentsApi.rejectPayment(payment.id, reason.trim())
             : await paymentsApi.cancelPayment(payment.id, reason)
       setPayment(updated)
@@ -56,7 +57,7 @@ export default function PaymentDetailModal({ paymentId, onClose, onChanged }: { 
         {message && <p role="status" className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">{message}</p>}
         {loading ? <p role="status" className="py-8 text-center text-sm text-slate-500">Đang tải phiếu thanh toán...</p> : payment && <>
           <dl className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
-            {[['Số tiền', formatVnd(payment.amount)], ['Trạng thái', statusLabels[payment.status] ?? payment.status], ['Phương thức', payment.paymentMethod], ['Mục đích', payment.paymentContext === 'DEBT_REPAYMENT' ? 'Trả công nợ' : 'Thanh toán đơn hàng'], ['Người thanh toán', payment.payerName ?? 'Khách lẻ'], ['Ngày khởi tạo', vnDateTime(payment.initiatedAt)], ['Ngày xác nhận', payment.confirmedAt ? vnDateTime(payment.confirmedAt) : '—']].map(([label, value]) => <div key={label}><dt className="text-slate-500">{label}</dt><dd className="mt-1 font-semibold break-words">{value}</dd></div>)}
+            {[['Số tiền', formatVnd(payment.amount)], ['Trạng thái', statusLabels[payment.status] ?? payment.status], ['Phương thức', payment.paymentMethod], ['Mục đích', payment.paymentContext === 'DEBT_REPAYMENT' ? 'Trả công nợ' : 'Thanh toán đơn hàng'], ['Mã giao dịch ngân hàng', payment.bankTransactionCode ?? '—'], ['Nội dung chuyển khoản', payment.reference ?? '—'], ['Ghi chú', payment.note ?? '—'], ['Người thanh toán', payment.payerName ?? 'Khách lẻ'], ['Ngày khởi tạo', vnDateTime(payment.initiatedAt)], ['Ngày xác nhận', payment.confirmedAt ? vnDateTime(payment.confirmedAt) : '—']].map(([label, value]) => <div key={label}><dt className="text-slate-500">{label}</dt><dd className="mt-1 font-semibold break-words">{value}</dd></div>)}
           </dl>
           {payment.paymentMethod === 'PAYOS' && payment.status === 'PENDING' && checkoutUrl && <a href={checkoutUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[42px] items-center rounded-[10px] border border-primary px-4 text-sm font-semibold text-primary">Mở liên kết thanh toán payOS</a>}
           {payment.paymentMethod === 'PAYOS' && payment.status === 'PENDING' && <p className="text-xs text-slate-500">Trạng thái chỉ được cập nhật khi payOS xác nhận. Liên kết payOS được hủy bởi khách hàng hoặc hết hạn.</p>}
@@ -64,7 +65,8 @@ export default function PaymentDetailModal({ paymentId, onClose, onChanged }: { 
         </>}
       </ModalLayout>
     </DetailModal>
-    <ConfirmModal open={review !== null} title={review === 'confirm' ? 'Xác nhận chuyển khoản trả công nợ' : review === 'reject' ? 'Từ chối chuyển khoản trả công nợ' : 'Hủy phiếu thanh toán đang chờ'} message={payment && <p>{payment.paymentNumber} · {formatVnd(payment.amount)}. {review === 'confirm' ? 'Xác nhận sau khi kiểm tra tiền đã vào tài khoản ngân hàng. Công nợ được cập nhật khi xác nhận thành công.' : review === 'reject' ? 'Phiếu sẽ chuyển sang trạng thái thất bại.' : 'Phiếu đã thu tiền không thể hủy bằng thao tác này.'}</p>} confirmLabel={review === 'confirm' ? 'Xác nhận đã nhận tiền' : review === 'reject' ? 'Từ chối phiếu' : 'Hủy phiếu'} tone={review === 'confirm' ? 'primary' : 'danger'} busy={busy} confirmDisabled={review === 'reject' && !reason.trim()} onClose={() => setReview(null)} onConfirm={() => { if (review) void run(review) }}>
+    <ConfirmModal open={review !== null} title={review === 'confirm' ? 'Xác nhận chuyển khoản trả công nợ' : review === 'reject' ? 'Từ chối chuyển khoản trả công nợ' : 'Hủy phiếu thanh toán đang chờ'} message={payment && <p>{payment.paymentNumber} · {formatVnd(payment.amount)}. {review === 'confirm' ? 'Xác nhận sau khi kiểm tra tiền đã vào tài khoản ngân hàng. Công nợ được cập nhật khi xác nhận thành công.' : review === 'reject' ? 'Phiếu sẽ chuyển sang trạng thái thất bại.' : 'Phiếu đã thu tiền không thể hủy bằng thao tác này.'}</p>} confirmLabel={review === 'confirm' ? 'Xác nhận đã nhận tiền' : review === 'reject' ? 'Từ chối phiếu' : 'Hủy phiếu'} tone={review === 'confirm' ? 'primary' : 'danger'} busy={busy} confirmDisabled={(review === 'reject' && !reason.trim()) || (review === 'confirm' && !payment?.bankTransactionCode && !bankCode.trim())} onClose={() => setReview(null)} onConfirm={() => { if (review) void run(review) }}>
+      {review === 'confirm' && !payment?.bankTransactionCode && <label className="block text-sm text-slate-700">Mã giao dịch ngân hàng đã đối soát *<input id="confirm-bank-code" value={bankCode} maxLength={150} onChange={event => setBankCode(event.target.value)} className="mt-2 w-full rounded-lg border border-slate-200 p-3" /><span className="mt-1 block text-xs text-slate-500">Phiếu cũ chưa có mã. Nhập mã trên sao kê trước khi ghi thu; không dùng nội dung chuyển khoản thay cho mã giao dịch.</span></label>}
       {review !== 'confirm' && <label className="block text-sm text-slate-700">{review === 'reject' ? 'Lý do từ chối *' : 'Lý do hủy'}<textarea value={reason} maxLength={500} onChange={event => setReason(event.target.value)} rows={3} className="mt-1 w-full rounded-[10px] border border-slate-200 p-3" /></label>}
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
     </ConfirmModal>

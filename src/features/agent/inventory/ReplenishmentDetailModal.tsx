@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { AlertTriangle, Plus, Settings, Sprout } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts'
 import { replenishmentApi, type ReplenishmentItem, type StorePlanningProduct } from '@/api/replenishmentApi'
 import DetailModal from '@/components/ui/DetailModal'
@@ -10,6 +11,7 @@ import { planningBaseLabel, planningPackaging, planningQuantityLabel } from './r
 import QuantityDisplay from '@/components/ui/QuantityDisplay'
 import PackagingDescription from '@/components/ui/PackagingDescription'
 import { stockPhysical } from './stockDisplay'
+import { pendingPurchasePlansPath } from './inventoryPlanningNavigation'
 
 interface Props {
   row: ReplenishmentItem
@@ -68,7 +70,10 @@ export default function ReplenishmentDetailModal({ row, onClose, onConfigure, on
         {[
           { label: 'Có thể bán', value: <QuantityDisplay value={row.sellableBaseQuantity} baseUnit={row.baseUnit} packaging={row.displayPackaging} intent="physical" physical={stockPhysical(row, 'sellable')} />, note: null },
           { label: 'Tồn mục tiêu', value: <QuantityDisplay value={row.targetBaseQuantity} baseUnit={row.baseUnit} packaging={packaging} intent="demand" />, note: null },
-          { label: 'Chờ nhập', value: <QuantityDisplay value={pending} baseUnit={row.baseUnit} packaging={packaging} intent="purchase" />, note: null },
+          { label: 'Chờ nhập', value: pending > 0 ? <Link to={pendingPurchasePlansPath(row.storeProductId, row.productName)}
+            aria-label={`Xem kế hoạch chờ nhập ${row.productName}`} className="text-primary underline decoration-dotted underline-offset-4">
+            <QuantityDisplay value={pending} baseUnit={row.baseUnit} packaging={packaging} intent="purchase" /></Link>
+            : <QuantityDisplay value={0} baseUnit={row.baseUnit} packaging={packaging} intent="purchase" />, note: null },
         ].map(item => <section key={item.label} aria-label={item.label} className="rounded-lg border border-outline-variant p-3 space-y-1">
           <h4 className="text-xs text-on-surface-variant">{item.label}</h4><p className="font-semibold">{item.value}</p>
           {item.note && <p className="text-xs text-on-surface-variant">{item.note}</p>}
@@ -101,7 +106,7 @@ export default function ReplenishmentDetailModal({ row, onClose, onConfigure, on
           {onConfigure && <button type="button" onClick={onConfigure} className="inline-flex items-center gap-1 text-xs font-medium text-primary"><Settings size={14} />Chỉnh sửa</button>}</div>
         <dl><DetailLine label="Phương pháp">{methodLabel}</DetailLine>
           {configStatus === 'loading' ? <p className="text-xs text-on-surface-variant" role="status">Đang tải cấu hình…</p> : configStatus === 'failed' ? <p className="text-xs text-amber-700">Không tải được cấu hình hiện tại.</p> : product && (method === 'DEMAND_BASED' ? <>
-            <DetailLine label="Tồn an toàn">{packages(product.replenishment.safetyStockBase)} ({base(product.replenishment.safetyStockBase)})</DetailLine>
+            <DetailLine label="Tồn an toàn">{product.replenishment.autoSafetyStock ? 'Tự động theo lịch sử bán hàng' : `${packages(product.replenishment.safetyStockBase)} (${base(product.replenishment.safetyStockBase)})`}</DetailLine>
             <DetailLine label="Dự trữ thêm">{product.replenishment.targetCoverageDays} ngày</DetailLine>
             <DetailLine label="Tồn tối thiểu dự phòng">{packages(product.replenishment.fallbackMinStockLevelBase)}</DetailLine>
           </> : <DetailLine label="Tồn mục tiêu">{packages(product.replenishment.targetStockLevelBase)}{product.replenishment.targetStockLevelBase != null && packaging && ` (${base(product.replenishment.targetStockLevelBase)})`}</DetailLine>)}

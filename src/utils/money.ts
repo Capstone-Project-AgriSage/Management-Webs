@@ -1,22 +1,36 @@
-/** Parses a Vietnamese-formatted money string like "14.200.000 đ" into a plain number (14200000). */
+/** Parse whole-dong text without stripping a minus sign, decimal fraction or invalid characters. */
+export function moneyInputDigits(value: string): string | null {
+  const text = value.trim().replace(/\s*đ$/u, '').trim()
+  if (!text) return ''
+  if (!/^\d+$/.test(text) && !/^\d{1,3}(?:\.\d{3})+$/.test(text)) return null
+  const digits = text.replace(/\./g, '').replace(/^0+(?=\d)/, '')
+  return Number.isSafeInteger(Number(digits)) ? digits : null
+}
+
+/** While typing, existing grouping dots move as digits are inserted or deleted. Pasted text stays strict. */
+export function moneyEditDigits(text: string, kind = '', inserted: string | null = null): string | null {
+  const digitEdit = kind.startsWith('delete') ||
+    (['insertText', 'insertCompositionText', 'insertReplacementText'].includes(kind) && inserted != null && /^\d+$/.test(inserted))
+  return digitEdit && /^[\d.]*$/.test(text)
+    ? moneyInputDigits(text.replace(/\./g, ''))
+    : moneyInputDigits(text)
+}
+
+/** Invalid input stays invalid; callers must validate it before submitting. */
 export function parseVnd(value: string): number {
-  const digits = value.replace(/[^0-9]/g, '')
-  return digits ? Number(digits) : 0
+  const digits = moneyInputDigits(value)
+  return digits === null ? Number.NaN : digits ? Number(digits) : 0
 }
 
-/** Formats a plain number into a Vietnamese-style money string, e.g. 14200000 -> "14.200.000 đ". */
-export function formatVnd(value: number): string {
-  return `${Math.round(value).toLocaleString('vi-VN')} đ`
+/** Display only: round to one dong, half away from zero. Never parse this back for costing. */
+const vnd = new Intl.NumberFormat('vi-VN', { minimumFractionDigits: 0, maximumFractionDigits: 0 })
+
+export function formatCurrency(value: number): string {
+  if (!Number.isFinite(value)) return '—'
+  return `${vnd.format(Math.abs(value) < 0.5 ? 0 : value)} đ`
 }
 
-/** WAC per kg/ml can be below one dong; keep its precision instead of displaying a false zero. */
-export function formatUnitCost(value: number): string {
-  return `${value.toLocaleString('vi-VN', { maximumFractionDigits: 6 })} đ`
-}
-
-/** Formats a plain number into a compact abbreviation, e.g. 46207500 -> "46.2M", 8500 -> "8.5K". */
-export function formatVndShort(value: number): string {
-  if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`
-  if (value >= 1_000) return `${(value / 1_000).toFixed(1).replace(/\.0$/, '')}K`
-  return String(Math.round(value))
-}
+// Keep existing callers on the same display policy, including WAC and report axes.
+export const formatVnd = formatCurrency
+export const formatUnitCost = formatCurrency
+export const formatVndShort = formatCurrency

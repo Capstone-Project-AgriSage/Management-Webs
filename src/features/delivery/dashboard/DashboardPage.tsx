@@ -4,6 +4,7 @@ import { ArrowUpRight, CheckCircle2, MapPin, PackageCheck, RotateCcw, Truck } fr
 import { usePageHeader } from '@/context/PageHeaderContext'
 import { usePermission } from '@/context/PermissionContext'
 import { deliveriesApi, type DeliveryStatus } from '@/api/deliveriesApi'
+import { returnPickupsApi } from '@/api/returnPickupsApi'
 import StatusBadge from '@/components/ui/StatusBadge'
 import EmptyTableRow from '@/components/ui/EmptyTableRow'
 import StatStrip from '@/features/agent/dashboard/StatStrip'
@@ -24,6 +25,8 @@ export default function DashboardPage() {
   usePageHeader({ title: 'Tổng quan giao hàng', subtitle: 'Tất cả chuyến giao được phân công cho bạn' })
   const { has } = usePermission()
   const canRead = has('DELIVERIES.READ')
+  const pickups = useReportData(useCallback((signal: AbortSignal) => returnPickupsApi.list({ status: 'ASSIGNED', page: 1, pageSize: 1 }, signal), []),
+    has('RETURN_PICKUPS.READ') ? null : 'Chưa được cấp quyền lấy hàng trả/đổi.')
   const [tab, setTab] = useState('')
   const missing = canRead ? null : 'Chưa được cấp quyền xem giao hàng.'
 
@@ -46,6 +49,9 @@ export default function DashboardPage() {
   const items = recent.data?.items ?? []
 
   return <div className="agrisage-dashboard max-w-[1440px] min-w-0 mx-auto flex flex-col gap-7">
+    {has('RETURN_PICKUPS.READ') && <Link to="/delivery/pickups" className="flex items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-emerald-900">
+      <span className="font-semibold">Hàng trả/đổi cần đến lấy</span><span>{pickups.loading ? 'Đang tải...' : pickups.error ? 'Mở danh sách để tải lại' : `${pickups.data?.totalCount ?? 0} lượt cần lấy →`}</span>
+    </Link>}
     <StatStrip label="Chuyến giao được phân công" loading={counts.loading} stats={GROUPS.map((group, index) => {
       const value = counts.data?.[index] ?? null
       return { key: group.key, label: group.label, note: group.note, icon: group.icon, value: value === null ? null : value.toLocaleString('vi-VN'), to: LIST_PATH, attention: !!group.attention && !!value }

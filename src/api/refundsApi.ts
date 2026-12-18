@@ -8,7 +8,7 @@ import type { RequestCache } from '@/utils/requestCache'
 /** Refunds of a sales return and of a cancelled order (flow L4, F4.5). Every refund route needs Manage; there is no automatic payOS refund. */
 
 export type RefundStatus = 'PENDING' | 'COMPLETED' | 'FAILED' | 'CANCELLED'
-export type RefundMethod = 'CASH' | 'BANK_TRANSFER' | 'OTHER_EXTERNAL'
+export type RefundMethod = 'CASH' | 'BANK_TRANSFER' | 'OTHER_EXTERNAL' | 'EXCHANGE_CREDIT'
 
 export interface Refund {
   id: Uuid
@@ -46,6 +46,9 @@ export interface RefundCompleteInput {
   proofFileUrl?: string | null
   note?: string | null
 }
+export interface ReturnRefundPayment {
+  paymentId: string; paymentNumber: string; paymentMethod: string; availableAmount: number; refundMethod: RefundMethod
+}
 
 export interface ProofUpload {
   url: string
@@ -63,7 +66,8 @@ export interface CancelledOrderRow {
 }
 
 export const refundsApi = {
-  /** An image (jpg, png, webp, up to 3 MB) of the bank transfer or the signed receipt; its url goes into `proofFileUrl`. */
+  returnPayments: (returnId: Uuid) => api<ReturnRefundPayment[]>(`/api/returns/${returnId}/refund-payments`),
+  /** An image (jpg, png, webp, up to 5 MB) of the bank transfer or the signed receipt; its url goes into `proofFileUrl`. */
   uploadProof: (file: File) => {
     const form = new FormData()
     form.append('file', file)

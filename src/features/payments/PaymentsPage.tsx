@@ -1,3 +1,4 @@
+import { useAutoRefresh } from '@/hooks/useAutoRefresh'
 import ListToolbar from '@/components/ui/ListToolbar'
 import FilterSelect from '@/components/ui/FilterSelect'
 import DateFilter from '@/components/ui/DateFilter'
@@ -29,23 +30,31 @@ import { describeApiError } from '@/utils/apiError'
 import PaymentDetailModal from './PaymentDetailModal'
 import { paymentLink } from './paymentLink'
 import PaymentsLedger from './PaymentsLedger'
+import CodReconciliation from './CodReconciliation'
 import { vnDateTime } from '@/utils/date'
 
-type PaymentStatusLabel = 'Chưa thanh toán' | 'Thanh toán 1 phần' | 'Đã thanh toán đủ' | 'Đang tải...'
+type PaymentStatusLabel = 'Chưa thanh toán' | 'Thanh toán 1 phần' | 'Đã thanh toán đủ' | 'Đang tải...' | 'Chưa tải được'
 
 const STATUS_VISUALS: Record<PaymentStatusLabel, { className: string; color: string }> = {
   'Chưa thanh toán': { className: 'bg-rose-100 text-rose-800 border-rose-300', color: 'text-rose-600' },
   'Thanh toán 1 phần': { className: 'bg-amber-100 text-amber-800 border-amber-300', color: 'text-amber-600' },
   'Đã thanh toán đủ': { className: 'bg-emerald-100 text-emerald-800 border-emerald-300', color: 'text-emerald-600' },
+  'Chưa tải được': { className: 'bg-amber-50 text-amber-800 border-amber-200', color: 'text-amber-700' },
   'Đang tải...': { className: 'bg-slate-100 text-slate-800 border-slate-300', color: 'text-slate-500' },
+}
+
+// A missing summary must never look like a zero balance or enable collection.
+function validSummary(summary: OrderPaymentsSummary) {
+  return Number.isFinite(summary?.orderTotal) && Number.isFinite(summary.paidAmount)
+    && Number.isFinite(summary.remainingToPay) && Array.isArray(summary.payments)
 }
 
 export default function PaymentsPage() {
   usePageHeader({ title: 'Thanh toán', subtitle: 'Theo dõi dòng tiền theo đơn hàng' })
   const { showToast } = useToast()
   const { has } = usePermission()
-  const [preferredView, setView] = useState<'orders' | 'payments'>('orders')
-  const view = preferredView === 'orders' && has('ORDERS.READ') ? 'orders' : 'payments'
+  const [preferredView, setView] = useState<'orders' | 'payments' | 'cod'>('orders')
+  const view = preferredView === 'cod' && has('PAYMENTS.READ') ? 'cod' : preferredView === 'orders' && has('ORDERS.READ') ? 'orders' : 'payments'
   const [paymentId, setPaymentId] = useState<string | null>(null)
   const [ledgerRevision, setLedgerRevision] = useState(0)
   const [ledgerCount, setLedgerCount] = useState(0)
@@ -53,7 +62,7 @@ export default function PaymentsPage() {
   const [createdLinks, setCreatedLinks] = useState<Record<string, PayOsPaymentResponse>>({})
 
   const [orders, setOrders] = useState<OrderResponse[]>([])
-  const [paymentSummaries, setPaymentSummaries] = useState<Record<string, OrderPaymentsSummary>>({})
+  const [paymentSummaries, setPaymentSummaries] = useState<Record<string, OrderPaymentsSummary | null>>({})
   const [totalCount, setTotalCount] = useState(0)
   const [totalPages, setTotalPages] = useState(1)
   const [page, setPage] = useState(1)
@@ -68,21 +77,35 @@ export default function PaymentsPage() {
 
   const [selectedOrder, setSelectedOrder] = useState<OrderResponse | null>(null)
 
+  // A live refresh can move the selected order off the current page. No list request
+  // will supply its summary then, so offer a retry instead of an endless spinner.
+  const offPage = selectedOrder && !orders.some(order => order.id === selectedOrder.id)
+  const selectedSummary = selectedOrder
+    ? paymentSummaries[selectedOrder.id] ?? (offPage ? null : undefined)
+    : undefined
+  const paying = useRef(false)
+  const summaryRequest = useRef<{ orderId: string; controller: AbortController } | null>(null)
+  const [refreshing, setRefreshing] = useState(false)
+  useEffect(() => () => summaryRequest.current?.controller.abort(), [])
+
   // Payment action state
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false)
   const [paymentAmount, setPaymentAmount] = useState('')
   const [isPaying, setIsPaying] = useState(false)
 
-  const fetchOrdersAndPayments = useCallback(async () => {
+  const fetchOrdersAndPayments = useCallback(async (silent = false) => {
     listRequest.current?.abort()
+    const refreshAtStart = summaryRequest.current
     const controller = new AbortController()
     listRequest.current = controller
-    setIsLoading(true)
+    if (!silent) setIsLoading(true)
     try {
       const res = await ordersApi.getOrders({ page, pageSize: 10, search: debouncedSearch, status: status || undefined, source: source || undefined, fromDate: fromDate || undefined, toDate: toDate || undefined }, controller.signal)
       if (controller.signal.aborted) return
       setOrders(res.items)
-      setPaymentSummaries({})
+      if (!silent) setPaymentSummaries({})
+      // The open dialog follows its order too: a delivery can complete it meanwhile.
+      setSelectedOrder((previous) => (previous ? res.items.find((o) => o.id === previous.id) ?? previous : previous))
       setTotalCount(res.totalCount)
       setTotalPages(res.totalPages)
       // Show the list while its per-order payment summaries load in parallel.
@@ -92,20 +115,27 @@ export default function PaymentsPage() {
       const summariesPromises = res.items.map(async (order) => {
         try {
           const summary = await paymentsApi.getOrderPayments(order.id, controller.signal)
-          return { id: order.id, summary }
+          return { id: order.id, summary: validSummary(summary) ? summary : null }
         } catch {
-          return null
+          return { id: order.id, summary: null }
         }
       })
       const results = await Promise.all(summariesPromises)
-      const newSummaries: Record<string, OrderPaymentsSummary> = {}
+      const newSummaries: Record<string, OrderPaymentsSummary | null> = {}
       results.forEach(r => {
-        if (r) newSummaries[r.id] = r.summary
+        newSummaries[r.id] = r.summary
       })
-      if (!controller.signal.aborted) setPaymentSummaries(newSummaries)
+      if (controller.signal.aborted) return
+      // A foreground retry or payment takes priority over a background read started earlier.
+      const latest = summaryRequest.current
+      if (latest && latest !== refreshAtStart) {
+        setPaymentSummaries(previous => ({ ...newSummaries, [latest.orderId]: previous[latest.orderId] }))
+      } else {
+        setPaymentSummaries(newSummaries)
+      }
 
     } catch (err: any) {
-      if (!controller.signal.aborted) showToast(err.detail || 'Lỗi tải danh sách', 'error')
+      if (!controller.signal.aborted && !silent) showToast(err.detail || 'Lỗi tải danh sách', 'error')
     } finally {
       if (!controller.signal.aborted) setIsLoading(false)
     }
@@ -119,16 +149,36 @@ export default function PaymentsPage() {
     return () => { active = false; listRequest.current?.abort() }
   }, [fetchOrdersAndPayments, search, debouncedSearch, view, has])
 
-  const getPaymentStatus = (summary?: OrderPaymentsSummary): PaymentStatusLabel => {
+  useAutoRefresh(() => (view === 'orders' && has('ORDERS.READ') && has('PAYMENTS.READ') && !isPaying && !refreshing && search === debouncedSearch ? fetchOrdersAndPayments(true) : undefined))
+
+  const getPaymentStatus = (summary?: OrderPaymentsSummary | null): PaymentStatusLabel => {
+    if (summary === null) return 'Chưa tải được'
     if (!summary) return 'Đang tải...'
     if (summary.paidAmount === 0) return 'Chưa thanh toán'
     if (summary.paidAmount >= summary.orderTotal) return 'Đã thanh toán đủ'
     return 'Thanh toán 1 phần'
   }
 
+  const refreshSummary = async (orderId: string, failureMessage: string) => {
+    const request = new AbortController()
+    summaryRequest.current?.controller.abort()
+    summaryRequest.current = { orderId, controller: request }
+    setRefreshing(true)
+    setPaymentSummaries(previous => ({ ...previous, [orderId]: null }))
+    try {
+      const updated = await paymentsApi.getOrderPayments(orderId, request.signal)
+      if (!validSummary(updated)) throw new Error(failureMessage)
+      if (!request.signal.aborted) setPaymentSummaries(previous => ({ ...previous, [orderId]: updated }))
+    } catch (err) {
+      if (!request.signal.aborted) showToast(describeApiError(err, failureMessage), 'error')
+    } finally {
+      if (!request.signal.aborted) setRefreshing(false)
+    }
+  }
+
   const handleProcessPayment = async () => {
-    if (!selectedOrder) return
-    const summary = paymentSummaries[selectedOrder.id]
+    if (!selectedOrder || paying.current) return
+    const summary = selectedSummary
     if (!summary) return
 
     const amount = Number(paymentAmount)
@@ -145,6 +195,7 @@ export default function PaymentsPage() {
       return
     }
 
+    paying.current = true
     setIsPaying(true)
     try {
       if (paymentMode === 'payos') {
@@ -157,13 +208,12 @@ export default function PaymentsPage() {
       }
       setIsPaymentModalOpen(false)
       setPaymentAmount('')
-      await paymentsApi.getOrderPayments(selectedOrder.id)
-        .then(updated => setPaymentSummaries(previous => ({ ...previous, [selectedOrder.id]: updated })))
-        .catch(err => showToast(describeApiError(err, 'Thao tác đã thành công nhưng chưa tải lại được tổng hợp thanh toán. Vui lòng tải lại dữ liệu.'), 'error'))
+      await refreshSummary(selectedOrder.id, 'Thao tác đã thành công nhưng chưa tải lại được tổng hợp thanh toán. Vui lòng tải lại dữ liệu.')
       setLedgerRevision(previous => previous + 1)
     } catch (err) {
       showToast(describeApiError(err, paymentMode === 'payos' ? 'Không tạo được liên kết payOS' : 'Lỗi thu tiền'), 'error')
     } finally {
+      paying.current = false
       setIsPaying(false)
     }
   }
@@ -171,12 +221,12 @@ export default function PaymentsPage() {
   const paymentChanged = () => {
     setLedgerRevision(previous => previous + 1)
     if (selectedOrder) setCreatedLinks(previous => { const next = { ...previous }; delete next[selectedOrder.id]; return next })
-    if (selectedOrder) void paymentsApi.getOrderPayments(selectedOrder.id).then(updated => setPaymentSummaries(previous => ({ ...previous, [selectedOrder.id]: updated }))).catch(err => showToast(describeApiError(err, 'Không tải lại được tổng hợp thanh toán'), 'error'))
+    if (selectedOrder) void refreshSummary(selectedOrder.id, 'Không tải lại được tổng hợp thanh toán')
   }
 
   const startPayment = (mode: 'cash' | 'payos') => {
     setPaymentMode(mode)
-    setPaymentAmount(selectedOrder ? String(paymentSummaries[selectedOrder.id]?.remainingToPay ?? '') : '')
+    setPaymentAmount(selectedOrder ? String(selectedSummary?.remainingToPay ?? '') : '')
     setIsPaymentModalOpen(true)
   }
 
@@ -184,13 +234,13 @@ export default function PaymentsPage() {
     <div className="max-w-[1600px] mx-auto flex flex-col gap-space-lg p-space-md">
 
       <BusinessReportCards kind="payments" searchResult={{ count: view === 'orders' ? totalCount : ledgerCount, unit: view === 'orders' ? 'đơn hàng' : 'phiếu thanh toán' }} />
-      <SectionTabs<'orders' | 'payments'> label="Xem thanh toán" active={view} onChange={setView}
+      <SectionTabs<'orders' | 'payments' | 'cod'> label="Xem thanh toán" active={view} onChange={setView}
         items={[
           ...(has('ORDERS.READ') && has('PAYMENTS.READ') ? [{ id: 'orders' as const, label: 'Theo đơn hàng' }] : []),
-          ...(has('PAYMENTS.READ') ? [{ id: 'payments' as const, label: 'Phiếu thanh toán' }] : []),
+          ...(has('PAYMENTS.READ') ? [{ id: 'payments' as const, label: 'Phiếu thanh toán' }, { id: 'cod' as const, label: 'Đối soát COD' }] : []),
         ]}
       />
-      {view === 'payments' ? has('PAYMENTS.READ') ? <PaymentsLedger revision={ledgerRevision} onSelect={setPaymentId} onCountChange={setLedgerCount} /> : <p className="text-sm text-slate-500">Bạn chưa được cấp quyền xem thanh toán.</p> : <>
+      {view === 'cod' ? <CodReconciliation /> : view === 'payments' ? has('PAYMENTS.READ') ? <PaymentsLedger revision={ledgerRevision} onSelect={setPaymentId} onCountChange={setLedgerCount} /> : <p className="text-sm text-slate-500">Bạn chưa được cấp quyền xem thanh toán.</p> : <>
 
       <ListToolbar search={{ value: search, onChange: (val) => { setSearch(val); setPage(1) }, placeholder: "Tìm theo mã đơn, SĐT..." }} onClear={() => { setSearch(''); setStatus(''); setSource(''); setFromDate(''); setToDate(''); setPage(1) }}>
         <FilterSelect label="Trạng thái đơn hàng" labelPlacement="inside" value={status} onChange={value => { setStatus(value as OrderStatus | ''); setPage(1) }} options={ORDER_STATUS_OPTIONS} />
@@ -237,13 +287,13 @@ export default function PaymentsPage() {
                       <div className="text-xs text-on-surface-variant font-mono mt-1">{order.customerPhone || ''}</div>
                     </td>
                     <td className="py-4.5 px-3 text-right font-mono font-bold text-on-surface">
-                      {summary ? formatVnd(summary.orderTotal) : '...'}
+                      {summary ? formatVnd(summary.orderTotal) : '—'}
                     </td>
                     <td className="py-4.5 px-3 text-right font-mono font-bold text-emerald-600">
-                      {summary ? formatVnd(summary.paidAmount) : '...'}
+                      {summary ? formatVnd(summary.paidAmount) : '—'}
                     </td>
                     <td className="py-4.5 px-3 text-right font-mono font-bold text-rose-600">
-                      {summary ? formatVnd(summary.remainingToPay) : '...'}
+                      {summary ? formatVnd(summary.remainingToPay) : '—'}
                     </td>
                     <td className="py-4.5 px-3 text-center">
                       <StatusBadge label={status} className={STATUS_VISUALS[status]?.className} />
@@ -283,40 +333,46 @@ export default function PaymentsPage() {
           </div>} footer={<div className="flex flex-wrap items-center justify-end gap-3">
             <PermissionAction codes={['PAYMENTS.RECEIVE_CASH']}><button
               className="flex-1 h-11 bg-primary text-on-primary hover:bg-primary/90 rounded-lg font-bold flex items-center justify-center transition-colors disabled:opacity-50"
-              disabled={!paymentSummaries[selectedOrder.id] || paymentSummaries[selectedOrder.id].remainingToPay <= 0 || ['COMPLETED', 'CANCELLED', 'PARTIALLY_CANCELLED'].includes(selectedOrder.status)}
+              disabled={!selectedSummary || selectedSummary.remainingToPay <= 0 || (['CANCELLED', 'PARTIALLY_CANCELLED'].includes(selectedOrder.status) || (selectedOrder.status === 'COMPLETED' && !selectedSummary?.canCollectExchangeDifference))}
               onClick={() => startPayment('cash')}
             >
               <Banknote size={18} className="mr-2" />
               Thu tiền mặt
             </button></PermissionAction>
-            <PermissionAction codes={['PAYMENTS.CREATE']}><button type="button" disabled={!paymentSummaries[selectedOrder.id] || paymentSummaries[selectedOrder.id].remainingToPay <= 0 || ['COMPLETED', 'CANCELLED', 'PARTIALLY_CANCELLED'].includes(selectedOrder.status)} onClick={() => startPayment('payos')} className="flex-1 min-h-[42px] rounded-[10px] border border-primary bg-white px-4 text-primary font-semibold flex items-center justify-center disabled:opacity-50"><Link2 size={18} className="mr-2" /> Tạo liên kết payOS</button></PermissionAction>
+            <PermissionAction codes={['PAYMENTS.CREATE']}><button type="button" disabled={!selectedSummary || selectedSummary.remainingToPay <= 0 || (['CANCELLED', 'PARTIALLY_CANCELLED'].includes(selectedOrder.status) || (selectedOrder.status === 'COMPLETED' && !selectedSummary?.canCollectExchangeDifference))} onClick={() => startPayment('payos')} className="flex-1 min-h-[42px] rounded-[10px] border border-primary bg-white px-4 text-primary font-semibold flex items-center justify-center disabled:opacity-50"><Link2 size={18} className="mr-2" /> Tạo liên kết payOS</button></PermissionAction>
           </div>} bodyClassName="space-y-4">
             {createdLinks[selectedOrder.id] && <div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 space-y-2 text-sm text-emerald-900"><p>Đã tạo phiếu {createdLinks[selectedOrder.id].paymentNumber} · {formatVnd(createdLinks[selectedOrder.id].amount)}. Chờ payOS xác nhận thanh toán.</p>{paymentLink(createdLinks[selectedOrder.id].checkoutUrl) && <a href={paymentLink(createdLinks[selectedOrder.id].checkoutUrl)!} target="_blank" rel="noopener noreferrer" className="font-semibold underline">Mở liên kết thanh toán payOS</a>}<button type="button" onClick={() => setPaymentId(createdLinks[selectedOrder.id].paymentId)} className="block text-primary font-semibold">Xem trạng thái phiếu payOS</button></div>}
             <div className="p-4 bg-surface-container-lowest">
               <div className="grid grid-cols-3 gap-4 mb-6">
                 <div className="p-3 border border-outline-variant rounded-xl bg-surface">
                   <div className="text-xs font-bold text-on-surface-variant uppercase mb-1">Tổng đơn</div>
-                  <div className="font-mono text-lg font-bold text-on-surface">{paymentSummaries[selectedOrder.id] ? formatVnd(paymentSummaries[selectedOrder.id].orderTotal) : '...'}</div>
+                  <div className="font-mono text-lg font-bold text-on-surface">{selectedSummary ? formatVnd(selectedSummary.orderTotal) : '—'}</div>
                 </div>
                 <div className="p-3 border border-emerald-200 rounded-xl bg-emerald-50 text-emerald-900">
                   <div className="text-xs font-bold text-emerald-700 uppercase mb-1">Đã thu</div>
-                  <div className="font-mono text-lg font-bold">{paymentSummaries[selectedOrder.id] ? formatVnd(paymentSummaries[selectedOrder.id].paidAmount) : '...'}</div>
+                  <div className="font-mono text-lg font-bold">{selectedSummary ? formatVnd(selectedSummary.paidAmount) : '—'}</div>
                 </div>
                 <div className="p-3 border border-rose-200 rounded-xl bg-rose-50 text-rose-900">
                   <div className="text-xs font-bold text-rose-700 uppercase mb-1">Còn lại</div>
-                  <div className="font-mono text-lg font-bold">{paymentSummaries[selectedOrder.id] ? formatVnd(paymentSummaries[selectedOrder.id].remainingToPay) : '...'}</div>
+                  <div className="font-mono text-lg font-bold">{selectedSummary ? formatVnd(selectedSummary.remainingToPay) : '—'}</div>
                 </div>
               </div>
 
               <div className="mb-4">
                 <h4 className="font-bold text-on-surface mb-3 uppercase text-sm tracking-wider">Lịch sử thu tiền</h4>
                 <div className="space-y-3">
-                  {!paymentSummaries[selectedOrder.id] ? (
+                  {selectedSummary === null ? (
+                    <div role="alert" className="text-sm text-amber-800">
+                      {refreshing ? 'Đang tải thông tin thanh toán…' : 'Chưa tải được thông tin thanh toán.'}
+                      <button type="button" disabled={refreshing} className="ml-2 min-h-10 font-semibold underline"
+                        onClick={() => void refreshSummary(selectedOrder.id, 'Không tải lại được tổng hợp thanh toán')}>Thử lại</button>
+                    </div>
+                  ) : !selectedSummary ? (
                     <div className="text-sm text-on-surface-variant italic">Đang tải...</div>
-                  ) : paymentSummaries[selectedOrder.id].payments.length === 0 ? (
+                  ) : selectedSummary.payments.length === 0 ? (
                     <div className="text-sm text-on-surface-variant italic">Chưa có khoản thu nào.</div>
                   ) : (
-                    paymentSummaries[selectedOrder.id].payments.map(p => (
+                    selectedSummary.payments.map(p => (
                       <div key={p.id} className="flex justify-between items-center p-3 border border-outline-variant rounded-lg bg-surface">
                         <div>
                           <div className="font-bold text-on-surface">{formatVnd(p.amount)} <span className="text-xs font-normal text-on-surface-variant">({p.paymentMethod})</span></div>
@@ -332,11 +388,11 @@ export default function PaymentsPage() {
                 </div>
               </div>
 
-              {paymentSummaries[selectedOrder.id]?.refunds?.length > 0 && (
+              {selectedSummary && selectedSummary.refunds?.length > 0 && (
                 <div className="mb-4">
                   <h4 className="font-bold text-rose-700 mb-3 uppercase text-sm tracking-wider">Lịch sử khoản hoàn tiền</h4>
                   <div className="space-y-3">
-                    {paymentSummaries[selectedOrder.id].refunds.map(rf => (
+                    {selectedSummary.refunds.map(rf => (
                       <div key={rf.id} className="flex justify-between items-center p-3 border border-rose-200 rounded-lg bg-rose-50">
                         <div>
                           <div className="font-bold text-rose-800">{formatVnd(rf.amount)} <span className="text-xs font-normal text-rose-600">({rf.refundMethod})</span></div>
@@ -356,7 +412,7 @@ export default function PaymentsPage() {
       </DetailModal>
 
       {/* Payment Form Modal */}
-      {isPaymentModalOpen && selectedOrder && paymentSummaries[selectedOrder.id] && (
+      {isPaymentModalOpen && selectedOrder && selectedSummary && (
         <DetailModal open onClose={() => setIsPaymentModalOpen(false)} busy={isPaying}>
           <ModalLayout header={<div className="space-y-1"><h3 className="font-bold text-lg text-on-surface">{paymentMode === 'payos' ? 'Tạo liên kết payOS' : 'Thu tiền mặt'} · #{selectedOrder.orderNumber}</h3></div>} footer={<div className="flex flex-wrap items-center justify-end gap-3">
             <button
@@ -376,24 +432,25 @@ export default function PaymentsPage() {
           </div>}>
             <div className="flex justify-between items-center bg-surface-container-lowest p-3 rounded-lg border border-outline-variant">
               <span className="text-sm font-medium text-on-surface-variant">Còn phải thu:</span>
-              <span className="text-xl font-bold text-rose-600">{formatVnd(paymentSummaries[selectedOrder.id].remainingToPay)}</span>
+              <span className="text-xl font-bold text-rose-600">{formatVnd(selectedSummary.remainingToPay)}</span>
             </div><div>
               <label className="block text-sm font-bold text-on-surface mb-2">Số tiền thu (VNĐ)</label>
               <input
                 type="number"
                 min="0.01"
                 step={paymentMode === 'payos' ? '1' : '0.01'}
-                max={paymentSummaries[selectedOrder.id].remainingToPay}
+                max={selectedSummary.remainingToPay}
                 disabled={isPaying}
                 className="w-full h-12 px-4 rounded-xl border border-outline-variant bg-surface focus:outline-none focus:ring-2 focus:ring-primary/50 text-lg font-mono font-bold"
                 placeholder="Nhập số tiền..."
                 value={paymentAmount}
                 onChange={(e) => setPaymentAmount(e.target.value)}
               />
+              {Number(paymentAmount) > 0 && <p aria-live="polite" className="mt-1 text-sm font-medium tabular-nums text-on-surface-variant">= {formatVnd(Number(paymentAmount))}</p>}
             </div><div className="flex gap-2">
               <button
                 className="flex-1 py-2 bg-surface-container-high hover:bg-surface-container-highest text-sm font-bold rounded-lg border border-outline-variant transition-colors text-on-surface"
-                onClick={() => setPaymentAmount(paymentSummaries[selectedOrder.id].remainingToPay.toString())}
+                onClick={() => setPaymentAmount(selectedSummary.remainingToPay.toString())}
               >
                 Thu hết số còn lại
               </button>

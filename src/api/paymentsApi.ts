@@ -1,3 +1,4 @@
+import { financialWrite } from './financialWrite'
 import { api, toQuery } from './client'
 import type { PaymentResponse, Money, Uuid, RefundResponse, PagedResult } from './types'
 import type { PaymentListItem } from './customersApi'
@@ -21,9 +22,11 @@ export interface BankDebtPaymentRequest {
   paymentDate?: string | null
   note?: string | null
   reference?: string | null
+  bankTransactionCode?: string | null
 }
 
 export interface OrderPaymentsSummary {
+  canCollectExchangeDifference?: boolean
   orderId: Uuid
   orderTotal: Money
   paidAmount: Money
@@ -59,10 +62,29 @@ export interface PaymentListQuery {
   farmerProfileId?: string
   fromDate?: string
   toDate?: string
+  /** By the day the money was confirmed (the debt dashboard counts collections that way). */
+  confirmedFrom?: string
+  confirmedTo?: string
   search?: string
   page?: number
   pageSize?: number
 }
+
+/** Count and amount of every payment the filters select, not only the page shown. */
+export interface PaymentListSummary { count: number; amount: number }
+
+const paymentQuery = (q: PaymentListQuery) => ({
+  PaymentContext: q.paymentContext,
+  PaymentMethod: q.paymentMethod,
+  Status: q.status,
+  OrderId: q.orderId,
+  FarmerProfileId: q.farmerProfileId,
+  FromDate: q.fromDate,
+  ToDate: q.toDate,
+  ConfirmedFrom: q.confirmedFrom,
+  ConfirmedTo: q.confirmedTo,
+  Search: q.search,
+})
 
 export const paymentsApi = {
   createPayOsPayment: (body: PayOsPaymentRequest) => api<PayOsPaymentResponse>('/api/payments/payos', { method: 'POST', body: JSON.stringify(body) }),
@@ -70,10 +92,7 @@ export const paymentsApi = {
   cancelPayment: (id: Uuid, reason?: string) => api<PaymentResponse>(`/api/payments/${encodeURIComponent(id)}/cancel`, { method: 'POST', body: JSON.stringify({ reason: reason?.trim() || null }) }),
   /** Staff-recorded cash (FLOW_1); also debt repayments at the counter (FLOW_3 §7). */
   createCashPayment: (data: CashPaymentRequest) => {
-    return api<PaymentResponse>('/api/payments/cash', {
-      method: 'POST',
-      body: JSON.stringify(data),
-    })
+    return financialWrite<PaymentResponse>('/api/payments/cash', data)
   },
 
   getOrderPayments: (orderId: Uuid, signal?: AbortSignal) => {
@@ -82,28 +101,19 @@ export const paymentsApi = {
 
   getPayments: (q: PaymentListQuery = {}, signal?: AbortSignal) =>
     api<PagedResult<PaymentListItem>>(
-      `/api/payments${toQuery({
-        PaymentContext: q.paymentContext,
-        PaymentMethod: q.paymentMethod,
-        Status: q.status,
-        OrderId: q.orderId,
-        FarmerProfileId: q.farmerProfileId,
-        FromDate: q.fromDate,
-        ToDate: q.toDate,
-        Search: q.search,
-        Page: q.page,
-        PageSize: q.pageSize,
-      })}`, { signal },
+      `/api/payments${toQuery({ ...paymentQuery(q), Page: q.page, PageSize: q.pageSize })}`, { signal },
     ),
+  getPaymentsSummary: (q: PaymentListQuery = {}, signal?: AbortSignal) =>
+    api<PaymentListSummary>(`/api/payments/summary${toQuery(paymentQuery(q))}`, { signal }),
 
   getPayment: (id: Uuid, signal?: AbortSignal) => api<PaymentResponse>(`/api/payments/${encodeURIComponent(id)}`, { signal }),
 
   /** Operate: records a bank transfer as a PENDING debt repayment; nothing is allocated until confirmed. */
   createBankDebtPayment: (data: BankDebtPaymentRequest) =>
-    api<PaymentResponse>('/api/payments/bank-transfer', { method: 'POST', body: JSON.stringify(data) }),
+    financialWrite<PaymentResponse>('/api/payments/bank-transfer', { ...data, bankTransactionCode: data.bankTransactionCode?.trim().toUpperCase() }),
 
   /** Manage: allocates oldest due first; confirming twice returns the same PAID receipt. */
-  confirmPayment: (id: Uuid) => api<PaymentResponse>(`/api/payments/${id}/confirm`, { method: 'POST' }),
+  confirmPayment: (id: Uuid, bankTransactionCode?: string) => api<PaymentResponse>(`/api/payments/${id}/confirm${toQuery({ bankTransactionCode })}`, { method: 'POST' }),
 
   /** Manage: maps to FAILED; a reason is required. */
   rejectPayment: (id: Uuid, reason: string) =>
