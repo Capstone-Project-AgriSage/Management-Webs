@@ -360,10 +360,13 @@ try {
   Object.assign(debt.state.records[1], { action: 'DEBT_RESCHEDULE', entityType: 'DEBT_ENTRY', oldValues: null,
     newValues: { months: 2, chargeInterest: false, reasonCode: 'MAT_MUA', firstDueDate: '2027-03-31' } });
   Object.assign(debt.state.records[2], { action: 'DEBT_WAIVE_INTEREST', entityType: 'DEBT_ENTRY' });
+  Object.assign(debt.state.records[0], { action: 'EXCHANGE_APPROVE', entityType: 'EXCHANGE' });
   await button(debt.page, 'Tải lại').click();
   await row(debt.page, 1).getByText('Giãn lịch trả góp', { exact: true }).waitFor();
   await row(debt.page, 1).getByText('Khoản nợ', { exact: true }).waitFor();
   await row(debt.page, 2).getByText('Miễn, giảm tiền lãi', { exact: true }).waitFor();
+  await row(debt.page, 0).getByText('Duyệt đổi hàng', { exact: true }).waitFor();
+  await row(debt.page, 0).getByText('Phiếu đổi hàng', { exact: true }).waitFor();
   await openDetail(debt.page, 1);
   const debtChanges = await debt.page.getByRole('region', { name: 'Lịch sử thay đổi', exact: true }).innerText();
   for (const field of ['Số tháng lùi', 'Tính lãi cho tháng lùi thêm', 'Mã lý do', 'Hạn kỳ đầu mới'])
@@ -371,7 +374,7 @@ try {
   assert.equal(debtChanges.includes('chargeInterest'), false);
   assert.deepEqual(debt.errors, []);
   await debt.context.close();
-  passed('debt actions and their fields read in Vietnamese (reschedule, waive interest)');
+  passed('debt and exchange actions and their fields read in Vietnamese (reschedule, waive interest, exchange)');
 
   const owner = await fixture({ role: 'STORE_OWNER' });
   owner.state.records.push({ ...record(800), storeId: id(999), reason: 'Foreign store marker' },
