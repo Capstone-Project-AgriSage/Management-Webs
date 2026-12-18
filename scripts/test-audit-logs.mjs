@@ -356,6 +356,23 @@ try {
   await enriched.context.close();
   passed('actor names/email/role, readable actions, before/after, failure/browser, filters, custom Vietnam dates and 72 pages');
 
+  const debt = await fixture({ count: 3 });
+  Object.assign(debt.state.records[1], { action: 'DEBT_RESCHEDULE', entityType: 'DEBT_ENTRY', oldValues: null,
+    newValues: { months: 2, chargeInterest: false, reasonCode: 'MAT_MUA', firstDueDate: '2027-03-31' } });
+  Object.assign(debt.state.records[2], { action: 'DEBT_WAIVE_INTEREST', entityType: 'DEBT_ENTRY' });
+  await button(debt.page, 'Tải lại').click();
+  await row(debt.page, 1).getByText('Giãn lịch trả góp', { exact: true }).waitFor();
+  await row(debt.page, 1).getByText('Khoản nợ', { exact: true }).waitFor();
+  await row(debt.page, 2).getByText('Miễn, giảm tiền lãi', { exact: true }).waitFor();
+  await openDetail(debt.page, 1);
+  const debtChanges = await debt.page.getByRole('region', { name: 'Lịch sử thay đổi', exact: true }).innerText();
+  for (const field of ['Số tháng lùi', 'Tính lãi cho tháng lùi thêm', 'Mã lý do', 'Hạn kỳ đầu mới'])
+    assert(debtChanges.includes(field), 'missing field label ' + field);
+  assert.equal(debtChanges.includes('chargeInterest'), false);
+  assert.deepEqual(debt.errors, []);
+  await debt.context.close();
+  passed('debt actions and their fields read in Vietnamese (reschedule, waive interest)');
+
   const owner = await fixture({ role: 'STORE_OWNER' });
   owner.state.records.push({ ...record(800), storeId: id(999), reason: 'Foreign store marker' },
     { ...record(801), storeId: null, reason: 'Global auth marker' });
