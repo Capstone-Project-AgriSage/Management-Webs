@@ -70,7 +70,7 @@ const rateLabel = (rate: number | null | undefined) => (rate == null ? 'Theo c�
 
 // FLOW_3 §3–§4.2 (Manage): customer groups → price list + default credit tier; tier term = debt term (decision F-D2).
 export default function CreditConfigPage() {
-  usePageHeader({ title: 'Nhóm khách hàng & Hạng tín dụng', subtitle: 'Nhóm khách quyết định bảng giá và hạng tín dụng (thời hạn nợ)' })
+  usePageHeader({ title: 'Nhóm khách hàng & hạng tín dụng', subtitle: 'Nhóm khách quyết định bảng giá và hạng tín dụng (thời hạn nợ)' })
   const { showToast } = useToast()
   const { has } = usePermission()
   const canReadGroups = has('CUSTOMER_GROUPS.READ')

@@ -180,7 +180,7 @@ try {
   // Stock and purchases: the money in stock now (with what has expired) and the period's purchases by supplier.
   const stock = page.getByRole('region', { name: 'Giá trị tồn kho', exact: true })
   await stock.getByText('Thuốc trừ bệnh').waitFor()
-  assert.match(await stock.innerText(), /45\.000\.000 đ[\s\S]*Không theo kỳ báo cáo[\s\S]*Trong đó đã hết hạn 1\.200\.000 đ/)
+  assert.match(await stock.innerText(), /45\.000\.000 đ[\s\S]*không theo kỳ báo cáo[\s\S]*Trong đó đã hết hạn 1\.200\.000 đ/)
   assert.match(await stock.innerText(), /Thuốc trừ bệnh[\s\S]*30 tr[\s\S]*67%/)
   assert.equal(await stock.getByRole('link').getAttribute('href'), '/agent/inventory/reports')
   const bought = page.getByRole('region', { name: 'Nhập hàng trong kỳ', exact: true })
@@ -198,7 +198,7 @@ try {
   const debt = page.getByRole('region', { name: 'Công nợ phải thu', exact: true })
   await debt.getByText('Tổng phải thu').waitFor()
   assert.match(await debt.innerText(), /3\.000\.000 đ[\s\S]*đã quá hạn[\s\S]*Tổng phải thu[\s\S]*10\.000\.000 đ/)
-  assert.match(await debt.innerText(), /Không theo kỳ báo cáo/)
+  assert.match(await debt.innerText(), /không theo kỳ báo cáo/)
   // Credit and collections: how much of the credit limits is used, who is at the limit, what came back in the period.
   const credit = page.getByRole('region', { name: 'Hạn mức tín dụng', exact: true })
   await credit.getByText('Trần Thị Bình').waitFor()
@@ -218,7 +218,7 @@ try {
   // Reminders made outside the system (F3.23): overdue customers nobody reminded this week, and passed promises.
   const reminders = page.getByRole('region', { name: 'Theo dõi nhắc nợ', exact: true })
   await reminders.getByText('Khách đang quá hạn').waitFor()
-  assert.match(await reminders.innerText(), /2 khách[\s\S]*quá hạn mà chưa được nhắc trong 7 ngày[\s\S]*Không theo kỳ báo cáo/)
+  assert.match(await reminders.innerText(), /2 khách[\s\S]*quá hạn mà chưa được nhắc trong 7 ngày[\s\S]*không theo kỳ báo cáo/)
   assert.match(await reminders.innerText(), /Khách đang quá hạn[\s\S]*5[\s\S]*Lỡ hẹn, chưa nhắc lại[\s\S]*1/)
   assert.match(await reminders.innerText(), /Không tính khoản đang khiếu nại/)
   assert.match(await reminders.innerText(), /Đã nhắc trong 7 ngày: 3\/5 khách/)

@@ -18,7 +18,7 @@ const cases = [
   { path: '/agent/price-lists', api: '/api/price-lists', title: 'Tổng hợp bảng giá', unit: 'bảng giá', items: prices, metrics: [['Bảng giá nháp', '1'], ['Đang áp dụng', '1'], ['Ngưng áp dụng', '1']], filter: 'ACTIVE' },
   { path: '/agent/farmers', api: '/api/customers', title: 'Tổng hợp khách hàng', unit: 'khách hàng', items: customers, metrics: [['Dư nợ khách hàng', '1.200.000 đ'], ['Nợ quá hạn', '250.000 đ'], ['Khách được mua chịu', '2']] },
   { path: '/agent/staff', api: '/api/staff', title: 'Tổng hợp nhân sự', unit: 'nhân viên', items: staff, metrics: [['Đang làm việc', '2'], ['Ngừng hoạt động', '1'], ['Nhân viên bán hàng', '2']] },
-  { path: '/agent/activity-log', api: '/api/audit-logs', title: 'Tổng hợp nhật ký đại lý', unit: 'nhật ký', items: logs, metrics: [['Thao tác thành công', '2'], ['Thao tác thất bại', '1'], ['Người thực hiện', '1']] },
+  { path: '/agent/activity-log', api: '/api/audit-logs', title: 'Tổng hợp nhật ký thao tác', unit: 'nhật ký', items: logs, metrics: [['Thao tác thành công', '2'], ['Thao tác thất bại', '1'], ['Người thực hiện', '1']] },
 ]
 let checks = 0
 const pass = name => { checks++; console.log('PASS ' + name) }

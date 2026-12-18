@@ -427,9 +427,9 @@ function AgingBars({ totals }: { totals: DebtAgingReport['totals'] }) {
   const buckets = [
     { key: 'due', label: 'Trong hạn', value: totals.notDue, overdue: false },
     { key: '30', label: '1–30 ngày', value: totals.days1To30, overdue: true },
-    { key: '60', label: '31–60', value: totals.days31To60, overdue: true },
-    { key: '90', label: '61–90', value: totals.days61To90, overdue: true },
-    { key: 'over', label: '> 90', value: totals.over90, overdue: true },
+    { key: '60', label: '31–60 ngày', value: totals.days31To60, overdue: true },
+    { key: '90', label: '61–90 ngày', value: totals.days61To90, overdue: true },
+    { key: 'over', label: 'Trên 90 ngày', value: totals.over90, overdue: true },
   ]
   const max = Math.max(...buckets.map(bucket => bucket.value), 1)
   return <div className="mt-4" role="img" aria-label={`Công nợ theo tuổi: ${buckets.map(bucket => `${bucket.label} ${formatVnd(bucket.value)}`).join(', ')}`}>
@@ -458,7 +458,7 @@ function DebtPanel({ report, to, focusOverdue = false }: { report: Report<DebtAg
     <Body state={report} empty={() => total <= 0} emptyText="Không có khoản nợ nào.">
       {() => <>
         {focusOverdue ? <div className="mt-2 space-y-3">
-          <p className="text-xs text-zinc-500">Hiện tại · {data?.asOf ? dayMonthYear(data.asOf) : 'Hôm nay'} · Không theo kỳ báo cáo</p>
+          <p className="text-xs text-zinc-500">Hiện tại · {data?.asOf ? dayMonthYear(data.asOf) : 'Hôm nay'} · không theo kỳ báo cáo</p>
           {totals && <AgingBars totals={totals} />}
           <div className="flex items-baseline justify-between gap-2 border-b border-zinc-100 pb-3 text-sm"><span className="text-zinc-600">Tổng phải thu</span><strong className="font-semibold tabular-nums text-zinc-900">{formatVnd(total)}</strong></div>
           <p className={`flex items-start gap-2 text-sm ${overdue > 0 ? 'text-rose-700' : 'text-green-700'}`}>{overdue > 0 ? <TriangleAlert size={16} className="mt-0.5 shrink-0" aria-hidden="true" /> : <ShieldCheck size={16} className="mt-0.5 shrink-0" aria-hidden="true" />}{overdue > 0 ? 'Ưu tiên liên hệ khách có nợ quá hạn để thu hồi.' : 'Chưa có khoản nợ quá hạn.'}</p>
@@ -554,7 +554,7 @@ function ExpiryPanel({ report, to }: { report: Report<ExpiryRiskPage>; to?: stri
   return <Panel label={`Lô sắp hết hạn (${EXPIRY_WINDOW_DAYS} ngày tới)`} to={to}
     headline={data ? (lots ? `${num(lots)} lô` : undefined) : placeholder(report, 'w-20')}
     sub={data && lots ? (data.summary.knownRiskValue > 0 ? <>có thể không bán kịp <strong className="font-medium text-rose-700">{shortVnd(data.summary.knownRiskValue)}</strong></> : 'cần kiểm tra hạn dùng') : undefined}>
-    <p className="mt-2 text-xs text-zinc-500">Hiện tại · Không theo kỳ báo cáo</p>
+    <p className="mt-2 text-xs text-zinc-500">Hiện tại · không theo kỳ báo cáo</p>
     <Body state={report} empty={() => !lots} emptyText={`Không có lô nào hết hạn trong ${EXPIRY_WINDOW_DAYS} ngày tới.`}>
       {page => <ul className="mt-4 space-y-3">
         {page.items.slice(0, 3).map(lot => {
@@ -607,7 +607,7 @@ function TopCustomersPanel({ report, to }: { report: Report<RevenueReport>; to?:
 
 // ---- Where the money sits and what the advice brings (manager view, 2026-11-23) -------------------------------------------
 
-const NOW_NOTE = 'Hiện tại · Không theo kỳ báo cáo'
+const NOW_NOTE = 'Hiện tại · không theo kỳ báo cáo'
 
 /** One bar per entry, labelled with its amount and its share of the total, so the bars need no color legend. */
 function AmountBars({ rows, total }: { rows: { key: string; name: string; value: number; detail?: string }[]; total: number }) {

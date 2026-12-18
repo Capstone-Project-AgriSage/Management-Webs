@@ -38,7 +38,7 @@ function useNavConfig() {
   if (currentRole === 'admin') {
     const items: NavItem[] = [
       { label: 'Tổng quan hệ thống', to: '/', icon: 'monitoring', iconTone: 'primary' },
-      { label: 'Cấu hình Tín dụng', to: '/admin/credit-config', icon: 'credit_score' },
+      { label: 'Cấu hình tín dụng', to: '/admin/credit-config', icon: 'credit_score' },
       { label: 'Quản lý tài khoản', to: '/admin/accounts', icon: 'group' },
       { label: 'Hóa đơn bán hàng', to: '/agent/invoices', icon: 'receipt' },
       { label: 'Đổi hàng', to: '/agent/exchanges', icon: 'swap_horiz' },
@@ -51,12 +51,12 @@ function useNavConfig() {
       { label: 'Phiếu nhập hàng', to: '/agent/purchases/receipts', icon: 'shopping_cart' },
       inventoryPlanningItem,
       { label: 'Hoạt chất', to: '/admin/products/ingredients', icon: 'science' },
-      { label: 'AI Models', to: '/admin/ai/models', icon: 'model_training' },
-      { label: 'AI Policy', to: '/admin/ai/policies', icon: 'settings_suggest' },
+      { label: 'Mô hình AI', to: '/admin/ai/models', icon: 'model_training' },
+      { label: 'Chính sách AI', to: '/admin/ai/policies', icon: 'settings_suggest' },
       { label: 'Nhà cung cấp AI', to: '/admin/ai/provider', icon: 'key' },
       { label: 'Vấn đề & cách xử lý', to: '/admin/diseases', icon: 'healing' },
       { label: 'Thông báo', to: '/admin/notifications', icon: 'notifications' },
-      { label: 'Bài viết & Tin tức', to: '/admin/articles', icon: 'article' },
+      { label: 'Bài viết & tin tức', to: '/admin/articles', icon: 'article' },
       { label: 'Yêu cầu liên hệ', to: '/admin/contact-requests', icon: 'support_agent' },
       { label: 'Nhật ký', to: '/admin/audit-logs', icon: 'manage_search' },
       { label: 'Thông tin cửa hàng', to: '/admin/store', icon: 'storefront' },
@@ -85,7 +85,7 @@ function useNavConfig() {
         ]
       },
       {
-        title: 'Quản lý kho & Sản phẩm',
+        title: 'Quản lý kho & sản phẩm',
         items: [
           { label: 'Sản phẩm', to: '/agent/products', icon: 'category' },
           { label: 'Danh mục sản phẩm', to: '/agent/products/categories', icon: 'account_tree' },
@@ -98,7 +98,7 @@ function useNavConfig() {
         ]
       },
       {
-        title: 'Mua hàng & Công nợ',
+        title: 'Mua hàng & công nợ',
         items: [
           { label: 'Nhà cung cấp', to: '/agent/purchases/suppliers', icon: 'storefront' },
           { label: 'Phiếu nhập hàng', to: '/agent/purchases/receipts', icon: 'shopping_cart' },
@@ -109,14 +109,14 @@ function useNavConfig() {
         ]
       },
       {
-        title: 'Cộng đồng & Quản trị',
+        title: 'Cộng đồng & quản trị',
         items: [
-          { label: 'Bài viết & Tin tức', to: '/agent/articles', icon: 'article' },
+          { label: 'Bài viết & tin tức', to: '/agent/articles', icon: 'article' },
           { label: 'Yêu cầu liên hệ', to: '/agent/contact-requests', icon: 'support_agent' },
           { label: 'Khách hàng', to: '/agent/farmers', icon: 'groups' },
           { label: 'Vấn đề & cách xử lý', to: '/agent/diseases', icon: 'healing' },
           { label: 'Nhân sự', to: '/agent/staff', icon: 'manage_accounts' },
-          { label: 'Nhật ký kiểm toán', to: '/agent/activity-log', icon: 'history_toggle_off' },
+          { label: 'Nhật ký thao tác', to: '/agent/activity-log', icon: 'history_toggle_off' },
           { label: 'Cài đặt', to: '/agent/settings', icon: 'settings' },
         ]
       }

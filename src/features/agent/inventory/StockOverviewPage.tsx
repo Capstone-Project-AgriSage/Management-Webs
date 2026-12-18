@@ -56,7 +56,7 @@ export default function StockOverviewPage({ reportEntry = false }: { reportEntry
   const section = requestedSection === 'history' || requestedSection === 'reports' || requestedSection === 'alerts'
     ? requestedSection
     : 'stock'
-  usePageHeader({ title: section === 'alerts' ? 'Cảnh Báo Tồn Kho' : 'Quản lý tồn kho', subtitle: 'Theo dõi, kiểm soát và báo cáo tình hình hàng hóa trong kho' })
+  usePageHeader({ title: section === 'alerts' ? 'Cảnh báo tồn kho' : 'Quản lý tồn kho', subtitle: 'Theo dõi, kiểm soát và báo cáo tình hình hàng hóa trong kho' })
   const canReadInventory = has('INVENTORY.READ')
   const [kpis, setKpis] = useState<Kpis>({ stockValue: null, expiredValue: null, expiring: null, expired: null, lowStock: null, outOfStock: null })
   const [planningSettings, setPlanningSettings] = useState<string | null>(null)
@@ -360,14 +360,14 @@ export default function StockOverviewPage({ reportEntry = false }: { reportEntry
                                 <span className="bg-slate-100 text-slate-600 text-[11px] font-bold px-2 py-0.5 rounded uppercase tracking-wide whitespace-nowrap">Hết hàng</span>
                               ) : item.isLowStock ? (
                                 <span className="inline-block min-w-44 max-w-56 bg-orange-100 text-orange-800 text-[11px] font-bold px-2 py-1 rounded">
-                                  <span className="block">Tồn bán được thấp</span>
+                                  <span className="block">Sắp hết hàng</span>
                                   <span className="mt-1 block font-normal">Tối thiểu</span>
                                   <QuantityDisplay value={item.minStockLevelBase ?? 0} baseUnit={item.baseUnit} packaging={item.displayPackaging} intent="threshold" />
                                 </span>
                               ) : (
                                 <span className="bg-emerald-100 text-emerald-800 text-[11px] font-bold px-2 py-0.5 rounded uppercase tracking-wide whitespace-nowrap">Còn hàng</span>
                               )}
-                              {item.packaging?.confirmed && item.packaging.availableWholePackageCount === 0 && <p className="mt-1 text-xs text-amber-800">Không còn {unitLabel(item.displayPackaging?.unitCode) || 'quy cách'} nguyên khả dụng</p>}
+                              {item.packaging?.confirmed && item.packaging.availableWholePackageCount === 0 && <p className="mt-1 text-xs text-amber-800">Không còn {unitLabel(item.displayPackaging?.unitCode) || 'quy cách'} nguyên để bán</p>}
                             </td>
                           <td className="py-3 px-4 text-right whitespace-nowrap"><RowActionsMenu triggerLabel={`Thao tác tồn kho ${item.productName}`} actions={[{ label: 'Xem chi tiết', icon: 'visibility', onClick: () => openProduct(item) }, { label: 'Cấu hình nhập hàng', icon: 'settings', permissionCodes: ['STORE_PRODUCTS.UPDATE'], onClick: () => { setSelectedProduct(null); setPlanningSettings(item.storeProductId) } }]} /></td>
                 </tr>

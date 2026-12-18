@@ -199,7 +199,7 @@ try {
   passed('invalid UUID stays client-side, reset clears filters, all-time omits lower date');
 
   await openDetail(page, 0);
-  await page.getByRole('heading', { name: 'Chi tiết Audit Log', exact: true }).waitFor();
+  await page.getByRole('heading', { name: 'Chi tiết nhật ký', exact: true }).waitFor();
   await page.getByRole('columnheader', { name: 'Trước thay đổi', exact: true }).waitFor();
   await page.getByRole('columnheader', { name: 'Sau thay đổi', exact: true }).waitFor();
   await page.getByText('Dữ liệu gốc (JSON)', { exact: true }).click();
@@ -361,7 +361,7 @@ try {
     { ...record(801), storeId: null, reason: 'Global auth marker' });
   await button(owner.page, 'Tải lại').click();
   await row(owner.page, 0).waitFor();
-  await owner.page.getByRole('main').getByRole('heading', { name: 'Nhật ký đại lý', exact: true }).waitFor();
+  await owner.page.getByRole('main').getByRole('heading', { name: 'Nhật ký thao tác', exact: true }).waitFor();
   assert.equal(await owner.page.getByText('Foreign store marker', { exact: false }).count(), 0);
   assert.equal(await owner.page.getByText('Global auth marker', { exact: false }).count(), 0);
   assert.equal(listRequests(owner.state).length >= 2, true);

@@ -19,7 +19,7 @@ import { vnDateTime } from '@/utils/date'
 
 const empty: ArticleInput = { title: '', slug: '', summary: '', content: '', thumbnailUrl: '' }
 export default function ArticlesPage() {
-  usePageHeader({ title: 'Bài viết & Tin tức', subtitle: 'Quản lý nội dung kiến thức nông nghiệp' })
+  usePageHeader({ title: 'Bài viết & tin tức', subtitle: 'Quản lý nội dung kiến thức nông nghiệp' })
   const { has } = usePermission()
   const { showToast } = useToast()
   const [search, setSearch] = useState('')
@@ -58,7 +58,7 @@ export default function ArticlesPage() {
     finally { setBusy(false) }
   }
   return <div className="space-y-5">
-    <h1 className="text-2xl font-semibold">Bài viết & Tin tức</h1>
+    <h1 className="text-2xl font-semibold">Bài viết & tin tức</h1>
     <ListToolbar search={{ value: search, onChange: value => { setSearch(value); list.setPage(1) }, placeholder: 'Tìm tiêu đề, tóm tắt...' }} onClear={() => { setSearch(''); setStatus(''); list.setPage(1) }} actions={<><button onClick={list.reload}>Tải lại</button>{has('ARTICLES.MANAGE') && <button className="rounded-lg bg-primary text-white px-4 py-2" onClick={() => edit(null)}>Viết bài mới</button>}</>}>
       <FilterSelect label="Trạng thái" value={status} onChange={value => { setStatus(value); list.setPage(1) }} options={[{ value: '', label: 'Mọi trạng thái' }, ...Object.entries(articleLabels).map(([value, label]) => ({ value, label }))]} />
     </ListToolbar>

@@ -132,7 +132,7 @@ export default function InventoryAlertsPage({ type, onTypeChange, onChanged }: {
     finally { setOpening(null) }
   }
 
-  return <section aria-label="Cảnh Báo Tồn Kho" className="space-y-4">
+  return <section aria-label="Cảnh báo tồn kho" className="space-y-4">
     {tabs}
     {type === 'DISPOSALS' ? <StockDisposalsPage onChanged={changed} /> : <>
     <ListToolbar search={{ value: search, onChange: v => { setSearch(v); setPage(1) }, placeholder: 'Tìm theo mã hoặc tên sản phẩm...' }} onClear={() => { setSearch(''); setCategory(''); setWithin('30'); setHistory('90'); onTypeChange(''); setPage(1) }}>
