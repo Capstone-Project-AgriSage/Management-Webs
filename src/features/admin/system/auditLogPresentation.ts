@@ -13,6 +13,7 @@ export const entityLabels: Record<string, string> = {
   STOCK_MOVEMENT: 'Biến động kho', STOCKTAKE: 'Phiếu kiểm kê', GOODS_RECEIPT: 'Phiếu nhập kho',
   DELIVERY: 'Phiếu giao hàng', DELIVERY_NOTE: 'Phiếu giao hàng', SALES_RETURN: 'Phiếu trả hàng',
   REFUND: 'Hoàn tiền', PRICE_LIST: 'Bảng giá', DIAGNOSIS_CASE: 'Ca chẩn đoán',
+  CROP_SEASON: 'Mùa vụ', STORE_DEBT_POLICY: 'Chính sách công nợ', STORE: 'Cửa hàng',
 }
 
 export const actionLabels: Record<string, string> = {
@@ -67,6 +68,16 @@ export const actionLabels: Record<string, string> = {
   RETURN_INSPECTION_COMPLETED: 'Hoàn tất kiểm tra hàng trả', REFUND_COMPLETED: 'Hoàn tất hoàn tiền',
   REFUND_PENDING: 'Chờ hoàn tiền', AI_REVIEW_CONFIRMED: 'Duyệt kết quả AI', AI_REVIEW_CORRECTED: 'Sửa kết quả AI',
   REFUND_FAILED: 'Hoàn tiền thất bại', REFUND_CANCELLED: 'Hủy hoàn tiền',
+  // Debt, credit and crop-season actions; DEBT_<ACTION> comes from the debt entry actions (adjust, waive interest…).
+  DEBT_ADJUST: 'Giảm công nợ', DEBT_CANCEL: 'Hủy khoản nợ', DEBT_DISPUTE: 'Khách khiếu nại khoản nợ',
+  DEBT_KEEP: 'Giữ nguyên khoản nợ bị khiếu nại', DEBT_CHANGE_DUE_DATE: 'Đổi hạn trả nợ',
+  DEBT_WAIVE_INTEREST: 'Miễn, giảm tiền lãi', DEBT_RESCHEDULE: 'Giãn lịch trả góp', DEBT_ROLLOVER: 'Gia hạn khoản nợ',
+  DEBT_EXTENSION_REQUESTED: 'Khách xin gia hạn nợ', DEBT_EXTENSION_REJECTED: 'Từ chối gia hạn nợ',
+  DEBT_POLICY_CHANGED: 'Thay đổi chính sách công nợ', DEBT_REMINDERS_STARTED: 'Bắt đầu nhắc nợ tự động',
+  DEBT_PAYMENT_CONFIRMED: 'Xác nhận chuyển khoản trả nợ', DEBT_PAYMENT_REJECTED: 'Từ chối chuyển khoản trả nợ',
+  CROP_SEASON_CREATED: 'Tạo mùa vụ', CROP_SEASON_UPDATED: 'Cập nhật mùa vụ', CROP_SEASON_CLOSED: 'Chốt mùa vụ',
+  CROP_SEASON_DEBT_ROLLOVER: 'Chuyển nợ sang mùa vụ sau', COD_COLLECTED: 'Thu tiền khi giao hàng (COD)',
+  COD_REMITTED: 'Nộp tiền COD về cửa hàng', CUSTOMER_GROUP_CREDIT_TIER_CHANGED: 'Đổi hạng tín dụng của nhóm khách hàng',
 }
 
 const fieldLabels: Record<string, string> = {
@@ -87,6 +98,12 @@ const fieldLabels: Record<string, string> = {
   quantityOnHand: 'Số lượng tồn kho', quantityReserved: 'Số lượng giữ chỗ', totalCostValue: 'Giá trị tồn kho',
   minStockLevelBase: 'Mức tồn kho tối thiểu', storeSku: 'Mã sản phẩm đại lý', lots: 'Các lô hàng',
   quantities: 'Số lượng các lô', packagings: 'Quy cách đóng gói', ingredients: 'Hoạt chất',
+  months: 'Số tháng lùi', chargeInterest: 'Tính lãi cho tháng lùi thêm', reasonCode: 'Mã lý do',
+  firstDueDate: 'Hạn kỳ đầu mới', payments: 'Các kỳ trả', entryNumber: 'Mã khoản nợ', dueDate: 'Hạn trả',
+  exceedsTotalExtension: 'Vượt tổng thời gian gia hạn', monthlyInterestRate: 'Lãi trong hạn (%/tháng)',
+  overdueMonthlyRate: 'Lãi trễ hạn (%/tháng)', overdueCreditBlockDays: 'Chặn mua chịu khi quá hạn trên (ngày)',
+  interestFreeMonths: 'Số tháng miễn lãi', defaultCreditLimit: 'Hạn mức mặc định',
+  defaultPaymentTermDays: 'Kỳ hạn trả mặc định (ngày)', startDate: 'Ngày bắt đầu',
 }
 
 export function actorLabel(log: AuditLogResponse): string {
