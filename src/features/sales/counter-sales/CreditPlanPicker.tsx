@@ -4,6 +4,7 @@ import { describeApiError } from '@/utils/apiError'
 import { formatDay } from '@/utils/creditLabels'
 import { formatRate, planLabel } from '@/utils/creditPlans'
 import { formatVnd } from '@/utils/money'
+import { useAuth } from '@/context/AuthContext'
 import type { DraftPlan } from './orderDraft'
 
 const PLANS: CreditPlanType[] = ['END_OF_MONTH', 'INSTALLMENTS', 'SEASON_END']
@@ -11,7 +12,7 @@ const TITLE: Record<CreditPlanType, string> = { END_OF_MONTH: 'Trả cuối thá
 const interestText = (o: CreditPlanOption) => (o.totalInterest > 0 ? `lãi ${formatVnd(o.totalInterest)}` : 'không lãi')
 
 /** The ways to pay a counter credit sale: the staff reads the dates and terms to the customer and ticks for them. */
-export default function CreditPlanPicker({ farmerProfileId, amount, value, onChange, version = 0, error }: {
+export default function CreditPlanPicker({ farmerProfileId, amount, value, onChange, version = 0, error, overdueReason = '', onOverdueReasonChange }: {
   farmerProfileId: string
   amount: number
   value: DraftPlan | null
@@ -19,7 +20,12 @@ export default function CreditPlanPicker({ farmerProfileId, amount, value, onCha
   /** Changes when the server refused the terms shown: a new quote is loaded. */
   version?: number
   error?: string
+  /** The owner's reason to sell on credit despite overdue debt (only the owner sees the field). */
+  overdueReason?: string
+  onOverdueReasonChange?: (reason: string) => void
 }) {
+  const { currentRole } = useAuth()
+  const isOwner = currentRole === 'agent' || currentRole === 'admin'
   const [loaded, setLoaded] = useState<{ key: string; quote?: CreditPlanQuote; failed?: string } | null>(null)
   const [retry, setRetry] = useState(0)
   const key = `${farmerProfileId}:${amount}:${version}:${retry}`
@@ -43,12 +49,24 @@ export default function CreditPlanPicker({ farmerProfileId, amount, value, onCha
   if (amount <= 0) return null
   if (current?.failed) return <p role="alert" className="text-xs text-rose-600">Chưa tải được các cách trả: {current.failed} <button type="button" className="underline" onClick={() => setRetry((n) => n + 1)}>Tải lại</button></p>
   if (!quote) return <p role="status" className="text-xs text-on-surface-variant">Đang tải các cách trả…</p>
-  if (!quote.eligible) {
+  const overdue = !quote.eligible && quote.reasonCode === 'OVERDUE_DEBT'
+  const overLimit = quote.overdueCreditBlockDays ? ` quá ${quote.overdueCreditBlockDays} ngày` : ''
+  if (!quote.eligible && !(overdue && isOwner)) {
     return <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
-      {quote.reasonCode === 'OVERDUE_DEBT' ? `Khách còn ${formatVnd(quote.overdueAmount)} nợ quá hạn. Thu xong phần này mới bán chịu tiếp được.`
+      {overdue ? `Khách còn ${formatVnd(quote.overdueAmount)} nợ quá hạn${overLimit}. Thu phần này, hoặc nhờ chủ cửa hàng duyệt cho mua chịu đơn này.`
         : `Chưa bán chịu được cho đơn này (còn mua được ${formatVnd(quote.availableCredit)}).`}
     </p>
   }
+  // The owner may let this one order through, with a reason that is kept on the order.
+  const exception = overdue && (
+    <div className="space-y-1 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900" role="alert">
+      <p>Khách còn <strong>{formatVnd(quote.overdueAmount)}</strong> nợ quá hạn{overLimit}. Chủ cửa hàng có thể cho mua chịu riêng đơn này.</p>
+      <label className="block font-medium" htmlFor="overdue-reason">Lý do cho mua chịu (bắt buộc)</label>
+      <textarea id="overdue-reason" rows={2} maxLength={1000} value={overdueReason} onChange={(e) => onOverdueReasonChange?.(e.target.value)}
+        className="w-full rounded-md border border-amber-300 bg-white px-2 py-1 text-sm text-slate-900" placeholder="VD: khách hẹn trả phần quá hạn khi bán lúa tuần sau" />
+    </div>
+  )
+  if (overdue && !overdueReason.trim()) return <div className="space-y-2">{exception}</div>
 
   const pick = (o: CreditPlanOption) => onChange({
     plan: o.plan, installments: o.plan === 'INSTALLMENTS' ? o.installments : undefined,
@@ -58,11 +76,13 @@ export default function CreditPlanPicker({ farmerProfileId, amount, value, onCha
     if (!options.length) return plan === 'SEASON_END' ? 'Chưa có vụ đang nhận đơn.' : `Đơn từ ${formatVnd(quote.minInstallmentPrincipal * 2)} mới trả góp được.`
     if (plan === 'INSTALLMENTS') return 'Mỗi tháng trả một kỳ.'
     const [o] = options
-    return `Một lần ngày ${formatDay(o.payments[0]?.dueDate)}${o.season ? ` (${o.season.name})` : ''}, ${interestText(o)}.`
+    if (plan === 'SEASON_END') return `Trả dần tuỳ ý, hạn chót ${formatDay(o.payments[0]?.dueDate)}${o.season ? ` (${o.season.name})` : ''}; trả đủ vào hạn chót thì ${interestText(o)}.`
+    return `Một lần ngày ${formatDay(o.payments[0]?.dueDate)}, ${interestText(o)}.`
   }
 
   return (
     <div className="space-y-2" data-testid="credit-plans">
+      {exception}
       <div className="text-xs font-bold uppercase tracking-wide text-on-surface-variant">Cách trả</div>
       <div className="space-y-1.5" role="radiogroup" aria-label="Cách trả">
         {PLANS.map((plan) => {
@@ -118,8 +138,10 @@ export default function CreditPlanPicker({ farmerProfileId, amount, value, onCha
             <li>Lịch tính như khách nhận hàng hôm nay; ngày thật tính từ ngày nhận hàng.</li>
             {chosen.plan === 'END_OF_MONTH'
               ? <li>Trả đúng hạn thì không mất lãi.</li>
-              : <li>{quote.interestFreeMonths === 1 ? 'Tháng đầu' : `${quote.interestFreeMonths} tháng đầu`} không tính lãi, sau đó lãi {formatRate(quote.monthlyInterestRate)} một tháng trên tiền hàng còn nợ. Trả sớm thì không mất lãi các tháng chưa tới.</li>}
-            <li>Trả trễ thì phần trễ chịu lãi {formatRate(quote.overdueMonthlyRate)} một tháng theo số ngày trễ, và chưa mua chịu tiếp được.</li>
+              : <li>{quote.interestFreeMonths === 1 ? 'Tháng đầu' : `${quote.interestFreeMonths} tháng đầu`} không tính lãi, sau đó lãi {formatRate(quote.monthlyInterestRate)} một tháng trên tiền hàng còn nợ. Lãi tính theo tháng: tháng nào đã bắt đầu thì tính trọn tháng đó. Trả sớm thì không mất lãi các tháng chưa tới.</li>}
+            {chosen.plan === 'SEASON_END' && <li>Trả dần lúc nào cũng được, mỗi lần bao nhiêu cũng được; hạn chót là ngày trên. Trả bớt sớm thì các tháng sau ít lãi hơn.</li>}
+            <li>Trả trễ thì phần trễ chịu lãi {formatRate(quote.overdueMonthlyRate)} một tháng theo số ngày trễ{quote.overdueCreditBlockDays ? `; trễ quá ${quote.overdueCreditBlockDays} ngày thì chưa mua chịu tiếp được` : ', và chưa mua chịu tiếp được'}.</li>
+            <li>Trả lại hàng chỉ giảm tiền hàng; lãi đã tính trước đó không hoàn lại.</li>
             <li>Đơn mua chịu chỉ giao một lần; phần không nhận sẽ hủy.</li>
           </ul>
           <label className="flex items-start gap-2 rounded-lg border border-outline-variant px-3 py-2 text-sm cursor-pointer">

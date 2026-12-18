@@ -18,6 +18,7 @@ import {
   DEBT_ACTION_LABEL,
   DEBT_REASON_CODE_LABEL,
   DEBT_REASON_CODES,
+  ROLLOVER_REASON_CODES,
   roleLabel,
   debtStatusLabel,
   DEBT_SOURCE_LABEL,
@@ -31,7 +32,7 @@ import {
   useCanManage,
 } from '@/utils/creditLabels'
 
-type Action = 'dispute' | 'keep' | 'changeDueDate' | 'adjust' | 'cancel' | 'rejectExtension'
+type Action = 'dispute' | 'keep' | 'changeDueDate' | 'adjust' | 'waiveInterest' | 'reschedule' | 'cancel' | 'rejectExtension'
 
 interface DebtEntryModalProps {
   entryId: string | null
@@ -47,6 +48,11 @@ const REASON_CODE_FIELD: PromptField = {
   required: true,
   options: DEBT_REASON_CODES.map((code) => ({ value: code, label: DEBT_REASON_CODE_LABEL[code] })),
   hint: 'Dùng cho báo cáo và lịch sử. Ghi chú bên dưới vẫn cần nhập.',
+}
+/** A reschedule is a hardship decision: the same four codes as a rollover. */
+const HARDSHIP_CODE_FIELD: PromptField = {
+  ...REASON_CODE_FIELD,
+  options: ROLLOVER_REASON_CODES.map((code) => ({ value: code, label: DEBT_REASON_CODE_LABEL[code] })),
 }
 const codeOf = (v: Record<string, string>): DebtReasonCode => {
   if (!(DEBT_REASON_CODES as readonly string[]).includes(v.reasonCode)) throw new Error('Vui lòng chọn mã lý do.')
@@ -91,6 +97,7 @@ export default function DebtEntryModal({ entryId, onClose, onChanged }: DebtEntr
   useAutoRefresh(() => (entryId && entry && !busy ? load(entryId, true) : undefined))
 
   const closed = entry ? ['PAID', 'CANCELLED'].includes(entry.status) : true
+  const interestOwed = (entry?.interest?.interestOutstanding ?? 0) + (entry?.interest?.overdueInterestOutstanding ?? 0)
   const disputed = entry?.status === 'DISPUTED'
 
   const specs: Record<Action, { title: string; description?: string; fields: PromptField[]; submitLabel: string; danger?: boolean; run: (v: Record<string, string>) => Promise<DebtEntry> }> | null = entry
@@ -133,6 +140,36 @@ export default function DebtEntryModal({ entryId, onClose, onChanged }: DebtEntr
           if (!(amount > 0) || amount > entry.outstandingAmount) return Promise.reject(new Error(`Số tiền phải trong khoảng 1 – ${formatVnd(entry.outstandingAmount)}`))
           return debtApi.adjust(entry.id, amount, v.reason.trim(), codeOf(v))
         },
+      },
+      waiveInterest: {
+        title: 'Miễn hoặc giảm lãi',
+        description: `Chỉ giảm tiền lãi, không giảm tiền hàng. Khoản này còn ${formatVnd(interestOwed)} tiền lãi (cả lãi trả trễ).`,
+        fields: [
+          REASON_CODE_FIELD,
+          { key: 'amount', label: 'Số tiền lãi miễn (đ)', type: 'money', required: true, min: '1', max: String(interestOwed), check: (v) => debtAmountProblem(v, interestOwed) },
+          { key: 'reason', label: 'Lý do', type: 'textarea', required: true },
+        ],
+        submitLabel: 'Miễn lãi',
+        run: (v) => {
+          const amount = Number(v.amount)
+          if (!(amount > 0) || amount > interestOwed) return Promise.reject(new Error(`Số tiền phải trong khoảng 1 – ${formatVnd(interestOwed)}`))
+          return debtApi.waiveInterest(entry.id, amount, v.reason.trim(), codeOf(v))
+        },
+      },
+      reschedule: {
+        title: 'Giãn lịch trả góp',
+        description: 'Lùi tất cả các kỳ chưa trả của lần mua này cùng một số tháng. Dùng khi khách gặp khó khăn.',
+        fields: [
+          HARDSHIP_CODE_FIELD,
+          { key: 'months', label: 'Lùi thêm', type: 'select', required: true, options: [1, 2, 3].map((n) => ({ value: String(n), label: `${n} tháng` })) },
+          { key: 'chargeInterest', label: 'Lãi cho phần kéo dài', type: 'select', required: true, options: [
+            { value: 'false', label: 'Không tính lãi phần kéo dài' },
+            { value: 'true', label: 'Tính lãi như trong hạn' },
+          ] },
+          { key: 'reason', label: 'Lý do', type: 'textarea', required: true },
+        ],
+        submitLabel: 'Giãn lịch',
+        run: (v) => debtApi.reschedule(entry.id, { months: Number(v.months), chargeInterest: v.chargeInterest === 'true', reason: v.reason.trim(), reasonCode: codeOf(v) }),
       },
       rejectExtension: {
         title: 'Từ chối yêu cầu gia hạn',
@@ -253,6 +290,12 @@ export default function DebtEntryModal({ entryId, onClose, onChanged }: DebtEntr
                 <PermissionAction codes={["DEBT.ADJUST"]}><button type="button" className={`${btn} border-slate-200 hover:bg-slate-50`} onClick={() => setAction('adjust')}>
                   Điều chỉnh giảm
                 </button></PermissionAction>
+                {interestOwed > 0 && <PermissionAction codes={["DEBT.ADJUST"]}><button type="button" className={`${btn} border-slate-200 hover:bg-slate-50`} onClick={() => setAction('waiveInterest')}>
+                  Miễn/giảm lãi
+                </button></PermissionAction>}
+                {!disputed && entry.interest?.planType === 'INSTALLMENTS' && <PermissionAction codes={["DEBT.DUE_DATE"]}><button type="button" className={`${btn} border-sky-300 text-sky-800 hover:bg-sky-50`} onClick={() => setAction('reschedule')}>
+                  Giãn lịch trả góp
+                </button></PermissionAction>}
                 <PermissionAction codes={["DEBT.CANCEL"]}><button type="button" className={`${btn} border-rose-300 text-rose-700 hover:bg-rose-50`} onClick={() => setAction('cancel')}>
                   Hủy khoản nợ
                 </button></PermissionAction>
@@ -387,7 +430,7 @@ export default function DebtEntryModal({ entryId, onClose, onChanged }: DebtEntr
       )}
 
       {action && specs && (
-        <PermissionAction codes={[({ dispute: 'DEBT.DISPUTE', keep: 'DEBT.KEEP', changeDueDate: 'DEBT.DUE_DATE', adjust: 'DEBT.ADJUST', cancel: 'DEBT.CANCEL', rejectExtension: 'DEBT.ROLLOVER' })[action]]}><PromptModal
+        <PermissionAction codes={[({ dispute: 'DEBT.DISPUTE', keep: 'DEBT.KEEP', changeDueDate: 'DEBT.DUE_DATE', adjust: 'DEBT.ADJUST', waiveInterest: 'DEBT.ADJUST', reschedule: 'DEBT.DUE_DATE', cancel: 'DEBT.CANCEL', rejectExtension: 'DEBT.ROLLOVER' })[action]]}><PromptModal
           open
           loading={busy}
           title={specs[action].title}

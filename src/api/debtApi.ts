@@ -61,6 +61,16 @@ export interface DebtAccount {
 
 export type DebtEntryStatus = 'OPEN' | 'PARTIALLY_PAID' | 'PAID' | 'DISPUTED' | 'ADJUSTED' | 'CANCELLED' | string
 
+export interface DebtPrepayPreview {
+  entryId: string
+  amount: number
+  toInterest: number
+  toPrincipal: number
+  upcomingInterestBefore: number
+  upcomingInterestAfter: number
+  interestSaved: number
+}
+
 /** Interest and plan of a debt. The three outstanding parts add up to outstandingAmount. planType null: no interest. */
 export interface DebtInterestInfo {
   planType: 'END_OF_MONTH' | 'INSTALLMENTS' | 'SEASON_END' | null
@@ -393,6 +403,15 @@ export const debtApi = {
   /** Manage: amount > 0 is the amount to REDUCE (≤ outstanding). */
   adjust: (id: string, amount: number, reason: string, reasonCode: DebtReasonCode) =>
     financialWrite<DebtEntry>(`${entry(id)}/adjust`, { amount, reason, reasonCode }),
+  /** Owner: takes off interest only, at most the interest and late interest still owed (422 MORE_THAN_INTEREST). */
+  waiveInterest: (id: string, amount: number, reason: string, reasonCode: DebtReasonCode) =>
+    financialWrite<DebtEntry>(`${entry(id)}/waive-interest`, { amount, reason, reasonCode }),
+  /** Owner: moves every unpaid payment of an instalment purchase 1–3 months later; hardship reason codes only.
+   * chargeInterest false = no monthly interest for the added months. */
+  reschedule: (id: string, data: { months: number; chargeInterest: boolean; reason: string; reasonCode: DebtReasonCode }) =>
+    post<DebtEntry>(`${entry(id)}/reschedule`, data),
+  /** What paying `amount` on this debt today does: interest first, then principal, and the upcoming interest it saves. */
+  getPrepayPreview: (id: string, amount: number) => api<DebtPrepayPreview>(`${entry(id)}/prepay-preview${toQuery({ amount })}`),
   /** Manage: writes off the full outstanding. */
   cancel: (id: string, reason: string, reasonCode: DebtReasonCode) => post<DebtEntry>(`${entry(id)}/cancel`, { reason, reasonCode }),
   /** Manage: the only way to increase receivable by hand. */

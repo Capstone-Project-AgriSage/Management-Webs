@@ -40,6 +40,8 @@ export type DraftPlan = CreditPlanChoice & { farmerProfileId: string; amount: nu
 
 export interface OrderDraft {
   creditPlan: DraftPlan | null
+  /** The owner's reason to sell on credit although the customer has overdue debt; blank otherwise. */
+  overdueReason: string
   customer: DraftCustomer
   settlementType: 'FULL_PAYMENT' | 'CREDIT'
   paymentTiming: 'PREPAID' | 'COD'
@@ -58,6 +60,7 @@ export const newDraft = (): OrderDraft => ({
   address: EMPTY_ADDRESS,
   note: '',
   creditPlan: null,
+  overdueReason: '',
 })
 
 export const MAX_LINES = 100
@@ -132,6 +135,7 @@ export function toCreateRequest(draft: OrderDraft, items: CartItem[]): CreateOrd
     ...(delivery ? (a.addressId ? { addressId: a.addressId } : { deliveryAddress: typed }) : {}),
     items: toItemRequests(items),
     ...(draft.settlementType === 'CREDIT' && draft.creditPlan ? { creditPlan: toChoice(draft.creditPlan) } : {}),
+    ...(draft.settlementType === 'CREDIT' && draft.overdueReason.trim() ? { overdueCreditReason: draft.overdueReason.trim() } : {}),
   }
 }
 
@@ -142,7 +146,7 @@ export const CREDIT_REASON: Record<string, string> = {
   CREDIT_DISABLED: 'Khách chưa được mở mua chịu, hoặc tín dụng đang tạm dừng / bị khoá.',
   NO_CREDIT_LIMIT: 'Hạn mức mua chịu của khách đang là 0.',
   NO_CREDIT_TERM: 'Khách chưa có hạng tín dụng (kỳ hạn trả).',
-  OVERDUE_DEBT: 'Khách còn nợ quá hạn. Thu xong phần đó mới bán chịu tiếp được.',
+  OVERDUE_DEBT: 'Khách còn nợ quá hạn. Thu phần quá hạn, hoặc chủ cửa hàng ghi lý do để cho mua chịu đơn này.',
   TERMS_CHANGED: 'Điều khoản mua chịu vừa đổi. Đọc lại lịch trả cho khách rồi đánh dấu đồng ý lại.',
   AMOUNT_TOO_SMALL: 'Đơn quá nhỏ cho số kỳ đã chọn. Chọn lại cách trả.',
   NO_OPEN_SEASON: 'Không còn vụ đang nhận đơn. Chọn cách trả khác.',

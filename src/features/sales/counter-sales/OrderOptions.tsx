@@ -72,7 +72,8 @@ export default function OrderOptions({ draft, total, errors, onChange, quoteVers
         {overLimit && <p className="text-xs font-medium text-rose-600">Tổng đơn {formatVnd(total)} vượt hạn mức còn lại — server sẽ từ chối.</p>}
         {draft.settlementType === 'CREDIT' && canCredit && !overLimit && draft.customer.kind === 'REGISTERED' && draft.customer.customer && (
           <CreditPlanPicker farmerProfileId={draft.customer.customer.id} amount={total} value={draft.creditPlan} version={quoteVersion}
-            error={errors.creditPlan} onChange={(creditPlan) => set({ creditPlan })} />
+            error={errors.creditPlan} onChange={(creditPlan) => set({ creditPlan })}
+            overdueReason={draft.overdueReason} onOverdueReasonChange={(overdueReason) => set({ overdueReason })} />
         )}
       </div>
 

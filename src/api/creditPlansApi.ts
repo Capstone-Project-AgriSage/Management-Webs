@@ -28,6 +28,8 @@ export interface CreditPlanQuote {
   reasonCode: string
   availableCredit: number
   overdueAmount: number
+  /** New credit is refused once a debt is more than this many days overdue. */
+  overdueCreditBlockDays?: number
   plans: CreditPlanOption[]
 }
 

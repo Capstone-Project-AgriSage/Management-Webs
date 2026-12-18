@@ -31,6 +31,7 @@ interface Values {
   creditSuspensionWarningDays: string
   monthlyInterestRate: string
   overdueMonthlyRate: string
+  overdueCreditBlockDays: string
   reason: string
 }
 
@@ -48,6 +49,7 @@ const toValues = (p: DebtPolicy): Values => ({
   creditSuspensionWarningDays: p.creditSuspensionWarningDays == null ? '' : String(p.creditSuspensionWarningDays),
   monthlyInterestRate: String(p.monthlyInterestRate ?? 0),
   overdueMonthlyRate: String(p.overdueMonthlyRate ?? 0),
+  overdueCreditBlockDays: String(p.overdueCreditBlockDays ?? 7),
   reason: '',
 })
 
@@ -85,6 +87,8 @@ function validatePolicy(v: Values): Partial<Record<keyof Values, string>> {
     const value = whole(v[key])
     if (v[key].trim() !== '' && (value === null || value < 1 || value > max)) errors[key] = `Để trống để không áp dụng, hoặc nhập từ 1 đến ${max} ngày.`
   }
+  const block = whole(v.overdueCreditBlockDays)
+  if (block === null || block < 0 || block > MAX_TERM_DAYS) errors.overdueCreditBlockDays = `Số ngày nguyên từ 0 đến ${MAX_TERM_DAYS}.`
   for (const key of ['monthlyInterestRate', 'overdueMonthlyRate'] as const) {
     const rate = Number(v[key])
     if (v[key].trim() === '' || !(rate >= 0 && rate <= MAX_MONTHLY_RATE) || Math.abs(rate * 100 - Math.round(rate * 100)) > 1e-7) errors[key] = `Từ 0 đến ${MAX_MONTHLY_RATE} % một tháng, tối đa hai số lẻ.`
@@ -144,6 +148,7 @@ export function DebtPolicyPanel({ popup }: { popup?: { open: boolean; onClose: (
         creditSuspensionWarningDays: values.creditSuspensionWarningDays.trim() === '' ? null : Number(values.creditSuspensionWarningDays),
         monthlyInterestRate: Number(values.monthlyInterestRate),
         overdueMonthlyRate: Number(values.overdueMonthlyRate),
+        overdueCreditBlockDays: Number(values.overdueCreditBlockDays),
         version: policy.version,
         ...(values.reason.trim() ? { reason: values.reason.trim() } : {}),
       })
@@ -244,6 +249,7 @@ export function DebtPolicyPanel({ popup }: { popup?: { open: boolean; onClose: (
             {field('remindBefore', 'Nhắc trước hạn', 'Trước ngày đến hạn.', 'ngày')}
             {field('remindAfterFirst', 'Nhắc quá hạn lần 1', 'Tính từ ngày đến hạn.', 'ngày')}
             {field('remindAfterSecond', 'Nhắc quá hạn lần 2', 'Tính từ ngày đến hạn.', 'ngày')}
+            {field('overdueCreditBlockDays', 'Chặn mua chịu khi quá hạn trên', 'Khách vẫn mua trả ngay được; chủ cửa hàng có thể duyệt ngoại lệ từng đơn. 0 = chặn từ ngày đầu quá hạn.', 'ngày')}
             {field('creditSuspensionWarningDays', 'Cảnh báo tạm ngừng mua chịu sau', 'Chỉ cảnh báo; chủ cửa hàng quyết định tạm ngừng.', 'ngày', 'Không áp dụng')}
             {rule('Chuyển chủ cửa hàng xử lý', `${handlingDays || '—'} ngày quá hạn`)}
             {field('ownerReviewAfterRollovers', 'Chủ cửa hàng xem lại sau', 'Đưa khoản nợ vào mục Cần quyết định.', 'lần')}

@@ -16,7 +16,16 @@ export interface CreditTierResponse {
   profileCount: number
   /** First months of a credit order without interest (1 to 3). */
   interestFreeMonths: number
+  /** The tier's own rates in percent a month; null = the store's rates. 0 = no interest of that kind. */
+  monthlyInterestRate?: number | null
+  overdueMonthlyRate?: number | null
   groups?: CustomerReference[]
+}
+
+/** A null rate uses the store's. Omitted on update keeps the saved rates. */
+export interface CreditTierInterestRates {
+  monthlyInterestRate: number | null
+  overdueMonthlyRate: number | null
 }
 
 export interface CreditTierRequest {
@@ -26,6 +35,7 @@ export interface CreditTierRequest {
   defaultCreditLimit: number
   defaultPaymentTermDays: number
   interestFreeMonths?: number
+  interestRates?: CreditTierInterestRates
 }
 
 export const creditTiersApi = {
