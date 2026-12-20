@@ -139,8 +139,11 @@ function periodFigures(summary: Report<RevenueSummary>, sales: Report<PeriodRepo
     </div> : failure(sales) } satisfies Figure,
     orders: fromSummary('Đơn giao thành công', PackageCheck, m => m.orderCount, n => `${num(n)} đơn`),
     averageOrder: fromSummary('Giá trị đơn trung bình', Receipt, m => m.averageOrderValue, formatVnd),
-    received: { label: 'Tiền thực thu', icon: Wallet, report: payments, value: paid ? formatVnd(paid.netReceivedAmount) : placeholder(payments, 'w-28'),
-      foot: paid ? <p className="text-[13px] text-zinc-500">Gồm thu nợ {formatVnd(paid.debtRepaymentAmount)}</p> : failure(payments) } satisfies Figure,
+    received: { label: 'Thu ròng', icon: Wallet, report: payments, value: paid ? formatVnd(paid.netReceivedAmount) : placeholder(payments, 'w-28'),
+      foot: paid ? <div className="space-y-1 text-[13px] text-zinc-500">
+        <p>Thực thu {formatVnd(paid.receivedAmount)} · Hoàn {formatVnd(paid.refundedAmount)}</p>
+        <p>Gồm thu nợ {formatVnd(paid.debtRepaymentAmount)}</p>
+      </div> : failure(payments) } satisfies Figure,
     returns: fromSummary('Hàng trả lại', Undo2, m => m.returnValue, formatVnd, false),
   }
 }

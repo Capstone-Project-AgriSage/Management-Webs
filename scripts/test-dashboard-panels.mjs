@@ -112,7 +112,7 @@ try {
   // Nothing scrolled yet: the figures, the trend and the best sellers start on a laptop's first screen.
   assert.ok((await best.boundingBox()).y < 900, `The best sellers start on the first screen (top ${Math.round((await best.boundingBox()).y)}px)`)
   assert.equal(await stats.getByRole('heading').count(), 4, 'Four figures, read left to right')
-  assert.match(await stats.innerText(), /Doanh thu thuần[\s\S]*12\.000\.000 đ[\s\S]*\+20%[\s\S]*Lãi gộp[\s\S]*4\.800\.000 đ[\s\S]*Tiền thực thu[\s\S]*Nợ phải thu[\s\S]*Hiện tại[\s\S]*10\.000\.000 đ[\s\S]*Quá hạn 3\.000\.000 đ/)
+  assert.match(await stats.innerText(), /Doanh thu thuần[\s\S]*12\.000\.000 đ[\s\S]*\+20%[\s\S]*Lãi gộp[\s\S]*4\.800\.000 đ[\s\S]*Thu ròng[\s\S]*Nợ phải thu[\s\S]*Hiện tại[\s\S]*10\.000\.000 đ[\s\S]*Quá hạn 3\.000\.000 đ/)
   // What is waiting: only the overdue debt here; queues with nothing in them are left out.
   const todo = page.getByRole('region', { name: 'Việc cần xử lý', exact: true })
   await todo.getByRole('link', { name: /^Nợ quá hạn: 3\.000\.000 đ/ }).waitFor()

@@ -12,14 +12,14 @@ const at = '2026-12-08T03:00:00Z'
 const allCodes = ['DEBT.READ', 'DEBT.READ_DASHBOARD', 'PAYMENTS.READ', 'DEBT_POLICY.READ', 'DEBT_POLICY.MANAGE', 'BANK_PAYMENTS.CONFIRM', 'BANK_PAYMENTS.REJECT', 'CROP_SEASONS.READ', 'CUSTOMERS.READ', 'PAYMENTS.RECEIVE_CASH', 'BANK_PAYMENTS.RECORD', 'DEBT.FOLLOW_UP', 'DEBT.MANUAL', 'DEBT.ROLLOVER', 'AUDIT.READ']
 const labels = ['Tổng quan', 'Theo khách hàng', 'Khoản nợ', 'Chuyển khoản chờ duyệt', 'Lịch sử thu nợ']
 const paged = items => ({ items, page: 1, pageSize: 10, totalCount: items.length, totalPages: 1 })
-const policy = { defaultGraceDays: 7, reminderOffsets: { n2: -7, n4: 7, n5: 30 }, staffRolloverLimit: 1, ownerReviewAfterRollovers: 2, onTimeSeasonsForLimitRaise: 3, maxCreditTermDays: null, maxTotalExtensionDays: 180, maxExtensionDaysPerRollover: null, creditSuspensionWarningDays: null, version: 1, isDefault: false, remindersStartDate: '2026-12-01' }
+const policy = { allowedMonths: [2, 3, 6, 9, 12], cutoffDay: 20, minimumPrincipal: 100000, installmentLimits: null, defaultGraceDays: 7, reminderOffsets: { n2: -7, n4: 7, n5: 30 }, staffRolloverLimit: 1, ownerReviewAfterRollovers: 2, onTimeSeasonsForLimitRaise: 3, maxCreditTermDays: null, maxTotalExtensionDays: 180, maxExtensionDaysPerRollover: null, creditSuspensionWarningDays: null, version: 1, isDefault: false, remindersStartDate: '2026-12-01' }
 const customer = { id: 'account', farmerProfileId: 'farmer', fullName: 'Nguyễn Văn An', phoneNumber: '0901234567', customerGroup: null, currentBalance: 2000000, overdueAmount: 500000, oldestDueDate: '2026-12-01' }
 const season = { id: 'dx', code: 'DX-2026', name: 'Đông Xuân 2026–2027' }
 const detailCustomer = { ...customer, id: 'farmer', customerCode: 'KH-001', status: 'ACTIVE', allowCreditPurchase: true, creditLimit: 20000000, reservedCredit: 0, availableCredit: 9795000, paymentTermDays: 30 }
 const entry = { id: 'entry', entryNumber: 'DE-001', farmerProfileId: 'farmer', fullName: customer.fullName, phoneNumber: customer.phoneNumber, sourceType: 'MANUAL', originalAmount: 2000000, totalPaid: 0, outstandingAmount: 2000000, dueDate: '2026-12-01', isOverdue: true, overdueDays: 7, status: 'OPEN', createdAt: at, rolloverCount: 0, originalDueDate: '2026-12-01', originSeason: null, collectionSeason: null, dueState: 'OVERDUE', needsDecision: true }
 const payment = (id, status, context = 'DEBT_REPAYMENT') => ({ id, farmerProfileId: 'farmer', paymentNumber: `PT-${id.toUpperCase()}`, paymentContext: context, paymentMethod: id === 'pending' ? 'BANK_TRANSFER' : 'CASH', status, bankTransactionCode: id === 'pending' ? 'TEST-PENDING' : null, amount: 100000, payerName: customer.fullName, initiatedAt: at, confirmedAt: status === 'PAID' ? at : null, allocations: [], refunds: [] })
 
-async function fixture({ codes = allCodes, role = 'STORE_OWNER', route = '/agent/debts', width = 1440, decisionRows = 1, alerts = [] } = {}) {
+async function fixture({ codes = allCodes, role = 'STORE_OWNER', route = '/agent/debts', width = 1440, decisionRows = 1, alerts = [], collectionCount = 1 } = {}) {
   const context = await browser.newContext({ viewport: { width, height: 1000 } })
   await context.addInitScript(() => localStorage.setItem('agrisage_token', 'debt-workspace-test'))
   const state = { conflictNext: false, requests: [], writes: [], errors: [], forbidden: [], policy: structuredClone(policy), payments: [payment('paid', 'PAID'), payment('pending', 'PENDING'), payment('order', 'PAID', 'ORDER_PAYMENT')] }
@@ -52,6 +52,11 @@ async function fixture({ codes = allCodes, role = 'STORE_OWNER', route = '/agent
       { collectionSeason: season, dueDate: '2027-04-14', outstandingAmount: 6000000, entryCount: 1, dueState: 'NOT_DUE' },
       { collectionSeason: null, dueDate: '2027-05-01', outstandingAmount: 4205000, entryCount: 1, dueState: 'NOT_DUE' },
     ] })
+    if (endpoint === '/api/debt-entries' && collectionCount > 1) {
+      const size = Number(query.pagesize || 10), number = Number(query.page || 1)
+      const items = Array.from({ length: collectionCount }, (_, i) => ({ ...entry, id: `entry-${i}`, entryNumber: `DE-${String(i).padStart(3, '0')}` }))
+      return json({ items: items.slice((number - 1) * size, number * size), page: number, pageSize: size, totalCount: collectionCount, totalPages: Math.ceil(collectionCount / size) })
+    }
     if (endpoint === '/api/debt-entries') return json(paged(query.rolledoveronly === 'true' ? [{ ...entry, rolloverCount: 2, isRolledOver: true, originalDueDate: '2026-12-01', dueDate: '2027-04-14', collectionSeason: season }] : [{ ...entry, originSeason: season, collectionSeason: season }]))
     if (endpoint === '/api/debt-entries/entry') return json({ ...entry, customer: detailCustomer, order: null, actions: [{ id: 'action', actionType: 'ROLLOVER', oldDueDate: '2026-12-01', newDueDate: '2027-04-14', reasonCode: 'MAT_MUA', reason: 'Gia hạn sau vụ mất mùa', actorName: 'Chủ cửa hàng', createdAt: at }], transactions: [], payments: [] })
     if (endpoint === '/api/audit-logs') return json(paged([{ id: 'policy-change', action: 'DEBT_POLICY_CHANGED', entityType: 'STORE_DEBT_POLICY', actorName: 'Chủ cửa hàng', occurredAt: at, reason: 'Cập nhật chính sách', oldValues: { maxExtensionDaysPerRollover: null }, newValues: { maxExtensionDaysPerRollover: 15 } }]))
@@ -141,6 +146,9 @@ try {
   await page.getByRole('button', { name: 'Lưu thay đổi', exact: true }).click()
   await page.getByText('Đã lưu chính sách công nợ', { exact: true }).waitFor()
   assert.equal(state.policy.defaultGraceDays, 12)
+  assert.deepEqual(state.policy.allowedMonths, [2, 3, 6, 9, 12])
+  assert.equal(state.policy.cutoffDay, 20)
+  assert.equal(state.policy.minimumPrincipal, 100000)
   assert.equal(state.writes.at(-1).body.version, 1)
   const extension = page.getByLabel('Số ngày gia hạn tối đa mỗi lần', { exact: true })
   const creditWarning = page.getByLabel('Cảnh báo tạm ngừng mua chịu sau', { exact: true })
@@ -302,6 +310,55 @@ try {
   assertClean(credit.state)
   await credit.context.close()
   console.log('PASS compact decision layout, independent empty-state height, mobile panels and credit-limit progress/actions')
+  const cash = await fixture({ route: '/agent/debts/farmer', collectionCount: 101 })
+  let previewMode = 'hold', releasePreview
+  let previewStarted
+  let started = new Promise(resolve => { previewStarted = resolve })
+  await cash.context.route('**/allocation-preview?**', async route => {
+    previewStarted()
+    if (previewMode === 'hold') await new Promise(resolve => { releasePreview = resolve })
+    if (previewMode === 'error') return route.fulfill({ status: 503, json: { detail: 'Preview unavailable' } })
+    const params = new URL(route.request().url()).searchParams
+    const amount = Number(params.get('amount')), ids = params.getAll('entryIds'), parts = params.getAll('parts').map(Number)
+    const allocations = ids.length ? ids.map((id, i) => ({ debtEntryId: previewMode === 'wrongIds' ? `wrong-${i}` : id, entryNumber: id, dueDate: entry.dueDate, outstandingAmount: 2000000, allocatedAmount: parts[i] }))
+      : [{ debtEntryId: 'entry-0', entryNumber: 'DE-000', dueDate: entry.dueDate, outstandingAmount: 2000000, allocatedAmount: amount }]
+    return route.fulfill({ json: { amount, allocations, unallocatedAmount: previewMode === 'mismatch' ? 1 : 0 } })
+  })
+  await cash.page.getByRole('button', { name: 'Thu tiền mặt', exact: true }).click()
+  const modal = cash.page.getByRole('dialog'), confirm = modal.getByRole('button', { name: 'Xác nhận thu tiền', exact: true })
+  const amount = modal.getByRole('textbox', { name: /Số tiền thu/ })
+  await amount.fill('100000')
+  await started
+  assert.equal(await confirm.isEnabled(), false, 'Pending allocation cannot be submitted')
+  previewMode = 'error'; releasePreview()
+  await modal.getByRole('button', { name: 'Thử lại', exact: true }).waitFor()
+  assert.equal(await confirm.isEnabled(), false, 'Failed allocation cannot be submitted')
+  previewMode = 'mismatch'
+  await modal.getByRole('button', { name: 'Thử lại', exact: true }).click()
+  await modal.getByText(/Thừa 1 đ/).waitFor()
+  assert.equal(await confirm.isEnabled(), false, 'Unallocated money cannot be submitted')
+  previewMode = 'ok'
+  await modal.getByRole('button', { name: 'Thử lại', exact: true }).click()
+  await confirm.waitFor()
+  await cash.page.waitForFunction(() => [...document.querySelectorAll('button')].some(b => b.textContent === 'Xác nhận thu tiền' && !b.disabled))
+  assert.equal(await confirm.isEnabled(), true, 'Matching preview enables collection')
+  await amount.fill('200000')
+  assert.equal(await confirm.isEnabled(), false, 'Changed amount immediately invalidates the earlier preview')
+  await modal.getByRole('tab', { name: 'Chọn khoản nợ', exact: true }).click()
+  await modal.getByText('DE-100', { exact: true }).waitFor()
+  assert.ok(cash.state.requests.some(r => r.endpoint === '/api/debt-entries' && r.query.page === '2'), 'Manual collection loads page 2')
+  previewMode = 'wrongIds'
+  await modal.getByRole('textbox', { name: 'Số tiền trả cho DE-000', exact: true }).fill('10000')
+  await modal.getByRole('textbox', { name: 'Số tiền trả cho DE-100', exact: true }).fill('20000')
+  await modal.getByRole('button', { name: 'Thử lại', exact: true }).waitFor()
+  assert.equal(await confirm.isEnabled(), false, 'The right total for different debt IDs cannot be collected')
+  previewMode = 'ok'
+  await modal.getByRole('button', { name: 'Thử lại', exact: true }).click()
+  await cash.page.waitForFunction(() => [...document.querySelectorAll('button')].some(b => b.textContent === 'Xác nhận thu tiền' && !b.disabled))
+  assert.equal(cash.state.writes.length, 0, 'Preview/pagination checks never post cash')
+  assertClean(cash.state)
+  await cash.context.close()
+  console.log('PASS cash collection blocks pending/error/mismatched/stale previews and includes debt 101 without posting money')
 } finally {
   await browser.close()
 }

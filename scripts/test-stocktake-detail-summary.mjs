@@ -39,6 +39,7 @@ async function fixture({ blind = false, draft = false, grouped = false, approved
   const saves = []
   await context.route('**/api/**', async route => {
     const request = route.request(), path = new URL(request.url()).pathname
+    if (!path.startsWith('/api/')) return route.continue()
     if (path.includes('/realtime')) return route.abort()
     const send = json => route.fulfill({ json })
     if (path === '/api/auth/me') return send({ id: 'test-user', fullName: 'Người kiểm thử', role: 'ADMIN', status: 'ACTIVE' })

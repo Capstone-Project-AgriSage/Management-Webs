@@ -137,10 +137,10 @@ export default function CustomerDebtPage() {
       const [page, open] = await Promise.all([
         debtApi.getEntries({ farmerProfileId: id, sortBy: 'DueDate', page: entriesPage, pageSize: PAGE_SIZE }),
         // Open entries for the "choose entries" cash collection.
-        debtApi.getEntries({ farmerProfileId: id, sortBy: 'DueDate', pageSize: 100 }),
+        debtApi.getOpenEntries(id),
       ])
       setEntries(page)
-      setOpenEntries(open.items.filter((e) => e.outstandingAmount > 0 && e.status !== 'CANCELLED'))
+      setOpenEntries(open)
     } catch (err) {
       if (!silent) showToast(errorText(err, 'Không tải được khoản nợ'), 'error')
     } finally {

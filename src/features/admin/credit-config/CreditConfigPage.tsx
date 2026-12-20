@@ -206,7 +206,7 @@ export default function CreditConfigPage() {
     { key: 'name', label: 'Tên hạng', required: true },
     { key: 'defaultCreditLimit', label: 'Hạn mức mặc định (đ)', type: 'number', required: true, min: '0', step: '0.01', max: String(MAX_CREDIT_LIMIT), check: creditLimitProblem, preview: creditLimitPreview, hint: `Tối đa ${formatVnd(MAX_CREDIT_LIMIT)}.` },
     { key: 'defaultPaymentTermDays', label: 'Thời hạn nợ (ngày)', type: 'number', required: true, min: '0', max: String(MAX_TERM_DAYS), check: termDaysProblem, hint: 'Dùng cho đơn mua chịu không chọn cách trả; đơn có cách trả tính hạn theo cách đã chọn.' },
-    { key: 'interestFreeMonths', label: 'Số tháng đầu miễn lãi', type: 'select', required: true, options: [1, 2, 3].map((n) => ({ value: String(n), label: `${n} tháng` })), hint: 'Đơn đã đặt giữ số tháng lúc đặt.' },
+    { key: 'interestFreeMonths', label: 'Số tháng đầu miễn lãi', type: 'select', required: true, options: [0, 1, 2, 3].map((n) => ({ value: String(n), label: `${n} tháng` })), hint: 'Đơn đã đặt giữ số tháng lúc đặt.' },
     { key: 'monthlyInterestRate', label: 'Lãi trong kỳ riêng (%/tháng)', type: 'number', min: '0', max: String(MAX_MONTHLY_RATE), step: '0.01', placeholder: 'Theo cửa hàng', check: rateProblem, hint: 'Bỏ trống = theo mức của cửa hàng. Nhập 0 = khách hạng này không bị tính lãi trong kỳ.' },
     { key: 'overdueMonthlyRate', label: 'Lãi trả trễ riêng (%/tháng)', type: 'number', min: '0', max: String(MAX_MONTHLY_RATE), step: '0.01', placeholder: 'Theo cửa hàng', check: rateProblem, hint: 'Bỏ trống = theo mức của cửa hàng. Nhập 0 = không tính lãi trả trễ.' },
     { key: 'description', label: 'Mô tả', type: 'textarea' },

@@ -38,6 +38,8 @@ async function makeSession(role = 'STORE_OWNER', permissions = READ_PERMISSIONS,
     if (path === '/api/me/permissions') return json({ role, permissions })
     if (path.endsWith('/unread-count')) return json({ count: 0 })
     if (path === '/api/catalog/categories') return json(categoryTree)
+    if (path === '/api/customers/summary') return json({ count: 0, currentDebt: 0, overdueDebt: 0, creditPurchaseCount: 0 })
+    if (path === '/api/debt-accounts/summary') return json({ count: 0, currentBalance: 0, overdueAmount: 0 })
     if (path === '/api/suppliers') return json(paged([{ id: 'supplier-1', name: 'Nhà cung cấp kiểm thử', code: 'NCC-1', isActive: true }], 1, query))
     if (path === '/api/inventory/lots') return json(paged([lot], 73, query))
     if (path === '/api/inventory/stock-summary') return json(paged([{ storeProductId: lot.storeProductId, sku: lot.sku, productName: lot.productName, baseUnit: 'BOTTLE', onHandBaseQuantity: 10, reservedBaseQuantity: 2, availableBaseQuantity: 8, sellableAvailableBaseQuantity: 8, stockValue: 120000, minStockLevelBase: 2, isLowStock: false, nearestExpiryDate: lot.expiryDate, lotCount: 1 }], 1, query))
@@ -56,6 +58,7 @@ async function makeSession(role = 'STORE_OWNER', permissions = READ_PERMISSIONS,
     if (path === '/api/reports/purchases') return json({ rows: [], totals: { receiptCount: 2, purchaseAmount: 200000 } })
     if (path === '/api/reports/returns') return json({ rows: [], totals: { returnCount: 3, returnAmount: 30000, debtAdjustmentAmount: 10000, refundAmount: 20000 } })
     if (path === '/api/reports/refunds') return json({ rows: [], totals: { refundCount: 2, refundedAmount: 20000 } })
+    if (path === '/api/reports/debt-by-season') return json({ rows: [], summary: { totalOutstandingAmount: 0, totalOverdueAmount: 0, overdueCustomerCount: 0 } })
     if (path === '/api/reports/debt-aging') return json({ asOf: '2026-10-17', rows: [], totals: { notDue: 70000, days1To30: 20000, days31To60: 0, days61To90: 0, over90: 0, total: 90000 } })
     if (path === '/api/reports/debt-by-customer-group') return json({ rows: [] })
     if (path === '/api/reports/credit-exposure') return json({ asOf: '2026-10-11T00:00:00Z', rows: [], totals: { creditLimit: 1000000, outstanding: 100000, reservedCredit: 10000, exposure: 110000, availableCredit: 890000 } })
@@ -96,7 +99,7 @@ async function makeSession(role = 'STORE_OWNER', permissions = READ_PERMISSIONS,
         const expectedCards = path.endsWith('/inventory') || path.endsWith('/debts') ? 5 : 4
         await page.waitForFunction(count => document.querySelectorAll('.agrisage-kpi-card').length === count && [...document.querySelectorAll('[aria-busy]')].every(element => element.getAttribute('aria-busy') !== 'true') && !document.querySelector('.agrisage-kpi-card .animate-pulse'), expectedCards)
         assert.equal(await page.locator('.agrisage-kpi-card').count(), expectedCards, `${path} must render exactly ${expectedCards} summary cards`)
-        assert.equal(await page.locator('.agrisage-kpi-card svg.lucide').count(), 0, `${path} summary cards must not render decorative icons`)
+        assert.equal(await page.locator('.agrisage-kpi-card svg.lucide:not(button svg)').count(), 0, `${path} summary cards must not render decorative icons; actionable drill-down buttons retain their icons`)
       }
       assert.deepEqual(errors, [], `${path} must not throw in the browser`)
       assert.deepEqual(unknown, [], `${path} must use supported fixture APIs`)

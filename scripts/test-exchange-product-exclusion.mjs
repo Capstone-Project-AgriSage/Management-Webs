@@ -30,6 +30,12 @@ try {
   const qty = id => page.getByRole('spinbutton', { name: `Số lượng đổi Sản phẩm ${id}, lô ${id}`, exact: true })
   const picker = page.getByRole('combobox', { name: 'Sản phẩm thay thế', exact: true })
   await qty('A').fill('1')
+  // Replacement selection happens before collection for an at-home exchange.
+  // Counter exchanges select replacements only after inspecting the returned goods.
+  await page.getByRole('radio', { name: 'Đổi tại nhà', exact: true }).check()
+  for (const [label, value] of [['Người giao hàng đổi', 'Khách kiểm thử'], ['Số điện thoại', '0900000001'], ['Số nhà, đường, ấp', 'Ấp Local'], ['Tỉnh/thành phố', 'Cần Thơ']]) {
+    await page.getByRole('textbox', { name: label, exact: true }).fill(value)
+  }
   await page.getByRole('button', { name: 'Tìm kiếm', exact: true }).click()
   await picker.locator('option[value="B"]').waitFor({ state: 'attached' })
   assert.equal(await picker.locator('option[value="A"]').count(), 0)

@@ -103,7 +103,7 @@ async function session(role = 'SALES_STAFF', grantedPermissions = permissions) {
       if (state.failInvoiceList) return json({ title: 'Invoice list unavailable', detail: 'Không tải được danh sách kiểm thử.' }, 503)
       const query = new URL(req.url()).searchParams
       const search = (query.get('search') || '').toLowerCase()
-      const items = state.invoices.map(invoice => ({ ...invoice, emailStatus: state.emails.find(email => email.invoiceId === invoice.id)?.status || 'NOT_SENT' })).filter(invoice => {
+      const items = state.invoices.map(invoice => ({ ...invoice, customerType: invoice.snapshot.order.customerType, emailStatus: state.emails.find(email => email.invoiceId === invoice.id)?.status || 'NOT_SENT' })).filter(invoice => {
         const day = new Date(new Date(invoice.issuedAt).getTime() + 7 * 3600000).toISOString().slice(0, 10)
         return (!query.get('orderId') || invoice.orderId === query.get('orderId')) && [invoice.invoiceNumber, invoice.orderNumber, invoice.customerName].some(value => value.toLowerCase().includes(search))
           && (!query.get('fromDate') || day >= query.get('fromDate')) && (!query.get('toDate') || day <= query.get('toDate'))
@@ -307,6 +307,13 @@ try {
   console.log('PASS Pending orders are not presented as completed invoices')
 
   const history = await session('STORE_OWNER')
+  history.state.invoices = [structuredClone(sale.state.invoices[0])]
+  await history.page.goto(`${base}/agent/invoices`)
+  await history.page.getByRole('button', { name: 'Thao tác hóa đơn INV-1', exact: true }).click()
+  assert.equal(await history.page.getByRole('menuitem', { name: 'Gửi email', exact: true }).count(), 0,
+    'The walk-in list action must agree with the invoice email panel')
+  assert.equal(await history.page.getByRole('menuitem', { name: 'Tải PDF', exact: true }).count(), 1)
+  await history.page.keyboard.press('Escape')
   history.state.invoices = Array.from({ length: 12 }, (_, index) => ({
     ...asRegistered(sale.state.invoices[0]), id: `grid-${index + 1}`, invoiceNumber: `INV-GRID-${index + 1}`,
     customerName: `Khách hàng số ${index + 1}`, customerEmail: index % 2 ? 'customer@example.test' : null, totalAmount: (index + 1) * 1000,

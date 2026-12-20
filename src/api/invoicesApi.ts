@@ -6,6 +6,7 @@ export interface InvoiceListItem {
   id: string; invoiceNumber: string; orderId: string; orderNumber: string; customerName: string
   customerEmail: string | null; totalAmount: number; issuedAt: string
   emailStatus: InvoiceEmailStatus
+  customerType?: 'REGISTERED' | 'WALK_IN' | null
 }
 export interface InvoiceResponse extends Omit<InvoiceListItem, 'emailStatus'> {
   snapshot: {

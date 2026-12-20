@@ -712,7 +712,7 @@ export default function OrdersPage() {
                 {selectedOrder.settlementType === 'CREDIT' && (selectedOrder.originSeason || selectedOrder.expectedDueDate) && (
                   <p className="text-xs leading-relaxed text-on-surface-variant">
                     {selectedOrder.originSeason && <>Vụ phát sinh: <strong className="text-on-surface">{selectedOrder.originSeason.name}</strong>. </>}
-                    {selectedOrder.expectedDueDate && <>Dự kiến trả ngày <strong className="text-on-surface">{formatDay(selectedOrder.expectedDueDate)}</strong> (hạn thật tính khi giao hàng).</>}
+                    {selectedOrder.expectedDueDate && <>{selectedOrder.creditPlan?.plan === 'INSTALLMENTS' ? 'Kỳ đầu dự kiến ngày ' : 'Dự kiến trả ngày '}<strong className="text-on-surface">{formatDay(selectedOrder.expectedDueDate)}</strong> (hạn thật tính khi giao hàng).</>}
                   </p>
                 )}
               </div>

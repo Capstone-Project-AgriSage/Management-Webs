@@ -59,7 +59,7 @@ function RolloverFields({ seasons, currentDue, reasonCode, note, target, overrid
           <option value="">Tự chọn vụ kế tiếp còn mở</option>
           {options.map(s => <option key={s.id} value={s.id}>{s.name} — hạn trả {formatDay(s.paymentDueDate)}</option>)}
         </Select>
-        <p className="text-xs text-slate-500">Hạn trả mới là hạn trả của vụ đích. Số tiền nợ, vụ phát sinh và hạn gốc không đổi.</p>
+        <p className="text-xs text-slate-500">Hạn trả mới là hạn trả của vụ đích. Vụ phát sinh và hạn gốc được giữ lại. Gia hạn không tự miễn lãi hoặc xóa lãi đã ghi.</p>
       </div>
       <div className="space-y-1">
         <label htmlFor="rollover-reason" className="text-sm font-medium text-slate-700">Lý do <span className="text-rose-600">*</span></label>
@@ -114,7 +114,7 @@ export function RolloverEntryModal({ entry, onClose, onDone }: { entry: DebtEntr
 
   return (
     <ConfirmModal open title={`Gia hạn khoản nợ ${entry.entryNumber}`} confirmLabel="Gia hạn" busy={busy} confirmDisabled={!valid} onClose={onClose} onConfirm={() => void submit()}
-      message={<>Còn nợ <strong>{formatVnd(entry.outstandingAmount)}</strong>, hạn hiện tại <strong>{formatDay(entry.dueDate)}</strong>. Gia hạn chỉ dời hạn trả, không tính lãi hay phạt.</>}>
+      message={<>Còn nợ <strong>{formatVnd(entry.outstandingAmount)}</strong>, hạn hiện tại <strong>{formatDay(entry.dueDate)}</strong>. Gia hạn chuyển khoản nợ sang vụ thu mới.</>}>
       <RolloverFields seasons={seasons} currentDue={entry.dueDate} {...values} showOverride={isOwner && limitHit} disabled={busy} onChange={patch => { setValues(prev => ({ ...prev, ...patch })); setError('') }} />
       {error && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</p>}
     </ConfirmModal>

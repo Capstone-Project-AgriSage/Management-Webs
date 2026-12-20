@@ -24,8 +24,9 @@ try {
     if (!response.ok()) throw new Error(method + ' ' + path + ' → ' + response.status() + ' ' + await response.text())
     return response.status() === 204 ? null : response.json()
   }
-  token = (await api('/api/auth/login', 'POST', { identifier: INVENTORY_E2E_EMAIL, password: INVENTORY_E2E_PASSWORD })).accessToken
-  await context.addInitScript(value => localStorage.setItem('agrisage_token', value), token)
+  const catalogEmail = process.env.INVENTORY_E2E_CATALOG_EMAIL || INVENTORY_E2E_EMAIL
+  const catalogPassword = process.env.INVENTORY_E2E_CATALOG_PASSWORD || INVENTORY_E2E_PASSWORD
+  token = (await api('/api/auth/login', 'POST', { identifier: catalogEmail, password: catalogPassword })).accessToken
 
   const unit = (await api('/api/units?pageSize=100')).items.find(item => item.code === 'BOTTLE')
   assert.ok(unit, 'Run the reference data seed before the test.')
@@ -43,6 +44,11 @@ try {
       targetCoverageDays: 7, method: 'MIN_MAX', preferredSupplierId: supplier.id },
   })
 
+  // Reference catalogue setup may require Admin, while committing this operational
+  // plan requires the Store Owner. Keep both real permission boundaries intact.
+  token = (await api('/api/auth/login', 'POST', { identifier: INVENTORY_E2E_EMAIL, password: INVENTORY_E2E_PASSWORD })).accessToken
+  assert.equal((await api('/api/auth/me')).role, 'STORE_OWNER', 'Run the receiving workflow as Store Owner')
+  await context.addInitScript(value => localStorage.setItem('agrisage_token', value), token)
   const page = await context.newPage()
   page.setDefaultTimeout(40_000)
   await page.goto('/agent/inventory/replenishment')

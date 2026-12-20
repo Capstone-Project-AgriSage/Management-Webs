@@ -54,6 +54,8 @@ export const DEBT_ACTION_LABEL: Record<string, string> = {
   CHANGE_DUE_DATE: 'Đổi hạn trả',
   ADJUST: 'Điều chỉnh giảm',
   CANCEL: 'Hủy khoản nợ',
+  WAIVE_INTEREST: 'Miễn giảm lãi',
+  RESCHEDULE: 'Giãn lịch trả góp',
   ROLLOVER: 'Gia hạn',
 }
 

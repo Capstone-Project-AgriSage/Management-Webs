@@ -1,3 +1,4 @@
+import FinancialExport from '@/features/agent/reports/FinancialExport'
 import { lazy, Suspense, useCallback, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ArrowUpRight, Search } from 'lucide-react'
@@ -139,6 +140,7 @@ export default function OrderDashboard({ reports = false, ordersPath, area }: { 
     </>}
     {showCharts ? <section aria-label="Kết quả kinh doanh" className={`flex flex-col ${manager ? 'gap-3' : 'gap-4'}`}>
       <PeriodFilter title="Kết quả kinh doanh" note={periodNote} fromDate={fromDate} toDate={toDate} onChange={setPeriod} onRefresh={refreshAll} compact={manager} />
+      <FinancialExport kind="revenue" fromDate={fromDate} toDate={toDate} />
       {problem && <p role="alert" className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{problem}</p>}
       <Suspense fallback={<div aria-hidden="true" className="h-96 animate-pulse rounded-xl bg-zinc-50" />}>
         <DashboardCharts fromDate={fromDate} toDate={toDate} links={manager ? AGENT_LINKS : undefined} manager={manager} overview={ordersInOverview ? recentOrders : undefined} />

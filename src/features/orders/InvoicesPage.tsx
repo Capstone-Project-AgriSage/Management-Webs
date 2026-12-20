@@ -113,7 +113,7 @@ export default function InvoicesPage() {
               <td className="px-4 py-3 text-right"><RowActionsMenu triggerLabel={`Thao tác hóa đơn ${invoice.invoiceNumber}`} disabled={downloading === invoice.id} actions={[
                 { label: 'Xem / In hóa đơn', icon: 'visibility', permissionCodes: ['INVOICES.READ'], onClick: () => setSelected({ id: invoice.id, section: 'document' }) },
                 { label: 'Tải PDF', icon: 'download', permissionCodes: ['INVOICES.READ'], onClick: () => { void download(invoice) } },
-                { label: 'Gửi email', icon: 'mail', permissionCodes: ['INVOICES.SEND_EMAIL'], onClick: () => setSelected({ id: invoice.id, section: 'email' }) },
+                ...(invoice.customerType === 'REGISTERED' ? [{ label: 'Gửi email', icon: 'mail', permissionCodes: ['INVOICES.SEND_EMAIL'], onClick: () => setSelected({ id: invoice.id, section: 'email' as const }) }] : []),
               ]} /></td>
             </tr>)}
           </tbody>

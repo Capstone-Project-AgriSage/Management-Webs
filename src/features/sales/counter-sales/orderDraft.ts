@@ -146,7 +146,7 @@ export const CREDIT_REASON: Record<string, string> = {
   CREDIT_DISABLED: 'Khách chưa được mở mua chịu, hoặc tín dụng đang tạm dừng / bị khoá.',
   NO_CREDIT_LIMIT: 'Hạn mức mua chịu của khách đang là 0.',
   NO_CREDIT_TERM: 'Khách chưa có hạng tín dụng (kỳ hạn trả).',
-  OVERDUE_DEBT: 'Khách còn nợ quá hạn. Thu phần quá hạn, hoặc chủ cửa hàng ghi lý do để cho mua chịu đơn này.',
+  OVERDUE_DEBT: 'Khách có khoản quá hạn vượt ngưỡng. Thu khoản này hoặc chủ cửa hàng ghi lý do để cho mua chịu đơn này.',
   TERMS_CHANGED: 'Điều khoản mua chịu vừa đổi. Đọc lại lịch trả cho khách rồi đánh dấu đồng ý lại.',
   AMOUNT_TOO_SMALL: 'Đơn quá nhỏ cho số kỳ đã chọn. Chọn lại cách trả.',
   NO_OPEN_SEASON: 'Không còn vụ đang nhận đơn. Chọn cách trả khác.',

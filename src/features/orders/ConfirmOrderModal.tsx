@@ -8,6 +8,7 @@ import type { OrderResponse } from '@/api/types'
 import { describeApiError, rowErrors } from '@/utils/apiError'
 import { customerCreditApi, type CreditEligibility } from '@/api/customerCreditApi'
 import { DUE_RULE_LABEL, formatDay, label } from '@/utils/creditLabels'
+import { planLabel } from '@/utils/creditPlans'
 import { formatVnd } from '@/utils/money'
 import { CREDIT_REASON, creditRefusal } from '@/features/sales/counter-sales/orderDraft'
 
@@ -104,7 +105,19 @@ export default function ConfirmOrderModal({ order, onClose, onConfirmed }: Confi
                 {!eligibility.eligible && (
                   <p className="mt-1 font-medium">{(eligibility.reasonCode && CREDIT_REASON[eligibility.reasonCode]) || 'Khách không được mua chịu đơn này.'} Hệ thống sẽ từ chối khi xác nhận.</p>
                 )}
-                {eligibility.expectedDueDate && (
+                {order.creditPlan ? (
+                  <div className="mt-2 text-xs">
+                    <strong>{planLabel(order.creditPlan.plan, order.creditPlan.installments)}</strong>
+                    {order.creditPlan.payments.length > 0 && <>
+                      <p>Lịch dự kiến nếu giao hôm nay. Hạn thực tế tính khi giao hàng.</p>
+                      <ul>
+                        {order.creditPlan.payments.map(p => (
+                          <li key={p.number}>Kỳ {p.number} · {formatDay(p.dueDate)} · Gốc {formatVnd(p.principal)} · Lãi {formatVnd(p.interest)} · Tổng {formatVnd(p.total)}</li>
+                        ))}
+                      </ul>
+                    </>}
+                  </div>
+                ) : eligibility.expectedDueDate && (
                   <p className="mt-1 text-xs">
                     Dự kiến trả ngày <strong>{formatDay(eligibility.expectedDueDate)}</strong>
                     {eligibility.expectedCropSeason ? ` (${eligibility.expectedCropSeason.name})` : ''}
@@ -112,7 +125,7 @@ export default function ConfirmOrderModal({ order, onClose, onConfirmed }: Confi
                   </p>
                 )}
                 {eligibility.hasOverdueDebt && (
-                  <p className="mt-1 text-xs text-amber-800">Khách đang có nợ quá hạn {formatVnd(eligibility.overdueAmount)}. Nợ quá hạn không chặn mua chịu mới nhưng vẫn chiếm hạn mức.</p>
+                  <p className="mt-1 text-xs text-amber-800">Khách đang có nợ quá hạn {formatVnd(eligibility.overdueAmount)}. Số tiền này đã tính vào hạn mức sử dụng.</p>
                 )}
               </>
             ) : eligibilityFailed ? (

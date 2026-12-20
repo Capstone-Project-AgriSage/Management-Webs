@@ -186,6 +186,9 @@ export interface DebtEntry extends DebtEntrySeasonFields {
 }
 
 export interface AllocationPreview {
+  toPrincipal?: number
+  toInterest?: number
+  interestSaved?: number
   amount: number
   allocations: { debtEntryId: string; entryNumber: string; dueDate: string; outstandingAmount: number; allocatedAmount: number }[]
   unallocatedAmount: number
@@ -371,6 +374,18 @@ export const debtApi = {
     api<PagedResult<DebtEntryListItem>>(
       `/api/debt-entries${toQuery({ ...entryQuery(q), SortBy: q.sortBy, Descending: q.descending, Page: q.page, PageSize: q.pageSize })}`,
     ),
+  /** Manual collection must include debts beyond the first server page. */
+  getOpenEntries: async (farmerProfileId: string): Promise<DebtEntryListItem[]> => {
+    const entries = new Map<string, DebtEntryListItem>()
+    for (let page = 1; ; page++) {
+      const result = await debtApi.getEntries({ farmerProfileId, sortBy: 'DueDate', pageSize: 100, page })
+      for (const entry of result.items) {
+        if (entry.outstandingAmount > 0 && entry.status !== 'CANCELLED') entries.set(entry.id, entry)
+      }
+      if (page >= result.totalPages) return [...entries.values()]
+      if (result.items.length === 0) throw new Error('Không tải đủ danh sách khoản nợ. Vui lòng thử lại.')
+    }
+  },
   /** Totals of the whole filtered entry list ("Tổng theo bộ lọc"). */
   getEntriesSummary: (q: DebtEntryQuery = {}) =>
     api<DebtEntryListSummary>(`/api/debt-entries/summary${toQuery(entryQuery(q))}`),
@@ -380,8 +395,18 @@ export const debtApi = {
   getEntryLedger: (id: string) => api<DebtTransaction[]>(`${entry(id)}/ledger`),
 
   /** Oldest due date first (rule 27) — preview before collecting cash. */
-  getAllocationPreview: (farmerProfileId: string, amount: number) =>
-    api<AllocationPreview>(`/api/customers/${farmerProfileId}/debt/allocation-preview${toQuery({ amount })}`),
+  prepayPreview: (id: string, amount: number) =>
+    api<{ toPrincipal: number; toInterest: number; remainingPrincipal: number; remainingInterest: number;
+      remainingTotal: number; upcomingInterestAfter: number; interestSaved: number }>(
+      `${entry(id)}/prepay-preview${toQuery({ amount })}`),
+  getAllocationPreview: (farmerProfileId: string, amount: number, allocations?: { debtEntryId: string; amount: number }[]) => {
+    const params = new URLSearchParams({ amount: String(amount) })
+    for (const part of allocations ?? []) {
+      params.append('entryIds', part.debtEntryId)
+      params.append('parts', String(part.amount))
+    }
+    return api<AllocationPreview>(`/api/customers/${farmerProfileId}/debt/allocation-preview?${params}`)
+  },
 
   /** Operate: DISPUTE does not block payments; KEEP / ADJUST / CANCEL resolve it. */
   dispute: (id: string, reason: string) => post<DebtEntry>(`${entry(id)}/dispute`, { reason }),
@@ -409,7 +434,7 @@ export const debtApi = {
   /** Owner: moves every unpaid payment of an instalment purchase 1–3 months later; hardship reason codes only.
    * chargeInterest false = no monthly interest for the added months. */
   reschedule: (id: string, data: { months: number; chargeInterest: boolean; reason: string; reasonCode: DebtReasonCode }) =>
-    post<DebtEntry>(`${entry(id)}/reschedule`, data),
+    financialWrite<DebtEntry>(`${entry(id)}/reschedule`, data),
   /** What paying `amount` on this debt today does: interest first, then principal, and the upcoming interest it saves. */
   getPrepayPreview: (id: string, amount: number) => api<DebtPrepayPreview>(`${entry(id)}/prepay-preview${toQuery({ amount })}`),
   /** Manage: writes off the full outstanding. */

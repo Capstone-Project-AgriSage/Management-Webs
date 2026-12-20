@@ -1,3 +1,6 @@
+import PermissionAction from '@/components/auth/PermissionAction'
+import CollectCashModal from '@/features/debts/CollectCashModal'
+import { debtApi, type DebtEntryListItem } from '@/api/debtApi'
 import SectionTabs from '@/components/ui/SectionTabs'
 import { useEffect, useRef, useState } from 'react'
 import { Loader2, Search, UserPlus, UserRound, X } from 'lucide-react'
@@ -38,6 +41,23 @@ export default function CustomerSection({ value, onChange }: CustomerSectionProp
         customerGroupsApi.getCustomerGroups({ pageSize: 100 }).then((r) => r.items || []).catch(() => []),
         creditTiersApi.getCreditTiers({ pageSize: 100 }).then((r) => r.items || []).catch(() => []),
       ]).then(([groups, tiers]) => setLists({ groups, tiers }))
+    }
+  }
+
+  const [collection, setCollection] = useState<{ id: string; entries: DebtEntryListItem[]; balance: number }>()
+  const collect = async (id: string) => {
+    setLoading(true)
+    setError('')
+    try {
+      const [account, page] = await Promise.all([
+        debtApi.getCustomerDebt(id),
+        debtApi.getOpenEntries(id),
+      ])
+      setCollection({ id, entries: page, balance: account.currentBalance })
+    } catch (err) {
+      setError(describeApiError(err, 'Không tải được công nợ'))
+    } finally {
+      setLoading(false)
     }
   }
 
@@ -98,8 +118,20 @@ export default function CustomerSection({ value, onChange }: CustomerSectionProp
                   Mua chịu: {label(CREDIT_STATUS_LABEL, value.credit.status)}
                 </span>
                 <span className="text-on-surface-variant">
-                  Còn được mua chịu <strong className="text-on-surface tabular-nums">{formatVnd(value.credit.availableCredit)}</strong> / {formatVnd(value.credit.creditLimit)}
+                  Đang giữ {formatVnd(value.credit.reservedCredit)} · Còn được mua chịu <strong className="text-on-surface tabular-nums">{formatVnd(value.credit.availableCredit)}</strong> / {formatVnd(value.credit.creditLimit)}
                 </span>
+                {value.credit.outstandingReceivable > 0 && (
+                  <PermissionAction codes={['PAYMENTS.RECEIVE_CASH']}>
+                    <button type="button" disabled={loading} className="font-semibold text-emerald-800 underline"
+                      onClick={() => value.customer && void collect(value.customer.id)}>Thu nợ · {formatVnd(value.credit.outstandingReceivable)}</button>
+                    {collection && collection.id === value.customer.id && (
+                      <CollectCashModal open farmerProfileId={collection.id} customerName={value.customer.fullName}
+                        outstanding={collection.balance} openEntries={collection.entries}
+                        onClose={() => setCollection(undefined)}
+                        onCollected={() => { setCollection(undefined); if (value.customer) void pick(value.customer) }} />
+                    )}
+                  </PermissionAction>
+                )}
               </div>
             ) : (
               <span className="text-on-surface-variant">Chưa mở mua chịu — chỉ bán trả đủ.</span>

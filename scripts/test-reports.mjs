@@ -149,6 +149,11 @@ try {
   assert.match(await profit.innerText(), /1\.200\.000 đ/)
   assert.match(await profit.innerText(), /Giá vốn 1\.800\.000 đ/)
   assert.match(await profit.innerText(), /Trước trả hàng/)
+  const netCash = owner.page.getByRole('region', { name: 'Chỉ số chính', exact: true }).getByRole('heading', { name: 'Thu ròng', exact: true }).locator('..')
+  assert.match(await netCash.innerText(), /2\.900\.000 đ/)
+  assert.match(await netCash.innerText(), /Thực thu 3\.000\.000 đ/)
+  assert.match(await netCash.innerText(), /Hoàn 100\.000 đ/)
+  assert.match(await netCash.innerText(), /Gồm thu nợ 1\.000\.000 đ/)
   assert.equal(owner.state.requests.filter(r => r.path === '/api/reports/sales').at(-1).query.groupBy, 'DAY')
   if (process.env.REPORT_SCREENSHOT_DIR) {
     await owner.page.screenshot({ path: join(process.env.REPORT_SCREENSHOT_DIR, 'dashboard-sales-desktop.png'), animations: 'disabled' })

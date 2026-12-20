@@ -107,7 +107,7 @@ try {
   await row.getByText('86 bao', { exact: true }).waitFor()
   await row.getByText('Tổng 4.300 kg', { exact: true }).waitFor()
   await row.getByText('70 bao + 59 kg lẻ', { exact: true }).waitFor()
-  for (const text of ['2 bao + 7 kg lẻ', '68 bao + 52 kg lẻ', '60 bao + 9 kg lẻ']) assert.ok((await row.innerText()).includes(text))
+  for (const text of ['2 bao + 7 kg lẻ', '68 bao + 52 kg lẻ', '60 bao + 9 kg lẻ']) assert.ok((await row.innerText()).includes(text), `Missing ${text}: ${await row.innerText()}`)
   const old = page.getByRole('row').filter({ hasText: 'Lô cũ chưa đếm' })
   assert.ok(!(await old.innerText()).includes('71 bao'))
   if (out) await page.screenshot({ path: `${out}/stock-${mobile ? 'mobile' : 'desktop'}.png`, fullPage: true })

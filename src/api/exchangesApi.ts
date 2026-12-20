@@ -11,7 +11,7 @@ export interface RefundBank { bankName: string; accountNumber: string; accountHo
 export interface ReturnSource { deliveryItemLotAllocationId: string | null; originalStockMovementItemId: string | null; inventoryLotId: string; lotNumber: string | null; returnableBaseQuantity: number; returnDeadline?: string | null }
 export interface Exchangeable { exchangeBlockedReason?: string | null; returnBlockedReason?: string | null; orderNumber: string; items: { orderItemId: string; storeProductId?: string | null; productName: string; returnableBaseQuantity: number; alreadyReturnedBaseQuantity: number; fulfilledBaseQuantity: number; unitPrice: number; conversionToBase: number; returnDeadline?: string | null; sources: ReturnSource[] }[] }
 export interface ExchangeReturnLine { id: string; orderItemId: string; returnedBaseQuantity: number; returnValue: number; conditionStatus: string; inspectionNote: string | null; inventoryDisposition: string }
-export interface ExchangeListItem { id: string; orderId: string; orderNumber: string; returnNumber: string; customerName: string; status: ExchangeStatus; replacementAmount: number; difference: number | null; createdAt: string }
+export interface ExchangeListItem { counterOutstanding?: number | null; id: string; orderId: string; orderNumber: string; returnNumber: string; customerName: string; status: ExchangeStatus; replacementAmount: number; difference: number | null; createdAt: string }
 export interface ReplacementLine { id: string; storeProductId: string; productPackagingId: string; productName: string; packagingName: string; quantity: number; baseQuantity: number; unitPrice: number; lineTotal: number }
 export interface ExchangeReplacement { orderId: string; orderNumber: string; orderStatus: string; fulfillmentType: 'PICKUP' | 'DELIVERY'; remainingToPay: number }
 // One-trip exchange at home (EXCHANGES.md, 2026-12-07): money follows how the original order was settled.
@@ -25,6 +25,7 @@ export interface ExchangeSettlement {
 export interface Exchange {
  counterInspectionPending?: boolean
  deferredCounterSettlement?: boolean
+ counterOutstanding?: number | null
  id: string; orderId: string; orderNumber: string; status: ExchangeStatus; reason: string; replacementAmount: number; difference: number | null
  replacementOrderId: string | null; replacementOrderNumber: string | null; settlementReference: string | null; createdAt: string; completedAt: string | null
  replacements: ReplacementLine[]; originalItems: { orderItemId: string; productName: string; packagingName: string; storeProductId?: string }[]

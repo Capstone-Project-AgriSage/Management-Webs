@@ -57,6 +57,8 @@ try {
   const orders = section('Tổng hợp đơn hàng')
   await orders.getByRole('status').filter({ hasText: 'Đang tải' }).waitFor()
   await page.getByRole('table').getByText('VISIBLE-ORDER', { exact: true }).waitFor()
+  // Measure the report transition after fonts settle; font swapping is a separate layout transition.
+  await page.evaluate(() => document.fonts.ready)
   const initial = await orders.boundingBox()
   const tableBefore = await page.getByRole('table').boundingBox()
   assert.equal(count('/api/orders'), 1)
@@ -67,8 +69,9 @@ try {
   pass('Navigation starts list and report together; list is usable while the report is still pending')
   state.reports.release(); state.reports = null
   await loaded('Tổng hợp đơn hàng')
-  assert(Math.abs((await orders.boundingBox()).height - initial.height) < 1)
-  assert(Math.abs((await page.getByRole('table').boundingBox()).y - tableBefore.y) < 1)
+  const loadedBox = await orders.boundingBox(), tableAfter = await page.getByRole('table').boundingBox()
+  assert(Math.abs(loadedBox.height - initial.height) < 1, `Summary moved during loading: ${JSON.stringify({ initial, loadedBox })}`)
+  assert(Math.abs(tableAfter.y - tableBefore.y) < 1, `Table moved during loading: ${JSON.stringify({ tableBefore, tableAfter })}`)
   pass('Report loading does not move the table or change the summary section height')
   await page.getByRole('button', { name: 'Trang 2', exact: true }).click()
   await page.waitForResponse(response => new URL(response.url()).pathname === '/api/orders' && new URL(response.url()).searchParams.get('page') === '2')

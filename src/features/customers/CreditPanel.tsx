@@ -229,7 +229,10 @@ export default function CreditPanel({ farmerProfileId, tiers, onChanged }: Credi
               <div className="font-semibold">
                 Đơn {formatVnd(eligibility.orderAmount)}: {eligibility.eligible ? 'được mua chịu' : 'không được mua chịu'}
               </div>
-              {eligibility.message && <div className="mt-0.5">{eligibility.message}</div>}
+              {!eligibility.eligible && eligibility.reasonCode === 'OVERDUE_DEBT' && (
+                <div className="mt-0.5">Có khoản quá hạn vượt ngưỡng cho phép mua chịu.</div>
+              )}
+              {!eligibility.eligible && eligibility.reasonCode !== 'OVERDUE_DEBT' && eligibility.message && <div className="mt-0.5">{eligibility.message}</div>}
               {eligibility.expectedDueDate && (
                 <div className="mt-1 text-xs">
                   Dự kiến trả ngày <strong>{formatDay(eligibility.expectedDueDate)}</strong>
@@ -237,7 +240,7 @@ export default function CreditPanel({ farmerProfileId, tiers, onChanged }: Credi
                   {eligibility.dueRule ? ` · ${label(DUE_RULE_LABEL, eligibility.dueRule)}` : ''}. Đây chỉ là dự kiến; hạn thật được tính khi giao hàng.
                 </div>
               )}
-              <div className="mt-1 text-xs">Còn lại sau đơn: {formatVnd(eligibility.availableCreditAfterOrder)}{eligibility.hasOverdueDebt ? ` · khách có nợ quá hạn ${formatVnd(eligibility.overdueAmount)} (không chặn mua chịu, vẫn chiếm hạn mức)` : ''}</div>
+              <div className="mt-1 text-xs">Còn lại sau đơn: {formatVnd(eligibility.availableCreditAfterOrder)}{eligibility.hasOverdueDebt ? ` · khách có nợ quá hạn ${formatVnd(eligibility.overdueAmount)} (đã tính vào hạn mức sử dụng)` : ''}</div>
             </div>
           )}
 

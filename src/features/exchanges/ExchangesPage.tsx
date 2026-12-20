@@ -87,7 +87,11 @@ export default function ExchangesPage() {
               <td className="px-4 py-3">{item.customerName}</td>
               <td className="px-4 py-3 text-center"><StatusBadge label={exchangeStatus[item.status]} /></td>
               <td className="px-4 py-3 text-right tabular-nums whitespace-nowrap">{formatVnd(item.replacementAmount)}</td>
-              <td className="px-4 py-3 text-right whitespace-nowrap"><span className={item.difference === null ? 'text-on-surface-variant' : item.difference < 0 ? 'text-rose-700' : 'text-primary'}>{item.difference === null ? 'Chưa chốt' : item.difference === 0 ? 'Ngang giá' : `${item.difference > 0 ? 'Thu thêm' : 'Hoàn lại'} ${formatVnd(Math.abs(item.difference))}`}</span></td>
+              <td className="px-4 py-3 text-right whitespace-nowrap"><span className={item.difference === null ? 'text-on-surface-variant' : item.difference < 0 ? 'text-rose-700' : 'text-primary'}>{item.counterOutstanding != null
+                ? item.counterOutstanding === 0
+                  ? item.difference === 0 ? 'Ngang giá' : 'Đã thanh toán đủ'
+                  : `${(item.difference ?? 0) > 0 ? 'Chờ thu' : 'Chờ hoàn'} ${formatVnd(item.counterOutstanding)}`
+                : item.difference === null ? 'Chưa chốt' : item.difference === 0 ? 'Ngang giá' : `${item.difference > 0 ? 'Chênh lệch tăng' : 'Chênh lệch giảm'} ${formatVnd(Math.abs(item.difference))}`}</span></td>
               <td className="px-4 py-3 whitespace-nowrap text-on-surface-variant">{vnDateTime(item.createdAt)}</td>
               <td className="px-4 py-3 text-right"><RowActionsMenu triggerLabel={`Thao tác đổi hàng ${item.returnNumber}`} actions={[{ label: 'Xem chi tiết', icon: 'visibility', permissionCodes: ['EXCHANGES.READ'], onClick: () => navigate(`${base}/${item.id}`) }]} /></td>
             </tr>)}

@@ -33,6 +33,9 @@ async function fixture(role) {
     if (path === '/api/catalog/categories') return json([])
     if (path === '/api/catalog/products') return json(paged([product]))
     if (path === '/api/catalog/products/sp-1') return json({ ...product, packagings: [{ id: 'kg', unitName: 'Kilogram', symbol: 'kg', conversionToBase: 1, isBaseUnit: true, price: 12000 }], ingredients: [] })
+    if (path === '/api/counter-sales/products/sp-1') return json({ product: { ...product,
+      packagings: [{ id: 'kg', unitName: 'Kilogram', symbol: 'kg', conversionToBase: 1, isBaseUnit: true, price: 12000 }], ingredients: [] },
+      stock: [{ productPackagingId: 'kg', availableQuantity: opened ? 50 : 0, hasUnconfirmedLots: false }] })
     if (path === '/api/inventory/stock-summary') return json(paged([{ storeProductId: product.id, sku: product.sku, productName: product.name, baseUnit: 'KG', onHandBaseQuantity: stock, reservedBaseQuantity: 0, availableBaseQuantity: stock, sellableAvailableBaseQuantity: stock, stockValue: stock * 8880, lotCount: 1 }]))
     if (path === '/api/inventory/lots') {
       assert.equal(url.searchParams.get('hasStock'), 'true')

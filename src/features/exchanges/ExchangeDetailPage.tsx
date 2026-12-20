@@ -140,8 +140,17 @@ export default function ExchangeDetailPage() {
     <div><p className="text-on-surface-variant">Giá trị hàng trả</p><p className="mt-1 font-semibold tabular-nums">{formatVnd(data.return.totalReturnAmount)}</p></div>
     <div><p className="text-on-surface-variant">Giảm công nợ</p><p className="mt-1 font-semibold tabular-nums">{formatVnd(data.return.totalDebtAdjustment)}</p></div>
     <div><p className="text-on-surface-variant">Hàng thay thế</p><p className="mt-1 font-semibold tabular-nums">{(data.deferredCounterSettlement && !data.replacements.length ? 'Chưa chọn hàng mới' : formatVnd(data.replacementAmount))}</p></div>
-    <div><p className="text-on-surface-variant">Chênh lệch</p><p className={`mt-1 font-semibold ${data.difference !== null && data.difference < 0 ? 'text-rose-700' : 'text-primary'}`}>{data.difference === null || (data.counterInspectionPending && !data.replacements.length) ? 'Chốt sau khi chọn hàng mới' : data.difference === 0 ? 'Đổi ngang giá' : `${data.difference > 0 ? (credit ? 'Cộng vào nợ' : 'Thu thêm') : (credit ? 'Trừ nợ / hoàn' : 'Hoàn khách')} ${formatVnd(Math.abs(data.difference))}`}</p></div>
+    <div><p className="text-on-surface-variant">Chênh lệch</p><p className={`mt-1 font-semibold ${data.difference !== null && data.difference < 0 ? 'text-rose-700' : 'text-primary'}`}>{data.counterOutstanding != null ? formatVnd(Math.abs(difference)) : data.difference === null || (data.counterInspectionPending && !data.replacements.length) ? 'Chốt sau khi chọn hàng mới' : data.difference === 0 ? 'Đổi ngang giá' : `${data.difference > 0 ? (credit ? 'Cộng vào nợ' : 'Thu thêm') : (credit ? 'Trừ nợ / hoàn' : 'Hoàn khách')} ${formatVnd(Math.abs(data.difference))}`}</p></div>
    </div>
+   {data.counterOutstanding != null && (
+    <p role="status" className="rounded-lg bg-surface-container-low p-3 text-sm font-semibold">
+     {data.counterOutstanding === 0
+      ? difference === 0 ? 'Đổi ngang giá, không phát sinh thu hoặc hoàn' : 'Đã thanh toán đủ chênh lệch'
+      : difference > 0
+       ? `Chờ thu ${formatVnd(data.counterOutstanding)} · Xem mục Thanh toán, đơn ${data.replacementOrderNumber}`
+       : `Chờ hoàn ${formatVnd(data.counterOutstanding)} · Xem mục Hoàn tiền, phiếu ${data.return.returnNumber}`}
+    </p>
+   )}
    {atHome && <div className="space-y-2 rounded-lg border border-outline-variant p-4 text-sm">
     <div className="flex flex-wrap items-center justify-between gap-2"><p><span className="text-on-surface-variant">Nếu cửa hàng phải hoàn tiền: </span><strong>{exchangeRefundMethod[data.refundMethod ?? 'CASH_ON_DELIVERY']}</strong></p>{(data.status === 'REQUESTED' || (!oneTrip && data.status === 'APPROVED')) && can('receive') && <button type="button" className={exchangeSecondary} disabled={busy} onClick={openRefundDialog}>{actions.refund}</button>}</div>
     {data.refundBank && <dl className="grid gap-3 sm:grid-cols-3"><CopyValue label="Ngân hàng" value={data.refundBank.bankName} /><CopyValue label="Số tài khoản" value={data.refundBank.accountNumber} /><CopyValue label="Chủ tài khoản" value={data.refundBank.accountHolder} /></dl>}

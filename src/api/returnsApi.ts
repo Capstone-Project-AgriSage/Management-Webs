@@ -95,6 +95,7 @@ export interface SalesReturn {
   cancelReason: string | null
   reasonSummary: string | null
   note: string | null
+  requiresStaffPickup?: boolean
   /** Customer's required photo of the goods when the return was requested. */
   evidenceImageUrl: string | null
   totalReturnAmount: number

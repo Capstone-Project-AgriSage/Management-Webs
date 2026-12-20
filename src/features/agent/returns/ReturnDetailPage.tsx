@@ -195,7 +195,7 @@ export default function ReturnDetailPage() {
           ) : null}
           {status === 'APPROVED' ? (
             <PermissionAction codes={["RETURNS.RECEIVE"]}><button type="button" onClick={() => setDialog('receive')} disabled={waitingForPickup}
-              title={waitingForPickup ? 'Nhân viên chưa lấy hàng. Nếu khách tự mang đến, đổi cách nhận hàng trước.' : undefined}
+              title={waitingForPickup ? 'Nhân viên phải lấy hàng trước khi cửa hàng xác nhận nhận hàng.' : undefined}
               className="h-10 px-4 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium shadow-sm disabled:opacity-50">
               Đã nhận hàng trả về
             </button></PermissionAction>

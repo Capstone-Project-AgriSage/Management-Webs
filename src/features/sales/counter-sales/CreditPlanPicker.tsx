@@ -43,17 +43,20 @@ export default function CreditPlanPicker({ farmerProfileId, amount, value, onCha
   const current = loaded?.key === key ? loaded : null
   const quote = current?.quote
   // A choice made for another customer, total or set of terms is not this sale's choice.
-  const mine = quote && value && value.farmerProfileId === farmerProfileId && value.amount === amount && value.termsKey === quote.termsKey ? value : null
+  const mine = quote && value && value.farmerProfileId === farmerProfileId && value.amount === amount && value.termsKey === quote.termsKey ? value
+    : quote?.plans.some((o) => o.available && o.plan === 'SEASON_END')
+      ? { plan: 'SEASON_END' as const, installments: undefined, termsAccepted: false, termsKey: quote.termsKey, farmerProfileId, amount }
+      : null
   const chosen = mine && quote?.plans.find((o) => o.available && o.plan === mine.plan && o.installments === (mine.installments ?? 1))
 
   if (amount <= 0) return null
   if (current?.failed) return <p role="alert" className="text-xs text-rose-600">Chưa tải được các cách trả: {current.failed} <button type="button" className="underline" onClick={() => setRetry((n) => n + 1)}>Tải lại</button></p>
   if (!quote) return <p role="status" className="text-xs text-on-surface-variant">Đang tải các cách trả…</p>
   const overdue = !quote.eligible && quote.reasonCode === 'OVERDUE_DEBT'
-  const overLimit = quote.overdueCreditBlockDays ? ` quá ${quote.overdueCreditBlockDays} ngày` : ''
+  const overLimit = quote.overdueCreditBlockDays ? `. Có khoản trễ hơn ${quote.overdueCreditBlockDays} ngày` : ''
   if (!quote.eligible && !(overdue && isOwner)) {
     return <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
-      {overdue ? `Khách còn ${formatVnd(quote.overdueAmount)} nợ quá hạn${overLimit}. Thu phần này, hoặc nhờ chủ cửa hàng duyệt cho mua chịu đơn này.`
+      {overdue ? `Khách còn ${formatVnd(quote.overdueAmount)} nợ quá hạn${overLimit}. Thu khoản vượt ngưỡng hoặc nhờ chủ cửa hàng duyệt cho mua chịu đơn này.`
         : `Chưa bán chịu được cho đơn này (còn mua được ${formatVnd(quote.availableCredit)}).`}
     </p>
   }
@@ -73,7 +76,7 @@ export default function CreditPlanPicker({ farmerProfileId, amount, value, onCha
     termsAccepted: false, termsKey: quote.termsKey, farmerProfileId, amount,
   })
   const summary = (plan: CreditPlanType, options: CreditPlanOption[]) => {
-    if (!options.length) return plan === 'SEASON_END' ? 'Chưa có vụ đang nhận đơn.' : `Đơn từ ${formatVnd(quote.minInstallmentPrincipal * 2)} mới trả góp được.`
+    if (!options.length) return plan === 'SEASON_END' ? 'Chưa có vụ đang nhận đơn.' : `Đơn từ ${formatVnd(quote.minInstallmentPrincipal * Math.min(...quote.plans.filter(o => o.plan === 'INSTALLMENTS').map(o => o.installments)))} mới trả góp được.`
     if (plan === 'INSTALLMENTS') return 'Mỗi tháng trả một kỳ.'
     const [o] = options
     if (plan === 'SEASON_END') return `Trả dần tuỳ ý, hạn chót ${formatDay(o.payments[0]?.dueDate)}${o.season ? ` (${o.season.name})` : ''}; trả đủ vào hạn chót thì ${interestText(o)}.`
@@ -138,7 +141,7 @@ export default function CreditPlanPicker({ farmerProfileId, amount, value, onCha
             <li>Lịch tính như khách nhận hàng hôm nay; ngày thật tính từ ngày nhận hàng.</li>
             {chosen.plan === 'END_OF_MONTH'
               ? <li>Trả đúng hạn thì không mất lãi.</li>
-              : <li>{quote.interestFreeMonths === 1 ? 'Tháng đầu' : `${quote.interestFreeMonths} tháng đầu`} không tính lãi, sau đó lãi {formatRate(quote.monthlyInterestRate)} một tháng trên tiền hàng còn nợ. Lãi tính theo tháng: tháng nào đã bắt đầu thì tính trọn tháng đó. Trả sớm thì không mất lãi các tháng chưa tới.</li>}
+              : <li>{quote.interestFreeMonths === 0 ? 'Tính lãi từ tháng đầu với mức' : `Miễn lãi ${quote.interestFreeMonths} tháng đầu, sau đó lãi`} {formatRate(quote.monthlyInterestRate)} một tháng trên tiền hàng còn nợ. Lãi tính theo tháng: tháng nào đã bắt đầu thì tính trọn tháng đó. Trả sớm thì không mất lãi các tháng chưa tới.</li>}
             {chosen.plan === 'SEASON_END' && <li>Trả dần lúc nào cũng được, mỗi lần bao nhiêu cũng được; hạn chót là ngày trên. Trả bớt sớm thì các tháng sau ít lãi hơn.</li>}
             <li>Trả trễ thì phần trễ chịu lãi {formatRate(quote.overdueMonthlyRate)} một tháng theo số ngày trễ{quote.overdueCreditBlockDays ? `; trễ quá ${quote.overdueCreditBlockDays} ngày thì chưa mua chịu tiếp được` : ', và chưa mua chịu tiếp được'}.</li>
             <li>Trả lại hàng chỉ giảm tiền hàng; lãi đã tính trước đó không hoàn lại.</li>

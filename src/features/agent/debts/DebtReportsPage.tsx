@@ -1,3 +1,4 @@
+import FinancialExport from '@/features/agent/reports/FinancialExport'
 import { usePagination } from '@/hooks/usePagination'
 import Pagination from '@/components/ui/Pagination'
 import ListToolbar from '@/components/ui/ListToolbar'
@@ -282,6 +283,7 @@ export default function DebtReportsPage() {
         </div>
           <Pagination {...groupPages} unitLabel="nhóm khách" />
       </section>
+      <FinancialExport kind="debt" fromDate={fromDate} toDate={toDate} />
       <PermissionAction codes={['DEBT.READ_DASHBOARD']}><DebtBySeasonSection /></PermissionAction>
     </div>
   )

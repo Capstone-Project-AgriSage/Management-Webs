@@ -16,6 +16,7 @@ try {
         conversionToBaseSnapshot: 20, supplierLotNumber: 'H2606-07', purchaseUnitCost: 100000, lineTotalAmount: 2800000 }] })
     await context.route('**/api/**', async route => {
       const path = new URL(route.request().url()).pathname
+      if (!path.startsWith('/api/')) return route.continue()
       const json = data => route.fulfill({ json: data })
       if (path.includes('/realtime/')) return route.abort()
       if (path === '/api/auth/me') return json({ id: 'staff', role: 'SALES_STAFF', status: 'ACTIVE', fullName: 'Nhân viên' })

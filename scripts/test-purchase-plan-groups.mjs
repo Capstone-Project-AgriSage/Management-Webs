@@ -23,6 +23,7 @@ try {
     await context.route('**/api/**', async route => {
       const request = route.request()
       const path = new URL(request.url()).pathname
+      if (!path.startsWith('/api/')) return route.continue()
       const json = (value, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(value) })
       if (path === '/api/realtime/negotiate') return route.abort()
       if (path === '/api/auth/me') return json({ id: 'staff', fullName: 'Nhân viên', role: 'SALES_STAFF', status: 'ACTIVE' })

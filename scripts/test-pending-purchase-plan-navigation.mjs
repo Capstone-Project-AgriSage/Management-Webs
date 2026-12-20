@@ -26,6 +26,7 @@ try {
     const queries = []
     await context.route('**/api/**', async route => {
       const url = new URL(route.request().url()), path = url.pathname
+      if (!path.startsWith('/api/')) return route.continue()
       const json = data => route.fulfill({ json: data })
       if (path.includes('/realtime/')) return route.abort()
       if (path === '/api/auth/me') return json({ id: 'owner', fullName: 'Owner', role: 'STORE_OWNER', status: 'ACTIVE' })
@@ -43,7 +44,10 @@ try {
     page.on('pageerror', error => errors.push(error.message))
     await page.goto(base + '/agent/inventory/replenishment')
     const incoming = page.getByRole('link', { name: `Xem kế hoạch chờ nhập ${name}`, exact: true })
-    await incoming.getByText('24 bao', { exact: true }).waitFor()
+    await incoming.getByText('24 bao', { exact: true }).waitFor().catch(async error => {
+      console.error('Pending-plan diagnostic:', page.url(), await page.locator('body').innerText(), errors)
+      throw error
+    })
     await page.getByRole('button', { name: `Thao tác kế hoạch ${name}` }).click()
     await page.getByRole('menuitem', { name: 'Xem chi tiết', exact: true }).click()
     const detail = page.getByRole('dialog', { name: 'Chi tiết đề xuất nhập hàng' })

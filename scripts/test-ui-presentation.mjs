@@ -4,6 +4,7 @@ import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import ts from 'typescript'
+import { assertPresentationScope } from './lib/presentation-scope.mjs'
 
 // Test-only HTTP fixtures: this suite never sends traffic or writes to the real backend.
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -15,9 +16,7 @@ const navFunction = text => text.slice(text.indexOf('const inventoryPlanningItem
 let checks = 0
 const pass = name => { checks++; console.log('PASS ' + name) }
 
-const changed = execFileSync('git', ['diff', 'HEAD', '--name-only'], { cwd: root, encoding: 'utf8' }).trim().split(/\r?\n/).filter(Boolean)
-const protectedPaths = /^(?:src\/(?:api|hooks|utils|services)\/|src\/context\/(?:AuthContext|PermissionContext)\.tsx$|src\/components\/auth\/|src\/router\.tsx$|vite\.config\.ts$|src\/features\/.*\/(?:services|data)\/|src\/features\/.*\/(?:mock\w+|dashboardData)\.[tj]sx?$)/
-assert.deepEqual(changed.filter(file => protectedPaths.test(file)), [], 'API, fetching, auth, permission, router, utilities, services, and data modules must stay unchanged')
+assertPresentationScope(root, process.env.UI_SOURCE_ANCHOR, process.env.UI_SOURCE_ANCHOR_SHA256)
 assert.equal(navFunction(current(sidebarFile)).trim(), navFunction(baseline(sidebarFile)).trim(), 'Sidebar menu definitions and their ordering must match HEAD')
 const filterLine = 'const groups = allGroups.map(group => ({ ...group, items: group.items.filter(item => canAccessRoute(item.to, has)) })).filter(group => group.items.length > 0)'
 assert(current(sidebarFile).includes(filterLine), 'Sidebar must preserve its original permission filtering')

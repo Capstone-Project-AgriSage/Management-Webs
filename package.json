@@ -17,7 +17,7 @@
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
     "react-leaflet": "5.0.0",
-    "react-router-dom": "^7.18.3",
+    "react-router-dom": "~7.18.5",
     "recharts": "^3.10.1"
   },
   "devDependencies": {
@@ -32,6 +32,6 @@
     "postcss": "^8.5.28",
     "tailwindcss": "^4.3.3",
     "typescript": "~6.0.2",
-    "vite": "^8.2.2"
+    "vite": "~8.3.7"
   }
 }

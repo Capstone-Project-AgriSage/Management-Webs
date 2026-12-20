@@ -67,12 +67,14 @@ export default function PriceListItemsModal({ list, canEdit, canDelete, onClose,
   const loadError = !loading && !data
 
   useEffect(() => {
+    // Do not reset a page selected while the initial 350ms debounce is still pending.
+    if (search.trim() === debouncedSearch) return
     const timeout = setTimeout(() => {
       setDebouncedSearch(search.trim())
       setPage(1)
     }, 350)
     return () => clearTimeout(timeout)
-  }, [search])
+  }, [search, debouncedSearch])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -334,7 +336,7 @@ export default function PriceListItemsModal({ list, canEdit, canDelete, onClose,
                 <thead role="rowgroup" className="bg-surface-container-low text-left text-xs text-on-surface-variant max-md:sr-only">
                   <tr role="row" className="[&_th]:whitespace-normal">
                     <th role="columnheader" scope="col" className="w-[22%] px-3 py-3">Quy cách</th>
-                    {canEdit && <th role="columnheader" scope="col" className="px-3 py-3 text-right">Giá vốn</th>}
+                    {canEdit && <th role="columnheader" scope="col" className="px-3 py-3 text-right">Giá vốn BQ</th>}
                     <th role="columnheader" scope="col" className="w-[28%] px-3 py-3 text-right">Giá bán (đ)</th>
                     {canEdit && <><th role="columnheader" scope="col" className="px-3 py-3 text-right">Lãi gộp</th><th role="columnheader" scope="col" className="w-[10%] px-3 py-3 text-right">Biên LN</th></>}
                     {showActions && <th role="columnheader" scope="col" className="w-16 px-2 py-3 text-right"><span className="sr-only">Thao tác</span></th>}
@@ -526,7 +528,7 @@ function PriceListProductPicker({ id, priceListId, drafts, disabled, onClose, on
             <thead className="sticky top-0 z-10 bg-surface-container-low text-left text-xs">
               <tr>
                 <th scope="col" className="px-3 py-2">Sản phẩm / Quy cách</th>
-                <th scope="col" className="w-[20%] px-2 py-2 text-right">Giá vốn</th>
+                <th scope="col" className="w-[20%] px-2 py-2 text-right">Giá vốn BQ</th>
                 <th scope="col" className="w-[23%] px-2 py-2 text-right">Giá mặc định</th>
               </tr>
             </thead>

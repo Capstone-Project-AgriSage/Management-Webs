@@ -52,8 +52,11 @@ try {
   await page.getByRole('button', { name: 'Thao tác tồn kho NPK đóng gói' }).click()
   await page.getByText('Xem chi tiết', { exact: true }).click()
   await page.getByRole('button', { name: 'Thao tác lô SKU-1703' }).waitFor()
-  assert.match(await page.getByRole('dialog').innerText(), /15,5 đ\/bao/)
-  assert.match(await page.getByRole('dialog').innerText(), /0,31 đ\/kg/)
+  // Display follows the whole-dong policy. The fixture keeps fractional WAC;
+  // rounding must not change the exact total value of the lot.
+  assert.match(await page.getByRole('dialog').innerText(), /16 đ\/bao/)
+  assert.match(await page.getByRole('dialog').innerText(), /0 đ\/kg/)
+  assert.match(await page.getByRole('dialog').innerText(), /310 đ/)
   await page.getByRole('button', { name: 'Thao tác lô SKU-1703' }).click()
   await page.getByText('Xác nhận đóng gói thực tế', { exact: true }).click()
   let dialog = page.getByRole('dialog').last()

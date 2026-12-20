@@ -182,6 +182,9 @@ try {
     const search = f.page.locator('.agrisage-list-toolbar input').first()
     await search.fill('Không tồn tại trong dữ liệu kiểm thử')
     await f.page.getByRole('button', { name: 'Xóa lọc', exact: true }).click()
+    // This list stores search in React Router; wait for navigation to commit before inspecting its controlled input.
+    await f.page.waitForFunction(() => !new URL(location.href).searchParams.has('search') &&
+      document.querySelector('.agrisage-list-toolbar input')?.value === '')
     assert.equal(await search.inputValue(), '')
     assert.deepEqual(f.errors, [])
     pass(path + ': mock list max 10 rows, shared toolbar and clear')

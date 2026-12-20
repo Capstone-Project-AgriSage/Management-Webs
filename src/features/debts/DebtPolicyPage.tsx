@@ -31,6 +31,12 @@ interface Values {
   creditSuspensionWarningDays: string
   monthlyInterestRate: string
   overdueMonthlyRate: string
+  cutoffDay: string
+  minimumPrincipal: string
+  allowedMonths: string
+  maxMoves: string
+  maxAddedMonths: string
+  maxTotalMonths: string
   overdueCreditBlockDays: string
   reason: string
 }
@@ -49,11 +55,17 @@ const toValues = (p: DebtPolicy): Values => ({
   creditSuspensionWarningDays: p.creditSuspensionWarningDays == null ? '' : String(p.creditSuspensionWarningDays),
   monthlyInterestRate: String(p.monthlyInterestRate ?? 0),
   overdueMonthlyRate: String(p.overdueMonthlyRate ?? 0),
+  cutoffDay: String(p.cutoffDay),
+  minimumPrincipal: String(p.minimumPrincipal),
+  allowedMonths: p.allowedMonths.join(','),
+  maxMoves: String(p.installmentLimits?.maxMoves ?? ''),
+  maxAddedMonths: String(p.installmentLimits?.maxAddedMonths ?? ''),
+  maxTotalMonths: String(p.installmentLimits?.maxTotalMonths ?? ''),
   overdueCreditBlockDays: String(p.overdueCreditBlockDays ?? 7),
   reason: '',
 })
 
-/** The legal ceiling the server enforces: 20% a year. */
+/** Current server validation limit. */
 const MAX_MONTHLY_RATE = 1.64
 
 const whole = (text: string) => (text.trim() !== '' && Number.isInteger(Number(text)) ? Number(text) : null)
@@ -87,6 +99,19 @@ function validatePolicy(v: Values): Partial<Record<keyof Values, string>> {
     const value = whole(v[key])
     if (v[key].trim() !== '' && (value === null || value < 1 || value > max)) errors[key] = `Để trống để không áp dụng, hoặc nhập từ 1 đến ${max} ngày.`
   }
+  for (const key of ['maxMoves', 'maxAddedMonths', 'maxTotalMonths'] as const) {
+    if (!v[key].trim()) continue
+    const limit = whole(v[key])
+    if (limit === null || limit < 0 || limit > 2147483647) errors[key] = 'Nhập số nguyên không âm hợp lệ.'
+    else if (key === 'maxTotalMonths' && limit < Math.max(...v.allowedMonths.split(',').map(Number))) {
+      errors[key] = 'Tổng thời hạn phải đủ cho kỳ hạn dài nhất đã chọn.'
+    }
+  }
+  const cutoff = whole(v.cutoffDay)
+  if (!cutoff || cutoff < 1 || cutoff > 31) errors.cutoffDay = 'Chọn ngày từ 1 đến 31.'
+  const minimum = whole(v.minimumPrincipal)
+  if (!minimum || minimum < 1 || minimum > 999999999999) errors.minimumPrincipal = 'Nhập số đồng nguyên dương, tối đa 12 chữ số.'
+  if (!v.allowedMonths) errors.allowedMonths = 'Chọn ít nhất một kỳ hạn.'
   const block = whole(v.overdueCreditBlockDays)
   if (block === null || block < 0 || block > MAX_TERM_DAYS) errors.overdueCreditBlockDays = `Số ngày nguyên từ 0 đến ${MAX_TERM_DAYS}.`
   for (const key of ['monthlyInterestRate', 'overdueMonthlyRate'] as const) {
@@ -148,6 +173,14 @@ export function DebtPolicyPanel({ popup }: { popup?: { open: boolean; onClose: (
         creditSuspensionWarningDays: values.creditSuspensionWarningDays.trim() === '' ? null : Number(values.creditSuspensionWarningDays),
         monthlyInterestRate: Number(values.monthlyInterestRate),
         overdueMonthlyRate: Number(values.overdueMonthlyRate),
+        cutoffDay: Number(values.cutoffDay),
+        minimumPrincipal: Number(values.minimumPrincipal),
+        installmentLimits: {
+          maxMoves: whole(values.maxMoves),
+          maxAddedMonths: whole(values.maxAddedMonths),
+          maxTotalMonths: whole(values.maxTotalMonths),
+        },
+        allowedMonths: values.allowedMonths.split(',').map(Number),
         overdueCreditBlockDays: Number(values.overdueCreditBlockDays),
         version: policy.version,
         ...(values.reason.trim() ? { reason: values.reason.trim() } : {}),
@@ -253,6 +286,24 @@ export function DebtPolicyPanel({ popup }: { popup?: { open: boolean; onClose: (
             {field('creditSuspensionWarningDays', 'Cảnh báo tạm ngừng mua chịu sau', 'Chỉ cảnh báo; chủ cửa hàng quyết định tạm ngừng.', 'ngày', 'Không áp dụng')}
             {rule('Chuyển chủ cửa hàng xử lý', `${handlingDays || '—'} ngày quá hạn`)}
             {field('ownerReviewAfterRollovers', 'Chủ cửa hàng xem lại sau', 'Đưa khoản nợ vào mục Cần quyết định.', 'lần')}
+          </>, 3)}
+          {section(CalendarClock, 'Lịch mua chịu', 'Áp dụng cho đơn mới. Lịch thực tế tính từ ngày nhận hàng.', <>
+            {field('cutoffDay', 'Ngày chốt cuối tháng', 'Nhận sau ngày này thì trả cuối tháng tiếp theo.', 'ngày')}
+            {field('minimumPrincipal', 'Gốc tối thiểu mỗi kỳ', 'Áp dụng khi chia trả góp.', 'đ')}
+            <fieldset disabled={!canManage || saving}>
+              <legend className="text-sm font-medium">Kỳ hạn trả góp (tháng)</legend>
+              <div className="flex flex-wrap gap-3 py-2">{[2, 3, 6, 9, 12].map(n => {
+                const selected = values.allowedMonths.split(',').filter(Boolean).map(Number)
+                return <label key={n}><input type="checkbox" checked={selected.includes(n)}
+                  onChange={e => set('allowedMonths', (e.target.checked ? [...selected, n] : selected.filter(x => x !== n)).sort((a, b) => a - b).join(','))} /> {n}</label>
+              })}</div>
+              {!values.allowedMonths && <p role="alert">Chọn ít nhất một kỳ hạn.</p>}
+            </fieldset>
+          </>)}
+          {section(CalendarClock, 'Giãn lịch trả góp', 'Áp dụng cho đơn mới. Để trống nếu cửa hàng chưa đặt giới hạn bổ sung.', <>
+            {field('maxMoves', 'Số lần giãn tối đa', 'Nhập 0 để không cho giãn.', 'lần')}
+            {field('maxAddedMonths', 'Tổng thời gian giãn tối đa', 'Cộng tất cả lần giãn.', 'tháng')}
+            {field('maxTotalMonths', 'Tổng thời hạn trả góp', 'Bao gồm cả thời gian giãn.', 'tháng')}
           </>, 3)}
           {section(Percent, 'Lãi mua chịu', 'Mức mới chỉ áp dụng cho đơn đặt sau khi lưu; khoản nợ đang có giữ mức cũ.', <>
             {field('monthlyInterestRate', 'Lãi trong kỳ mỗi tháng', 'Trả góp và trả cuối vụ, sau các tháng miễn lãi. Trả cuối tháng không lãi.', '%')}

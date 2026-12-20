@@ -47,6 +47,7 @@ async function session(width=1440) {
     if (path==='/api/customers') return json(paged([{ id:'farmer1', fullName:'Huỳnh Thị Mai', phoneNumber:'0987774455', status:'ACTIVE', allowCreditPurchase:true }]))
     if (path==='/api/customers/farmer1/credit') return json({ farmerProfileId:'farmer1', status:'ACTIVE', availableCredit:10_000_000, creditLimit:10_000_000, overdueAmount:0, hasOverdueDebt:false })
     if (path==='/api/customers/farmer1/addresses') return json([])
+    if (path==='/api/customers/farmer1/credit-plans/quote') return json({ amount:43500, receivedOn:time.slice(0,10), interestFreeMonths:1, monthlyInterestRate:1, overdueMonthlyRate:2, minInstallmentPrincipal:100000, termsKey:'cod-test-terms', eligible:true, reasonCode:'ELIGIBLE', availableCredit:10000000, overdueAmount:0, overdueCreditBlockDays:7, plans:[{plan:'END_OF_MONTH',installments:1,available:true,unavailableReason:null,totalInterest:0,totalAmount:43500,payments:[{number:1,dueDate:'2027-01-31',principal:43500,interest:0,total:43500}]}] })
     if (path==='/api/customers/farmer1/credit-eligibility') return json({ eligible:true, expectedDueDate:'2027-04-30', expectedCropSeason:{ id:'season1', name:'Đông Xuân' } })
     if (path==='/api/reports/counter-sales-today') return json({ date:time.slice(0,10), asOf:time, paidSalesRevenue:0, completedOrderCount:0, receivedAmount:0, creditSalesAmount:0 })
     const line = { storeProductId:'sp1', productPackagingId:'pack1', sku:product.sku, productName:product.name, packagingName:packaging.packagingName,
@@ -158,6 +159,8 @@ try {
     await page.getByRole('textbox',{name:'Tìm khách quen'}).fill('Mai')
     await page.getByRole('option',{name:/Huỳnh Thị Mai/}).click()
     await page.getByRole('radio',{name:/Mua chịu/}).check()
+    await page.getByRole('radiogroup',{name:'Cách trả',exact:true}).getByRole('radio').first().check()
+    await page.getByRole('checkbox',{name:/Đã đọc lịch trả/}).check()
     if (deliver) {
       await page.getByRole('radio',{name:/Giao tận nơi/}).check()
       await page.getByRole('textbox',{name:'Số nhà, ấp, đường',exact:true}).fill('Ấp Vĩnh Thuận')
@@ -172,6 +175,7 @@ try {
     }
     const checkout=state.calls.find(c=>c.path==='/api/counter-sales/checkout')
     assert.equal(checkout.body.order.settlementType,'CREDIT');assert.equal(!!checkout.body.collectCash,false)
+    assert.equal(checkout.body.order.creditPlan.plan,'END_OF_MONTH');assert.equal(checkout.body.order.creditPlan.termsAccepted,true);assert.equal(checkout.body.order.creditPlan.termsKey,'cod-test-terms')
     await page.screenshot({path:resolve(out,deliver?'credit-delivery-preparing.png':'credit-pickup-completed.png'),fullPage:true})
     assert.deepEqual(errors,[]);await context.close()
   }

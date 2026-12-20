@@ -13,6 +13,7 @@ try {
     await context.addInitScript(() => localStorage.setItem('agrisage_token', 'staff-disposal-test'))
     await context.route('**/api/**', async route => {
       const request = route.request(), path = new URL(request.url()).pathname
+      if (!path.startsWith('/api/')) return route.continue()
       const json = data => route.fulfill({ json: data })
       if (path.includes('/realtime')) return route.abort()
       if (path === '/api/auth/me') return json({ id: role === 'SALES_STAFF' ? 'staff' : 'owner', role, status: 'ACTIVE', fullName: 'Kiểm thử' })

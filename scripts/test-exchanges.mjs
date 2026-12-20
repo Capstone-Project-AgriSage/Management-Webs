@@ -21,13 +21,14 @@ async function session(farmer=false, codes=permissions, role='STORE_OWNER') {
  const page = await context.newPage(), errors=[], state={ exchange:null, posted:[], failOnce:false }
  page.on('pageerror',e => errors.push(e.message))
  await context.route('**/api/**',async route => {
-  const req=route.request(), path=new URL(req.url()).pathname, method=req.method(), body=req.postData() ? JSON.parse(req.postData()) : null
+  const req=route.request(), path=new URL(req.url()).pathname, method=req.method(), body=req.postData() && req.headers()['content-type']?.includes('application/json') ? req.postDataJSON() : null
   if (!path.startsWith('/api/')) return route.continue()
   const json=(data,status=200) => route.fulfill({ status, contentType:'application/json', body:JSON.stringify(data) })
   if(path.includes('/realtime')) return route.abort()
   if(path==='/api/auth/me') return json({ id:'actor',fullName:'Khách kiểm thử',role:farmer?'FARMER':role,status:'ACTIVE' })
   if(path==='/api/me/permissions') return json({ role:farmer?'FARMER':role,permissions:codes })
   if(path.endsWith('/unread-count')) return json({ count:0 })
+  if(path==='/api/files/return-evidence') return json({url:'https://proof.test/exchange.png'})
   if(path==='/api/catalog/products') return json(paged([product]))
   if(path==='/api/catalog/products/new-product') return json({ ...product,packagings:[pack],ingredients:[] })
   if(path.endsWith('/exchangeable')) return json(source)
@@ -36,13 +37,15 @@ async function session(farmer=false, codes=permissions, role='STORE_OWNER') {
   if(path==='/api/inventory/lots') return json(paged([{ id:'new-lot',storeProductId:product.id,lotNumber:'NEW-LOT',status:'ACTIVE',isExpired:false,expiryDate:'2027-12-01',quantityAvailable:10 }]))
   if(/\/exchanges$/.test(path)) {
    if(method==='GET') {
-    const difference=state.exchange?.status==='COMPLETED' ? state.exchange.difference ?? 0 : 0
+    const difference=state.exchange?.status==='COMPLETED' && !state.exchange.deferredCounterSettlement ? state.exchange.difference ?? 0 : 0
     return json({...paged(state.exchange ? [{ ...state.exchange,returnNumber:'RT-TEST',customerName:order.customerName }] : []),summary:{receivedAmount:Math.max(0,difference),refundedAmount:Math.max(0,-difference),netReceivedAmount:difference}})
    }
    state.posted.push(body)
    if (state.holdCreate) await new Promise(resolve => { state.releaseCreate = resolve })
    if(state.failOnce) { state.failOnce=false; return json({ title:'Conflict',detail:'Tạm thời chưa gửi được, hãy thử lại.' },409) }
-   state.exchange=initial(); return json(state.exchange,201)
+   state.exchange=initial();
+   if(!farmer) Object.assign(state.exchange,{ replacements:[],replacementAmount:0,deferredCounterSettlement:true })
+   return json(state.exchange,201)
   }
   if(path.includes('/exchanges/exchange-1')) {
    if(method==='GET') return json(state.exchange)
@@ -50,8 +53,9 @@ async function session(farmer=false, codes=permissions, role='STORE_OWNER') {
    if(action==='inspection') { e.return.items[0].conditionStatus=body.conditionStatus; e.return.items[0].inspectionNote=body.inspectionNote }
    if(action==='approve') e.status='APPROVED'
    if(action==='receive') e.status='RECEIVED'
-   if(action==='complete-inspection') { e.status='READY_TO_COMPLETE'; e.difference=20000 }
-   if(action==='complete') { assert.equal(body.confirmedDifference,20000); assert.equal(body.lots[0].inventoryLotId,'new-lot'); e.status='COMPLETED'; e.replacementOrderId='new-order'; e.replacementOrderNumber='OD-NEW'; e.settlementReference=body.settlementReference }
+   if(action==='complete-inspection') { e.status='READY_TO_COMPLETE'; e.return.status='RECEIVED'; e.counterInspectionPending=true; e.difference=0 }
+   if(action==='replacements') { assert.equal(body.replacements[0].storeProductId,'new-product'); e.replacements=initial().replacements; e.replacementAmount=120000; e.difference=20000 }
+   if(action==='complete') { assert.equal(body.confirmedDifference,20000); assert.equal(body.lots[0].inventoryLotId,'new-lot'); assert.equal(body.settlementReference,undefined,'Counter handover must not receive money'); e.counterInspectionPending=false;e.counterOutstanding=20000;e.status='COMPLETED'; e.replacementOrderId='new-order'; e.replacementOrderNumber='OD-NEW'; e.settlementReference=body.settlementReference }
    if(action==='cancel') e.status='CANCELLED'
    e.history.push({ action:'EXCHANGE_'+action.toUpperCase().replaceAll('-','_'),occurredAt:now,reason:body?.reason })
    return json(e)
@@ -60,12 +64,15 @@ async function session(farmer=false, codes=permissions, role='STORE_OWNER') {
  })
  return { context,page,state,errors }
 }
-async function fill(page) {
+async function fill(page,farmer=false) {
  await page.getByRole('spinbutton',{ name:/Số lượng đổi/ }).fill('1')
+ if(farmer){
  await page.getByRole('textbox',{ name:'Tên sản phẩm thay thế' }).fill('Phân bón')
  await page.getByRole('button',{ name:'Tìm kiếm',exact:true }).click()
  await page.getByRole('combobox',{ name:'Sản phẩm thay thế',exact:true }).selectOption('new-product')
  await page.getByRole('button',{ name:'Thêm',exact:true }).click()
+ await page.locator('input[type=file]').setInputFiles({name:'goods.png',mimeType:'image/png',buffer:Buffer.from([137,80,78,71,13,10,26,10])})
+ }
  await page.getByLabel('Lý do đổi hàng',{ exact:true }).fill('Đổi loại phân bón')
 }
 let farmerServer
@@ -127,20 +134,22 @@ try {
  await o.page.getByLabel('Tình trạng hàng thu hồi dòng 1').selectOption('RESELLABLE')
  await o.page.getByLabel('Ghi chú kiểm tra dòng 1').fill('Bao nguyên vẹn')
  await o.page.getByRole('button',{ name:'Lưu kiểm tra',exact:true }).click()
- await o.page.getByRole('button',{ name:'Chốt kiểm tra và nhập kho',exact:true }).click()
+ await o.page.getByRole('button',{ name:'Lưu kiểm tra và chọn hàng mới',exact:true }).click()
  await o.page.getByRole('button',{ name:'Xác nhận',exact:true }).click()
- await o.page.getByRole('spinbutton').fill('1')
- await o.page.getByRole('button',{ name:'Quyết toán và giao hàng mới',exact:true }).click()
- await o.page.getByLabel('Mã biên nhận / tham chiếu quyết toán').fill('CASH-TEST-20K')
- await o.page.getByRole('button',{ name:'Xác nhận',exact:true }).click()
+ await o.page.getByRole('textbox',{name:'Tìm hàng mới',exact:true}).fill('Phân bón')
+ await o.page.getByRole('button',{name:'Tìm kiếm',exact:true}).click()
+ await o.page.getByRole('combobox',{name:'Sản phẩm đổi mới',exact:true}).selectOption('new-product')
+ await o.page.getByRole('button',{name:'Thêm',exact:true}).click()
+ await o.page.getByRole('spinbutton',{name:/Số lượng xuất/}).fill('1')
+ await o.page.getByRole('button',{name:'Hoàn tất đổi hàng',exact:true}).click()
  await o.page.getByRole('heading',{ name:'Chứng từ hoàn tất' }).waitFor()
  await o.page.screenshot({ path:`${out}/management-completed.png`,fullPage:true })
- assert.equal(o.state.exchange.status,'COMPLETED'); assert.deepEqual(o.errors,[])
+ assert.equal(o.state.exchange.status,'COMPLETED'); assert.equal(o.state.exchange.counterOutstanding,20000); await o.page.getByText('Chờ thu 20.000 đ · Xem mục Thanh toán, đơn OD-NEW',{exact:true}).waitFor(); assert.deepEqual(o.errors,[])
  await o.page.locator('.modal-footer').getByRole('button',{ name:'Đóng',exact:true }).click()
  await o.page.getByRole('table').getByText('Hoàn thành',{exact:true}).waitFor()
  const totals=o.page.getByRole('region',{name:'Tổng hợp đổi hàng',exact:true})
  await totals.getByRole('heading',{name:'Tiền đã thu',exact:true}).waitFor()
- assert.ok((await totals.innerText()).includes('20.000'),'Received and net totals include the completed exchange difference')
+ assert.equal(await totals.getByText('0 đ',{exact:true}).count(),3,'Uncollected counter difference is not cash received or refunded')
  assert.equal(await totals.locator('.agrisage-kpi-card').count(),4)
  await o.page.screenshot({path:`${out}/management-exchange-summary.png`,fullPage:true})
  await o.page.getByRole('button',{ name:'Thao tác đổi hàng RT-TEST' }).click()
@@ -159,7 +168,7 @@ try {
  farmerServer=spawn(process.execPath,[`${dir}/node_modules/vite/bin/vite.js`,'--host','127.0.0.1','--port','5287','--strictPort'],{ cwd:dir,windowsHide:true,stdio:'pipe' })
  await new Promise((resolve,reject) => { const timeout=setTimeout(() => reject(new Error('Farmer Vite timeout')),15000); farmerServer.stdout.on('data',d => { if(d.toString().includes('Local:')) { clearTimeout(timeout); resolve() } }); farmerServer.on('exit',c => reject(new Error(`Farmer Vite exit ${c}`))) })
  const f=await session(true); await f.page.goto(`${farmerBase}/orders/old-order`)
- await f.page.getByRole('button',{ name:'Yêu cầu đổi hàng',exact:true }).click(); await fill(f.page)
+ await f.page.getByRole('button',{ name:'Yêu cầu đổi hàng',exact:true }).click(); await fill(f.page,true)
  await f.page.getByRole('button',{ name:'Gửi yêu cầu đổi hàng',exact:true }).click()
  await f.page.getByRole('heading',{ name:/RT-TEST/ }).waitFor()
  await f.page.screenshot({ path:`${out}/farmer-requested.png`,fullPage:true })
