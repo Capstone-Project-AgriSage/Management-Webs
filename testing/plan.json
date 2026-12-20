@@ -1,0 +1,9 @@
+{
+  "kind": "web",
+  "smoke": ["scripts/test-currency.mjs", "scripts/test-realtime.mjs"],
+  "dependencies": {
+    "credit": ["scripts/test-money-input.mjs", "scripts/test-pos-discounts.mjs", "scripts/test-sales-fulfillment-cod.mjs"],
+    "returns": ["scripts/test-sales-fulfillment-cod.mjs", "scripts/test-staff-payments.mjs"]
+  },
+  "external": "Coordinated Local API/DB journeys (test-local-* and *real-api*) need isolated fixtures; excluded from intercepted browser contracts, never run on Dev."
+}
