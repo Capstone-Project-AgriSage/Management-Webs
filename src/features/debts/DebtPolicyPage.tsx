@@ -158,7 +158,14 @@ export function DebtPolicyPanel({ popup }: { popup?: { open: boolean; onClose: (
   const save = async () => {
     if (!policy || !values || saving) return
     setTouched(true)
-    if (Object.keys(errors).length > 0) return
+    const invalid = Object.keys(errors)[0]
+    if (invalid) {
+      const field = document.getElementById(`policy-${invalid}`)
+      const group = field?.closest('details')
+      if (group) group.open = true
+      field?.focus()
+      return
+    }
     setSaving(true)
     try {
       const saved = await debtPolicyApi.update({
@@ -227,13 +234,13 @@ export function DebtPolicyPanel({ popup }: { popup?: { open: boolean; onClose: (
   }
 
   const section = (Icon: LucideIcon, title: string, description: string, children: ReactNode, columns = 2) => (
-    <section className="debt-policy-section">
-      <div className="mb-3 flex items-start gap-2.5"><Icon size={18} aria-hidden="true" className="mt-0.5 shrink-0 text-slate-500" /><div>
-        <h3 className="text-sm font-semibold text-slate-900">{title}</h3>
-        <p className="mt-1 text-xs text-slate-500">{description}</p>
-      </div></div>
-      <div className={`grid grid-cols-1 gap-x-4 gap-y-3 sm:pl-7 ${columns === 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>{children}</div>
-    </section>
+    <details className="debt-policy-section" open={title === 'Kỳ hạn và gia hạn thanh toán'}>
+      <summary className="cursor-pointer text-sm font-semibold text-slate-900">
+        <Icon size={17} aria-hidden="true" className="mx-2 inline text-emerald-700" />{title}
+      </summary>
+      <p className="mb-4 mt-1 text-xs text-slate-500 sm:pl-12">{description}</p>
+      <div className={`grid grid-cols-1 gap-4 sm:pl-12 ${columns === 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>{children}</div>
+    </details>
   )
 
   const rule = (title: string, value: string) => <div className="space-y-1"><p className="text-xs font-medium text-slate-600">{title}</p><p className="flex min-h-10 items-center rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-700">{value}</p></div>
@@ -290,7 +297,7 @@ export function DebtPolicyPanel({ popup }: { popup?: { open: boolean; onClose: (
           {section(CalendarClock, 'Lịch mua chịu', 'Áp dụng cho đơn mới. Lịch thực tế tính từ ngày nhận hàng.', <>
             {field('cutoffDay', 'Ngày chốt cuối tháng', 'Nhận sau ngày này thì trả cuối tháng tiếp theo.', 'ngày')}
             {field('minimumPrincipal', 'Gốc tối thiểu mỗi kỳ', 'Áp dụng khi chia trả góp.', 'đ')}
-            <fieldset disabled={!canManage || saving}>
+            <fieldset id="policy-allowedMonths" tabIndex={-1} disabled={!canManage || saving}>
               <legend className="text-sm font-medium">Kỳ hạn trả góp (tháng)</legend>
               <div className="flex flex-wrap gap-3 py-2">{[2, 3, 6, 9, 12].map(n => {
                 const selected = values.allowedMonths.split(',').filter(Boolean).map(Number)

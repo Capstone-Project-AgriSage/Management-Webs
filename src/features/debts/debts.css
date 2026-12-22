@@ -6,7 +6,7 @@
 .debt-stats .agrisage-kpi-note { min-height: 18px; line-height: 18px; }
 .customer-debt-page { min-width: 0; }
 .debt-policy { min-width: 0; }
-.debt-policy-section { padding: 20px 0; }
+.debt-policy-section { padding: 14px 0; }
 .debt-policy-section + .debt-policy-section { border-top: 1px solid #e2e8f0; }
 .debt-policy input[type="number"] { appearance: textfield; -moz-appearance: textfield; }
 .debt-policy input[type="number"]::-webkit-inner-spin-button, .debt-policy input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
@@ -33,4 +33,71 @@
   .customer-debt-actions > button { min-width: 0; height: auto; min-height: 40px; justify-content: center; padding: 6px 8px; gap: 4px; font-size: 11px; line-height: 16px; white-space: normal; }
   .customer-debt-actions > button svg { flex-shrink: 0; }
   .debt-stats .agrisage-kpi-value > span:first-child { font-size: 18px; line-height: 26px; }
+}
+
+.debt-overview .agrisage-kpi-title { padding-right: 14px; }
+@media (max-width: 1279px) {
+  .debt-overview > :first-child { grid-column: 1 / -1; }
+}
+@media (max-width: 639px) {
+  .debt-overview .agrisage-kpi-value > span:first-child { font-size: 16px; }
+  .debt-overview button > svg { display: none; }
+  .debt-overview .agrisage-kpi-title { padding-right: 0; }
+}
+.agrisage-glass-app .debt-workspace .agrisage-list-toolbar[data-layout=compact] {
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+}
+@media (min-width: 768px) {
+  .agrisage-glass-app .debt-workspace .agrisage-list-toolbar[data-layout=compact] {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .agrisage-glass-app .debt-workspace .agrisage-list-toolbar[data-layout=compact]:has(.agrisage-list-filters > *) {
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) auto;
+  }
+  .agrisage-glass-app .debt-workspace .agrisage-list-toolbar[data-layout=compact]:has(.agrisage-list-filters > :nth-child(2)) {
+    grid-template-columns: minmax(0, 1.6fr) repeat(2, minmax(0, 1fr)) auto;
+  }
+}
+
+.debt-workspace .agrisage-toolbar-footer {
+  border-top: 1px solid #e2e8f0;
+  padding-top: 10px;
+}
+@container (min-width: 960px) {
+  .agrisage-glass-app .debt-workspace .agrisage-list-toolbar[data-layout=compact]:has(.agrisage-list-filters > :nth-child(3)) {
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) repeat(2, minmax(0, 1fr)) auto;
+  }
+  .agrisage-glass-app .debt-workspace .agrisage-list-toolbar[data-layout=compact]:has(.agrisage-list-filters > .agrisage-date-filter:nth-child(3)) {
+    grid-template-columns: minmax(0, 1.5fr) minmax(225px, 1.3fr) repeat(2, minmax(145px, 1fr)) auto;
+  }
+}
+@container (min-width: 500px) and (max-width: 959px) {
+  .agrisage-glass-app .debt-workspace .agrisage-list-toolbar[data-layout=compact]:has(.agrisage-list-filters > :nth-child(3)) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .debt-workspace .agrisage-list-toolbar:has(.agrisage-list-filters > :nth-child(3)) > .agrisage-list-actions {
+    grid-column: 1 / -1 !important;
+  }
+}
+@container (max-width: 499px) {
+  .agrisage-glass-app .debt-workspace .agrisage-list-toolbar[data-layout=compact]:has(.agrisage-list-filters > *) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.debt-work-row { gap: 10px 16px; align-items: center; padding: 14px 16px; overflow-wrap: anywhere; }
+@media (min-width: 1024px) {
+  .debt-work-row { grid-template-columns: 1.2fr 1fr minmax(110px, 0.85fr) 1.5fr 70px; }
+}
+
+.debt-workspace { container-type: inline-size; }
+@container (max-width: 755px) {
+  .debt-nav > .ml-auto button { width: 36px; justify-content: center; padding-inline: 0; }
+  .debt-nav > .ml-auto button span { display: none; }
+  .debt-nav [role=tab] { padding-inline: 8px; }
+}
+@container (max-width: 490px) {
+  .debt-nav > .ml-auto button { width: auto; padding-inline: 8px; font-size: 12px; }
+  .debt-nav > .ml-auto button span { display: inline; }
 }

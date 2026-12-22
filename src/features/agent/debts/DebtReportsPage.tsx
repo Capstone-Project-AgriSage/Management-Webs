@@ -1,3 +1,6 @@
+import { Navigate } from 'react-router-dom'
+import { useAuth } from '@/context/AuthContext'
+import { usePermission } from '@/context/PermissionContext'
 import FinancialExport from '@/features/agent/reports/FinancialExport'
 import { usePagination } from '@/hooks/usePagination'
 import Pagination from '@/components/ui/Pagination'
@@ -71,7 +74,20 @@ function ColumnChart({ data, ariaLabel }: { data: { name: string; value: number;
 
 // FLOW_3 §8 (Manage): debt aging, collections and debt by customer group.
 export default function DebtReportsPage() {
+  const { currentRole } = useAuth()
+  const { has } = usePermission()
+  if (currentRole === 'agent' && has('DEBT.READ') && has('REPORTS.READ')) {
+    return <Navigate replace to="/agent/debts?tab=overview&reports=open" />
+  }
+  return <StandaloneReport />
+}
+
+function StandaloneReport() {
   usePageHeader({ title: 'Báo cáo công nợ', subtitle: 'Tuổi nợ, thu hồi nợ và nợ theo nhóm khách' })
+  return <DebtReports />
+}
+
+export function DebtReports({ embedded = false, revision = 0 }: { embedded?: boolean; revision?: number }) {
   const { showToast } = useToast()
 
   const [asOf, setAsOf] = useState(todayVn())
@@ -111,7 +127,7 @@ export default function DebtReportsPage() {
   useEffect(() => {
     fetchData()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [asOf, fromDate, toDate, groupBy])
+  }, [asOf, fromDate, toDate, groupBy, revision])
 
   const totals = aging?.totals
   const overdue = totals ? totals.total - totals.notDue : 0
@@ -131,21 +147,22 @@ export default function DebtReportsPage() {
   const moneySummary = (value: number | undefined) => loading ? '…' : loadError || fromDate > toDate || value == null ? '—' : formatVnd(value)
 
   return (
-    <div className="max-w-[1400px] mx-auto flex flex-col gap-space-lg p-space-md">
-      <div className="agrisage-summary-grid grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4" aria-busy={loading}>
+    <div className={embedded ? 'min-w-0 space-y-3' : 'max-w-[1400px] mx-auto flex flex-col gap-space-lg p-space-md'}>
+      {!embedded && <div className="agrisage-summary-grid grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4" aria-busy={loading}>
         <KpiCard title="Tổng dư nợ" value={moneySummary(totals?.total)} subtitle={`Tại ngày ${formatDay(asOf)}`} />
         <KpiCard title="Nợ quá hạn" value={moneySummary(totals ? overdue : undefined)} subtitle={`Tại ngày ${formatDay(asOf)}`} />
         <KpiCard title="Tiền thu nợ trong kỳ" value={moneySummary(collections?.totals.collectedAmount)} subtitle={`${formatDay(fromDate)} – ${formatDay(toDate)}`} />
         <KpiCard title="Lần thu nợ trong kỳ" value={loading ? '…' : loadError || fromDate > toDate || !collections ? '—' : collections.totals.paymentCount.toLocaleString('vi-VN')} subtitle={`${formatDay(fromDate)} – ${formatDay(toDate)}`} />
-      </div>
+      </div>}
       {/* Aging */}
       <section className="bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-4">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h3 className="text-base font-bold text-slate-900">Tuổi nợ</h3>
+            {embedded && <p className="mt-1 text-sm text-slate-600">Dư nợ <strong>{moneySummary(totals?.total)}</strong> · Quá hạn <strong>{moneySummary(totals ? overdue : undefined)}</strong></p>}
           </div>
         </div>
-        <ListToolbar onClear={() => setAsOf(todayVn())} actions={
+        <ListToolbar layout={embedded ? 'compact' : 'split'} onClear={() => setAsOf(todayVn())} actions={
             <button type="button" className="h-10 px-3 rounded-lg text-sm font-medium text-slate-500 hover:text-slate-900 hover:bg-slate-100 flex items-center gap-1.5" onClick={fetchData} disabled={loading}>
               <RefreshCw size={14} /> Làm mới
             </button>
@@ -199,6 +216,7 @@ export default function DebtReportsPage() {
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h3 className="text-base font-bold text-slate-900">Thu hồi nợ</h3>
+            {embedded && <p className="mt-1 text-sm text-slate-600">Đã thu <strong>{moneySummary(collections?.totals.collectedAmount)}</strong> · {loading || loadError || fromDate > toDate ? '—' : collections?.totals.paymentCount ?? '—'} lần thu trong kỳ</p>}
           </div>
         </div>
         <ListToolbar onClear={() => { setFromDate(firstOfMonth()); setToDate(todayVn()); setGroupBy('DAY') }}>

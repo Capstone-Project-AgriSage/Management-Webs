@@ -5,7 +5,7 @@ import { LIST_PAGE_SIZE } from '@/utils/pagination';
 import PermissionAction from '@/components/auth/PermissionAction'
 import { useEffect, useState } from 'react';
 import { cropSeasonsApi, type CropSeason } from '@/api/cropSeasonsApi';
-import { useParams } from 'react-router-dom';
+import { useParams, useSearchParams } from 'react-router-dom';
 import { Banknote, Landmark, FilePlus2, MessageSquarePlus } from 'lucide-react';
 import { usePageHeader } from '@/context/PageHeaderContext';
 import { useToast } from '@/context/ToastContext';
@@ -53,7 +53,8 @@ export default function CustomerDebtPage() {
   const [paymentId, setPaymentId] = useState<string | null>(null)
   const [account, setAccount] = useState<DebtAccount | null>(null)
   const [noAccount, setNoAccount] = useState(false)
-  const [tab, setTab] = useState<Tab>('entries')
+  const [query] = useSearchParams()
+  const [tab, setTab] = useState<Tab>(query.get('detail') === 'followUps' ? 'followUps' : 'entries')
   // Seasons a manual debt can be put in (not closed); only loaded when the owner opens the manual-entry dialog.
   const [seasons, setSeasons] = useState<CropSeason[]>([])
   const [entries, setEntries] = useState<PagedResult<DebtEntryListItem> | null>(null)

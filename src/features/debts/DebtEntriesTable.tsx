@@ -55,9 +55,13 @@ export default function DebtEntriesTable({ entries, loading, showCustomer = true
     {loading && !entries.length ? <p role="status" className="py-6 text-center text-sm text-slate-500">Đang tải khoản nợ…</p>
       : !entries.length ? <p className="py-6 text-center text-sm text-slate-500">Không có khoản nợ nào.</p>
       : <ul className="divide-y divide-slate-100" aria-label="Khoản nợ của khách hàng">{entries.map(entry => <li key={entry.id} className="py-3">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0"><button type="button" onClick={() => onOpen(entry)} className="text-left text-sm font-semibold text-emerald-800 hover:underline">{entry.entryNumber}</button>
-            <p className="mt-1 text-xs text-slate-500">{label(DEBT_SOURCE_LABEL, entry.sourceType)}{entry.orderNumber && ` · ${entry.orderNumber}`}</p>
+        {showCustomer && <div className="mb-2 text-sm font-semibold">
+          {entry.fullName ?? '—'} <span className="text-xs font-normal text-slate-500">{entry.phoneNumber}</span>
+          {showLastFollowUp && <LastFollowUp summary={entry.lastFollowUp} compact />}
+        </div>}
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0"><button type="button" onClick={() => onOpen(entry)} className="break-all text-left text-sm font-semibold text-emerald-800 hover:underline">{entry.entryNumber}</button>
+            <p className="mt-1 text-xs text-slate-500">{formatDay(entry.createdAt)} · {label(DEBT_SOURCE_LABEL, entry.sourceType)}{entry.orderNumber && ` · ${entry.orderNumber}`}</p>
             {entryPlanText(entry.interest) && <p className="mt-0.5 text-xs font-medium text-slate-700">{entryPlanText(entry.interest)}</p>}</div>
           <div className="flex shrink-0 items-start gap-2">
             <div className="text-right"><p className="text-sm font-semibold tabular-nums">{formatVnd(entry.outstandingAmount)}</p><div className="mt-1"><DueStateBadge state={entry.dueState} /></div></div>
@@ -69,10 +73,16 @@ export default function DebtEntriesTable({ entries, loading, showCustomer = true
           <div className="sm:text-right"><p>Hạn trả <strong className="text-slate-800">{formatDay(entry.dueDate)}</strong></p><OriginalDue originalDueDate={entry.originalDueDate} dueDate={entry.dueDate} /></div>
         </div>
         <p className="mt-2 text-xs text-slate-500">Tiền hàng <span className="tabular-nums">{formatVnd(entry.originalAmount)}</span>{chargedInterest(entry) > 0 && <> · Lãi <span className="tabular-nums">{formatVnd(chargedInterest(entry))}</span></>} · Đã trả <span className="tabular-nums">{formatVnd(entry.totalPaid)}</span>{reducedOf(entry) > 0 && <> · Đã giảm <span className="tabular-nums">{formatVnd(reducedOf(entry))}</span></>} · {debtStatusLabel(entry)}</p>
+        {showCustomer && entry.isOverdue && <p className="mt-1 text-xs font-semibold text-rose-600">Quá hạn {entry.overdueDays} ngày</p>}
         <EntryFlags entry={entry} />
         <DisputeTag entry={entry} />
         <ExtensionTag request={extensionRequests?.[entry.id]} />
       </li>)}</ul>}
+    {summary && summary.count > 0 && <div className="border-t border-slate-200 py-3 text-xs text-slate-600" data-testid="entries-filter-total">
+      <p className="text-sm font-semibold text-slate-900">Tổng theo bộ lọc ({summary.count} khoản) · {formatVnd(summary.outstandingAmount)}</p>
+      <p className="mt-1">Tiền hàng {formatVnd(summary.originalAmount)} · Lãi {formatVnd((summary.interestAmount ?? 0) + (summary.overdueInterestAmount ?? 0))} · Đã trả {formatVnd(summary.totalPaid)} · Đã giảm {formatVnd(summary.reducedAmount)}</p>
+      {summary.overdueAmount > 0 && <p className="mt-1 text-rose-600">Quá hạn {formatVnd(summary.overdueAmount)}</p>}
+    </div>}
   </div>
   const cols = showCustomer ? 11 : 10
   return (
@@ -104,7 +114,7 @@ export default function DebtEntriesTable({ entries, loading, showCustomer = true
                 <td className="py-3 px-4">
                   <div className="font-mono font-semibold text-emerald-700">{e.entryNumber}</div>
                   <div className="text-xs text-slate-500">
-                    {label(DEBT_SOURCE_LABEL, e.sourceType)}
+                    {formatDay(e.createdAt)} · {label(DEBT_SOURCE_LABEL, e.sourceType)}
                     {e.orderNumber ? ` · ${e.orderNumber}` : ''}
                   </div>
                   {entryPlanText(e.interest) && <div className="text-xs font-medium text-slate-700">{entryPlanText(e.interest)}</div>}
