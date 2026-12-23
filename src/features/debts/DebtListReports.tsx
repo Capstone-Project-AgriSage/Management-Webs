@@ -23,10 +23,10 @@ export function DebtListReport({ title, unit, count, loading, error, amount, ove
     ]} />
 }
 
-export function ReceiptReport({ pending = false, sample = false, count, summary, loading, error }: {
-  pending?: boolean; sample?: boolean; count?: number; summary?: ReceiptSummary | null; loading: boolean; error?: boolean
+export function ReceiptReport({ pending = false, count, summary, loading, error }: {
+  pending?: boolean; count?: number; summary?: ReceiptSummary | null; loading: boolean; error?: boolean
 }) {
-  return <ListReportCards title={sample ? 'Tổng hợp phiếu mẫu' : pending ? 'Tổng hợp chuyển khoản chờ duyệt' : 'Tổng hợp lịch sử thu nợ'}
+  return <ListReportCards title={pending ? 'Tổng hợp chuyển khoản chờ duyệt' : 'Tổng hợp lịch sử thu nợ'}
     totalLabel="Tổng số phiếu" unit="phiếu" totalCount={count ?? null} loading={loading} error={error}
     metrics={[
       { label: pending ? 'Số tiền chờ duyệt' : 'Tổng giá trị phiếu', value: summary?.amount ?? null, kind: 'money', note: 'Toàn bộ kết quả theo bộ lọc' },

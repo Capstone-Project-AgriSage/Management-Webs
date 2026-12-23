@@ -40,6 +40,7 @@ async function makeSession(role = 'STORE_OWNER', permissions = READ_PERMISSIONS,
     if (path === '/api/catalog/categories') return json(categoryTree)
     if (path === '/api/customers/summary') return json({ count: 0, currentDebt: 0, overdueDebt: 0, creditPurchaseCount: 0 })
     if (path === '/api/debt-accounts/summary') return json({ count: 0, currentBalance: 0, overdueAmount: 0 })
+    if (path === '/api/debt-entries/summary') return json({ count: 0, originalAmount: 0, totalPaid: 0, reducedAmount: 0, outstandingAmount: 0, overdueAmount: 0 })
     if (path === '/api/suppliers') return json(paged([{ id: 'supplier-1', name: 'Nhà cung cấp kiểm thử', code: 'NCC-1', isActive: true }], 1, query))
     if (path === '/api/inventory/lots') return json(paged([lot], 73, query))
     if (path === '/api/inventory/stock-summary') return json(paged([{ storeProductId: lot.storeProductId, sku: lot.sku, productName: lot.productName, baseUnit: 'BOTTLE', onHandBaseQuantity: 10, reservedBaseQuantity: 2, availableBaseQuantity: 8, sellableAvailableBaseQuantity: 8, stockValue: 120000, minStockLevelBase: 2, isLowStock: false, nearestExpiryDate: lot.expiryDate, lotCount: 1 }], 1, query))
@@ -190,7 +191,7 @@ try {
     console.log('PASS Refund source/scope/status dropdowns preserve allowed backend states, reset stale status and remove the checkbox')
 
     await owner.check('/agent/debts')
-    await owner.page.getByRole('tab', { name: 'Theo khách hàng', exact: true }).click()
+    await owner.page.getByRole('tab', { name: 'Sổ nợ', exact: true }).click()
     assert.equal(await toolbar.getByRole('checkbox').count(), 0)
     request = owner.page.waitForRequest(request => new URL(request.url()).pathname === '/api/debt-accounts' && new URL(request.url()).searchParams.get('OverdueOnly') === 'true')
     await toolbar.getByRole('combobox', { name: 'Tình trạng quá hạn', exact: true }).selectOption('overdue')
@@ -202,7 +203,8 @@ try {
 
     const debtTabs = owner.page.getByRole('tablist')
     assert.equal(await debtTabs.evaluate(tabs => getComputedStyle(tabs).overflowY), 'visible', 'Debt tabs must not introduce a vertical scrollbar')
-    await debtTabs.getByRole('tab', { name: 'Khoản nợ', exact: true }).click()
+    await toolbar.getByRole('combobox', { name: 'Xem sổ nợ', exact: true }).selectOption('entries')
+    assert.equal(await toolbar.getByRole('combobox', { name: 'Còn nợ', exact: true }).inputValue(), 'owed')
     if (process.env.UI_SCREENSHOT_DIR) await debtTabs.screenshot({ path: join(process.env.UI_SCREENSHOT_DIR, 'corrected-debt-tabs.png') })
 
     await owner.check('/agent/payments')

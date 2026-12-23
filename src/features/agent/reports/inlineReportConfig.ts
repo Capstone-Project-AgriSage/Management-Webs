@@ -37,7 +37,7 @@ export const inlineReports = {
   },
   returns: {
     labels: ['Phiếu trả hoàn tất', 'Giá trị trả trong kỳ', 'Công nợ được giảm', 'Khoản cần hoàn trong kỳ'],
-    title: 'Tổng hợp trả hàng', period: true, note: 'Phiếu trả đã hoàn tất trong kỳ. Khoản cần hoàn là nghĩa vụ hoàn tiền của phiếu trả.',
+    title: 'Tổng hợp trả hàng', period: true, note: 'Phiếu trả đã hoàn tất trong kỳ, gồm cả hàng khách trả lại khi đổi hàng (xem ở mục Đổi hàng). Khoản cần hoàn là nghĩa vụ hoàn tiền của phiếu trả.',
     async load(period: Period, signal: AbortSignal): Promise<InlineReportResult> {
       const { totals } = await businessReportsApi.returns(period, signal)
       return { metrics: [count('Phiếu trả hoàn tất', totals.returnCount), money('Giá trị trả trong kỳ', totals.returnAmount), money('Công nợ được giảm', totals.debtAdjustmentAmount), money('Khoản cần hoàn trong kỳ', totals.refundAmount)] }
