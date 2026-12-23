@@ -1,3 +1,5 @@
+import { useAuth } from '@/context/AuthContext'
+import { todayIsoVn } from '@/utils/date'
 import PermissionAction from '@/components/auth/PermissionAction'
 import { useEffect, useState } from 'react'
 import { ApiError, describeError } from '@/api/client'
@@ -17,7 +19,7 @@ interface CreditPanelProps {
   onChanged: () => void
 }
 
-type Prompt = 'open' | 'limit' | 'activate' | 'suspend' | 'block' | 'eligibility'
+type Prompt = 'preference' | 'open' | 'limit' | 'activate' | 'suspend' | 'block' | 'eligibility'
 
 // The API's own words: a field's reason (e.g. the credit limit maximum) rather than the generic validation title.
 const errorText = (err: unknown, fallback: string) => describeError(err, fallback)
@@ -36,6 +38,8 @@ function Figure({ title, value, tone }: { title: string; value: string; tone?: '
 
 // FLOW_3 §4.3 — open the profile, change limit/tier (Operate, reason required), activate/suspend/block (Manage).
 export default function CreditPanel({ farmerProfileId, tiers, onChanged }: CreditPanelProps) {
+  const { currentRole } = useAuth()
+  const owner = currentRole === 'agent' || currentRole === 'admin'
   const { showToast } = useToast()
   const canManage = useCanManage(["CREDIT.ACTIVATE", "CREDIT.SUSPEND", "CREDIT.BLOCK"])
   const [credit, setCredit] = useState<CreditSummary | null>(null)
@@ -112,6 +116,29 @@ export default function CreditPanel({ farmerProfileId, tiers, onChanged }: Credi
               'Đã mở tín dụng',
             ),
         }
+      : prompt === 'preference' && credit && owner
+        ? {
+            title: 'Ưu đãi mua chịu',
+            description: 'Áp dụng cho đơn mới đến hết ngày đã chọn. Để trống cả ba mục ưu đãi để gỡ. Đơn đã chốt giữ điều khoản cũ.',
+            fields: [
+              { key: 'rate', label: 'Lãi trong kỳ (%/tháng)', type: 'number', min: '0', step: '0.01', max: '1.64', hint: 'Không vượt mức của hạng hoặc cửa hàng. Nhập 0 để miễn lãi trong kỳ.' },
+              { key: 'months', label: 'Chỉ cho trả góp theo kỳ hạn', type: 'select', options: [2, 3, 6, 9, 12].map(n => ({ value: String(n), label: n + ' tháng' })), hint: 'Chọn kỳ hạn cửa hàng cho phép. Để trống để dùng các kỳ hạn chung.' },
+              { key: 'until', label: 'Hiệu lực đến hết ngày', type: 'date', min: todayIsoVn() },
+              { key: 'reason', label: 'Lý do', type: 'textarea', required: true },
+            ],
+            initialValues: { rate: String(credit.preference?.monthlyRate ?? ''), months: String(credit.preference?.months ?? ''), until: credit.preference?.until ?? '' },
+            submitLabel: 'Lưu ưu đãi',
+            onSubmit: async v => {
+              if (Boolean(v.rate || v.months) !== Boolean(v.until)) {
+                showToast('Cần nhập ưu đãi và ngày hết hiệu lực cùng nhau.', 'error')
+                return
+              }
+              await run(() => customerCreditApi.changeLimit(farmerProfileId, {
+                creditLimit: credit.creditLimit, version: credit.version, reason: v.reason.trim(),
+                preference: { monthlyRate: v.rate ? Number(v.rate) : null, months: v.months ? Number(v.months) : null, until: v.until || null },
+              }), 'Đã cập nhật ưu đãi')
+            },
+          }
       : prompt === 'limit' && credit
         ? {
             title: 'Đổi hạn mức / hạng tín dụng',
@@ -200,6 +227,11 @@ export default function CreditPanel({ farmerProfileId, tiers, onChanged }: Credi
           </div>
 
           <div className="flex flex-wrap gap-2">
+            {owner && <PermissionAction codes={["CREDIT.UPDATE"]}>
+              <button type="button" className="px-3 py-1.5 rounded-lg border border-slate-200 text-sm font-medium hover:bg-slate-50" onClick={() => setPrompt('preference')}>
+                Ưu đãi mua chịu{credit.preference?.until && (credit.preference.until < todayIsoVn() ? ' · Đã hết hạn' : ' · Đến ' + formatDay(credit.preference.until))}
+              </button>
+            </PermissionAction>}
             <PermissionAction codes={["CREDIT.UPDATE"]}><button type="button" className="px-3 py-1.5 rounded-lg border border-slate-200 text-sm font-medium hover:bg-slate-50" onClick={() => setPrompt('limit')}>
               Đổi hạn mức / hạng
             </button></PermissionAction>
@@ -280,7 +312,7 @@ export default function CreditPanel({ farmerProfileId, tiers, onChanged }: Credi
         </>
       ) : null}
 
-      {promptSpec && prompt && <PermissionAction codes={[({ open: 'CREDIT.CREATE', limit: 'CREDIT.UPDATE', activate: 'CREDIT.ACTIVATE', suspend: 'CREDIT.SUSPEND', block: 'CREDIT.BLOCK', eligibility: 'CREDIT.CHECK' })[prompt]]}><PromptModal open loading={busy} onClose={() => setPrompt(null)} {...promptSpec} /></PermissionAction>}
+      {promptSpec && prompt && <PermissionAction codes={[({ preference: 'CREDIT.UPDATE', open: 'CREDIT.CREATE', limit: 'CREDIT.UPDATE', activate: 'CREDIT.ACTIVATE', suspend: 'CREDIT.SUSPEND', block: 'CREDIT.BLOCK', eligibility: 'CREDIT.CHECK' })[prompt]]}><PromptModal open loading={busy} onClose={() => setPrompt(null)} {...promptSpec} /></PermissionAction>}
     </div>
   )
 }

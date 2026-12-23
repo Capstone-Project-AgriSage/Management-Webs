@@ -5,7 +5,14 @@ import type { CustomerReference } from './customersApi'
 
 export type { CustomerReference }
 
+interface TierRestrictions {
+  months: number[] | null
+  staffExtensions: number | null
+  useStoreFreeMonths: boolean
+}
+
 export interface CreditTierResponse {
+  restrictions?: TierRestrictions
   id: string
   code: string
   name: string
@@ -29,6 +36,8 @@ export interface CreditTierInterestRates {
 }
 
 export interface CreditTierRequest {
+  restrictions?: TierRestrictions
+  reason?: string
   code: string
   name: string
   description?: string

@@ -206,7 +206,13 @@ export default function CreditConfigPage() {
     { key: 'name', label: 'Tên hạng', required: true },
     { key: 'defaultCreditLimit', label: 'Hạn mức mặc định (đ)', type: 'number', required: true, min: '0', step: '0.01', max: String(MAX_CREDIT_LIMIT), check: creditLimitProblem, preview: creditLimitPreview, hint: `Tối đa ${formatVnd(MAX_CREDIT_LIMIT)}.` },
     { key: 'defaultPaymentTermDays', label: 'Thời hạn nợ (ngày)', type: 'number', required: true, min: '0', max: String(MAX_TERM_DAYS), check: termDaysProblem, hint: 'Dùng cho đơn mua chịu không chọn cách trả; đơn có cách trả tính hạn theo cách đã chọn.' },
-    { key: 'interestFreeMonths', label: 'Số tháng đầu miễn lãi', type: 'select', required: true, options: [0, 1, 2, 3].map((n) => ({ value: String(n), label: `${n} tháng` })), hint: 'Đơn đã đặt giữ số tháng lúc đặt.' },
+    { key: 'months', label: 'Kỳ hạn trả góp (tháng)', placeholder: '2,3,6,9,12', hint: 'Để trống để dùng chính sách cửa hàng. Chỉ áp dụng kỳ hạn có ở cả hai chính sách.', check: value => {
+      const terms = value.split(',').map(s => Number(s.trim()))
+      return value.trim() && (terms.some(n => ![2, 3, 6, 9, 12].includes(n)) || new Set(terms).size !== terms.length) ? 'Nhập các kỳ hạn khác nhau, cách nhau bằng dấu phẩy.' : null
+    } },
+    { key: 'extensions', label: 'Số lần nhân viên được gia hạn', type: 'number', min: '0', step: '1', hint: 'Để trống theo cửa hàng. Nếu nhập, áp dụng giới hạn thấp hơn.' },
+    { key: 'reason', label: 'Lý do thiết lập chính sách', required: true },
+    { key: 'interestFreeMonths', label: 'Số tháng đầu miễn lãi', type: 'select', required: true, options: [{ value: 'store', label: 'Theo cửa hàng' }, ...[0, 1, 2, 3].map((n) => ({ value: String(n), label: `${n} tháng` }))], hint: 'Đơn đã đặt giữ số tháng lúc đặt.' },
     { key: 'monthlyInterestRate', label: 'Lãi trong kỳ riêng (%/tháng)', type: 'number', min: '0', max: String(MAX_MONTHLY_RATE), step: '0.01', placeholder: 'Theo cửa hàng', check: rateProblem, hint: 'Bỏ trống = theo mức của cửa hàng. Nhập 0 = khách hạng này không bị tính lãi trong kỳ.' },
     { key: 'overdueMonthlyRate', label: 'Lãi trả trễ riêng (%/tháng)', type: 'number', min: '0', max: String(MAX_MONTHLY_RATE), step: '0.01', placeholder: 'Theo cửa hàng', check: rateProblem, hint: 'Bỏ trống = theo mức của cửa hàng. Nhập 0 = không tính lãi trả trễ.' },
     { key: 'description', label: 'Mô tả', type: 'textarea' },
@@ -274,7 +280,13 @@ export default function CreditConfigPage() {
               () =>
                 creditTiersApi.createCreditTier({
                   code: v.code.trim(),
-                  interestFreeMonths: Number(v.interestFreeMonths),
+                  reason: v.reason.trim(),
+                  restrictions: {
+                    months: v.months?.trim() ? v.months.split(',').map(Number) : null,
+                    staffExtensions: v.extensions ? Number(v.extensions) : null,
+                    useStoreFreeMonths: v.interestFreeMonths === 'store',
+                  },
+                  interestFreeMonths: v.interestFreeMonths === 'store' ? 1 : Number(v.interestFreeMonths),
                   interestRates: tierRates(v),
                   name: v.name.trim(),
                   description: v.description || undefined,
@@ -294,7 +306,9 @@ export default function CreditConfigPage() {
             defaultCreditLimit: String(prompt.tier.defaultCreditLimit),
             defaultPaymentTermDays: String(prompt.tier.defaultPaymentTermDays),
             description: prompt.tier.description ?? '',
-            interestFreeMonths: String(prompt.tier.interestFreeMonths ?? 1),
+            months: prompt.tier.restrictions?.months?.join(',') ?? '',
+            extensions: String(prompt.tier.restrictions?.staffExtensions ?? ''),
+            interestFreeMonths: prompt.tier.restrictions?.useStoreFreeMonths ? 'store' : String(prompt.tier.interestFreeMonths ?? 1),
             monthlyInterestRate: prompt.tier.monthlyInterestRate == null ? '' : String(prompt.tier.monthlyInterestRate),
             overdueMonthlyRate: prompt.tier.overdueMonthlyRate == null ? '' : String(prompt.tier.overdueMonthlyRate),
           },
@@ -303,7 +317,13 @@ export default function CreditConfigPage() {
             run(
               () =>
                 creditTiersApi.updateCreditTier(prompt.tier.id, {
-                  interestFreeMonths: Number(v.interestFreeMonths),
+                  reason: v.reason.trim(),
+                  restrictions: {
+                    months: v.months?.trim() ? v.months.split(',').map(Number) : null,
+                    staffExtensions: v.extensions ? Number(v.extensions) : null,
+                    useStoreFreeMonths: v.interestFreeMonths === 'store',
+                  },
+                  interestFreeMonths: v.interestFreeMonths === 'store' ? 1 : Number(v.interestFreeMonths),
                   interestRates: tierRates(v),
                   name: v.name.trim(),
                   description: v.description || undefined,
@@ -428,7 +448,7 @@ export default function CreditConfigPage() {
                       </td>
                       <td className="p-3 text-sm text-right font-medium text-primary tabular-nums">{formatVnd(t.defaultCreditLimit)}</td>
                       <td className="p-3 text-sm text-center">{t.defaultPaymentTermDays} ngày</td>
-                      <td className="p-3 text-sm text-center">{t.interestFreeMonths ?? 1} tháng</td>
+                      <td className="p-3 text-sm text-center">{t.restrictions?.useStoreFreeMonths ? 'Theo cửa hàng' : `${t.interestFreeMonths ?? 1} tháng`}</td>
                       <td className="p-3 text-sm text-center">{rateLabel(t.monthlyInterestRate)} / {rateLabel(t.overdueMonthlyRate)}</td>
                       <td className="p-3 text-sm text-center tabular-nums">{t.profileCount}</td>
                       <td className="p-3 text-sm">{t.groups?.length ? t.groups.map((g) => g.name).join(', ') : <span className="text-on-surface-variant">--</span>}</td>

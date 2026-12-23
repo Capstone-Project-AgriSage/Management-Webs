@@ -69,6 +69,18 @@ try {
   await page.getByRole('button', { name: `Thao tác khách hàng ${customer.fullName}` }).click()
   await page.getByRole('menuitem', { name: 'Xem chi tiết' }).click()
   await page.getByRole('tab', { name: 'Tín dụng' }).click()
+  await page.getByRole('button', { name: 'Ưu đãi mua chịu' }).click()
+  const preference = page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: 'Ưu đãi mua chịu' }) })
+  await preference.getByLabel(/Lãi trong kỳ/).fill('0')
+  await preference.getByLabel(/Lý do/).fill('Hỗ trợ mùa vụ')
+  await preference.getByRole('button', { name: 'Lưu ưu đãi' }).click()
+  assert.equal(state.writes.length, 0)
+  await preference.getByLabel(/Hiệu lực đến/).fill('2099-01-01')
+  await preference.getByRole('button', { name: 'Lưu ưu đãi' }).click()
+  await preference.waitFor({ state: 'hidden' })
+  assert.deepEqual(state.writes.pop(), { method: 'PUT', path: `/api/customers/${FARMER}/credit/limit`, body: {
+    creditLimit: 20000000, version: 1, reason: 'Hỗ trợ mùa vụ', preference: { monthlyRate: 0, months: null, until: '2099-01-01' },
+  } })
   const openLimit = async () => {
     await page.getByRole('button', { name: 'Đổi hạn mức / hạng' }).click()
     const dialog = page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: 'Đổi hạn mức / hạng tín dụng' }) })
@@ -118,6 +130,8 @@ try {
   await tiers.page.getByRole('button', { name: 'Thêm hạng' }).click()
   const tierDialog = tiers.page.getByRole('dialog').filter({ has: tiers.page.getByRole('heading', { name: 'Thêm hạng tín dụng' }) })
   await tierDialog.getByLabel(/Mã hạng/).fill('LOYAL')
+  await tierDialog.getByLabel(/Lý do thiết lập/).fill('Test chính sách hạng')
+  await tierDialog.getByLabel(/Kỳ hạn trả góp/).fill('3,6')
   await tierDialog.getByLabel(/Tên hạng/).fill('Khách quen')
   await tierDialog.getByLabel(/Thời hạn nợ/).fill('60')
   const defaultLimit = tierDialog.getByLabel(/Hạn mức mặc định/)
@@ -130,6 +144,7 @@ try {
   for (let waited = 0; !tiers.state.writes.length && waited < 5000; waited += 100) await tiers.page.waitForTimeout(100)
   assert.equal(tiers.state.writes.at(-1)?.path, '/api/credit-tiers')
   assert.equal(tiers.state.writes.at(-1)?.body.defaultCreditLimit, 30000000)
+  assert.deepEqual(tiers.state.writes.at(-1).body.restrictions.months, [3, 6])
   pass("A tier's default limit is held to the same maximum")
   await tiers.context.close()
 } catch (error) {

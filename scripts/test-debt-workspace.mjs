@@ -251,6 +251,7 @@ try {
   await page.getByText('Số ngày nguyên từ 0 đến 365.', { exact: true }).waitFor()
   assert.equal(state.writes.length, beforeInvalid)
   await grace.fill('12')
+  await page.locator('#policy-reason').fill('Cập nhật kỳ hạn')
   await page.getByRole('button', { name: 'Lưu thay đổi', exact: true }).click()
   await page.getByText('Đã lưu chính sách công nợ', { exact: true }).waitFor()
   assert.equal(state.policy.defaultGraceDays, 12)
@@ -269,6 +270,7 @@ try {
   await page.locator('summary').filter({ hasText: 'Nhắc nợ và xử lý quá hạn' }).click()
   await page.getByRole('button', { name: 'Lưu thay đổi', exact: true }).click()
   await page.getByText('Để trống để không áp dụng, hoặc nhập từ 1 đến 365 ngày.', { exact: true }).waitFor()
+  await page.locator('#policy-reason').fill('Cập nhật cảnh báo')
   await creditWarning.fill('15')
   await page.getByRole('button', { name: 'Lưu thay đổi', exact: true }).click()
   await page.waitForFunction(() => [...document.querySelectorAll('button')].some(b => b.textContent === 'Lưu thay đổi' && b.disabled))
@@ -281,6 +283,7 @@ try {
   assert.equal(await extension.inputValue(), '15')
   state.conflictNext = true
   await extension.fill('25')
+  await page.locator('#policy-reason').fill('Kiểm tra xung đột phiên bản')
   await page.getByRole('button', { name: 'Lưu thay đổi', exact: true }).click()
   await page.getByText('Chính sách vừa được người khác sửa. Đã tải lại bản mới, hãy kiểm tra rồi lưu lại.', { exact: true }).waitFor()
   await page.waitForFunction(() => document.querySelector('#policy-maxExtensionDaysPerRollover').value === '15')

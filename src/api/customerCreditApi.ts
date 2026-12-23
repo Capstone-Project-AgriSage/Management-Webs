@@ -6,7 +6,14 @@ import type { DueRule, SeasonRef } from './debtApi'
 
 export type CreditProfileStatus = 'ACTIVE' | 'SUSPENDED' | 'BLOCKED' | string
 
+export interface CreditPreference {
+  monthlyRate: number | null
+  months: number | null
+  until: string | null
+}
+
 export interface CreditSummary {
+  preference?: CreditPreference | null
   profileId: string
   farmerProfileId: string
   status: CreditProfileStatus
@@ -16,7 +23,7 @@ export interface CreditSummary {
   paymentTermDays: number | null
   outstandingReceivable: number
   reservedCredit: number
-  /** limit − outstanding − reserved; may be negative. */
+  /** Remaining credit after principal and reservations, floored at zero. */
   availableCredit: number
   approvedBy: string
   approvedAt: string
@@ -83,7 +90,7 @@ export const customerCreditApi = {
     api<CreditSummary>(base(id), { method: 'POST', body: JSON.stringify(data) }),
 
   /** Rule 22: a reason is required; a limit below current exposure is allowed. */
-  changeLimit: (id: string, data: { creditLimit: number; reason: string; creditTierId?: string | null }) =>
+  changeLimit: (id: string, data: { creditLimit: number; reason: string; creditTierId?: string | null; version?: number; preference?: CreditPreference }) =>
     api<CreditSummary>(`${base(id)}/limit`, { method: 'PUT', body: JSON.stringify(data) }),
 
   /** Manage only; reason required. */

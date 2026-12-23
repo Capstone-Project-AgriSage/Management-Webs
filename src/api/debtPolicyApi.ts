@@ -17,6 +17,7 @@ export interface DebtPolicy {
   monthlyInterestRate: number
   overdueMonthlyRate: number
   /** New credit is refused once a debt is more than this many days overdue (0 = from the first day); the owner may allow one order. */
+  defaultFreeMonths?: number
   cutoffDay: number
   minimumPrincipal: number
   allowedMonths: number[]

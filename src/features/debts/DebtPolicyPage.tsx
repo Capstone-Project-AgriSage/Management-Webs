@@ -31,6 +31,7 @@ interface Values {
   creditSuspensionWarningDays: string
   monthlyInterestRate: string
   overdueMonthlyRate: string
+  defaultFreeMonths: string
   cutoffDay: string
   minimumPrincipal: string
   allowedMonths: string
@@ -55,6 +56,7 @@ const toValues = (p: DebtPolicy): Values => ({
   creditSuspensionWarningDays: p.creditSuspensionWarningDays == null ? '' : String(p.creditSuspensionWarningDays),
   monthlyInterestRate: String(p.monthlyInterestRate ?? 0),
   overdueMonthlyRate: String(p.overdueMonthlyRate ?? 0),
+  defaultFreeMonths: String(p.defaultFreeMonths ?? 1),
   cutoffDay: String(p.cutoffDay),
   minimumPrincipal: String(p.minimumPrincipal),
   allowedMonths: p.allowedMonths.join(','),
@@ -107,6 +109,8 @@ function validatePolicy(v: Values): Partial<Record<keyof Values, string>> {
       errors[key] = 'Tổng thời hạn phải đủ cho kỳ hạn dài nhất đã chọn.'
     }
   }
+  const free = whole(v.defaultFreeMonths)
+  if (free === null || free < 0 || free > 3) errors.defaultFreeMonths = 'Nhập từ 0 đến 3 tháng.'
   const cutoff = whole(v.cutoffDay)
   if (!cutoff || cutoff < 1 || cutoff > 31) errors.cutoffDay = 'Chọn ngày từ 1 đến 31.'
   const minimum = whole(v.minimumPrincipal)
@@ -166,6 +170,11 @@ export function DebtPolicyPanel({ popup }: { popup?: { open: boolean; onClose: (
       field?.focus()
       return
     }
+    if (!values.reason.trim()) {
+      showToast('Nhập lý do thay đổi chính sách.', 'error')
+      document.getElementById('policy-reason')?.focus()
+      return
+    }
     setSaving(true)
     try {
       const saved = await debtPolicyApi.update({
@@ -180,6 +189,7 @@ export function DebtPolicyPanel({ popup }: { popup?: { open: boolean; onClose: (
         creditSuspensionWarningDays: values.creditSuspensionWarningDays.trim() === '' ? null : Number(values.creditSuspensionWarningDays),
         monthlyInterestRate: Number(values.monthlyInterestRate),
         overdueMonthlyRate: Number(values.overdueMonthlyRate),
+        defaultFreeMonths: Number(values.defaultFreeMonths),
         cutoffDay: Number(values.cutoffDay),
         minimumPrincipal: Number(values.minimumPrincipal),
         installmentLimits: {
@@ -313,6 +323,7 @@ export function DebtPolicyPanel({ popup }: { popup?: { open: boolean; onClose: (
             {field('maxTotalMonths', 'Tổng thời hạn trả góp', 'Bao gồm cả thời gian giãn.', 'tháng')}
           </>, 3)}
           {section(Percent, 'Lãi mua chịu', 'Mức mới chỉ áp dụng cho đơn đặt sau khi lưu; khoản nợ đang có giữ mức cũ.', <>
+            {field('defaultFreeMonths', 'Miễn lãi mặc định', 'Áp dụng khi hạng dùng số tháng miễn lãi của cửa hàng.', 'tháng')}
             {field('monthlyInterestRate', 'Lãi trong kỳ mỗi tháng', 'Trả góp và trả cuối vụ, sau các tháng miễn lãi. Trả cuối tháng không lãi.', '%')}
             {field('overdueMonthlyRate', 'Lãi trả trễ mỗi tháng', 'Tính theo số ngày trễ trên phần gốc trễ.', '%')}
           </>)}
@@ -321,7 +332,7 @@ export function DebtPolicyPanel({ popup }: { popup?: { open: boolean; onClose: (
             {rule('Điều chỉnh hạn mức', 'Chủ cửa hàng phê duyệt')}
           </>)}
           {canManage && <div className="flex flex-wrap items-end gap-3 border-t border-slate-200 py-4">
-            <div className="min-w-0 flex-1 space-y-1"><label htmlFor="policy-reason" className="text-xs font-medium text-slate-600">Lý do thay đổi (không bắt buộc)</label><input id="policy-reason" type="text" maxLength={1000} value={values.reason} disabled={saving} onChange={e => set('reason', e.target.value)} className={`${input} border-slate-200`} /></div>
+            <div className="min-w-0 flex-1 space-y-1"><label htmlFor="policy-reason" className="text-xs font-medium text-slate-600">Lý do thay đổi (bắt buộc)</label><input id="policy-reason" type="text" maxLength={1000} value={values.reason} disabled={saving} onChange={e => set('reason', e.target.value)} className={`${input} border-slate-200`} /></div>
             <button type="button" disabled={!dirty || saving} onClick={() => { setValues(toValues(policy)); setTouched(false) }} className="h-10 rounded-lg border border-slate-200 px-3 text-sm text-slate-600 hover:bg-slate-50 disabled:opacity-50">Hoàn tác</button>
           </div>}
           {has('AUDIT.READ') && <DebtPolicyHistory revision={policy.version} />}

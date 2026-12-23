@@ -45,6 +45,7 @@ export const actionLabels: Record<string, string> = {
   DEBT_PAYMENT_COLLECTED: 'Thu tiền công nợ', CREDIT_LIMIT_CHANGED: 'Thay đổi hạn mức tín dụng',
   CREDIT_PROFILE_SUSPENDED: 'Tạm ngừng tín dụng', CREDIT_PROFILE_UPDATED: 'Cập nhật hồ sơ tín dụng',
   CREDIT_PROFILE_CREATED: 'Tạo hồ sơ tín dụng', CREDIT_TIER_CREATED: 'Thêm hạn mức tín dụng',
+  CREDIT_PREFERENCE_CHANGED: 'Đổi ưu đãi mua chịu của khách',
   CREDIT_TIER_UPDATED: 'Cập nhật hạn mức tín dụng', CUSTOMER_GROUP_CHANGED: 'Đổi nhóm khách hàng',
   CUSTOMER_CREDIT_CREATED: 'Tạo hồ sơ tín dụng khách hàng', CUSTOMER_CREDIT_LIMIT_CHANGED: 'Đổi hạn mức tín dụng khách hàng',
   CUSTOMER_CREDIT_STATUS_CHANGED: 'Đổi trạng thái tín dụng khách hàng', CUSTOMER_GROUP_ASSIGNED: 'Gán nhóm khách hàng',
@@ -166,6 +167,9 @@ const fieldLabels: Record<string, string> = {
   maxAddedMonths: 'Tổng tháng giãn tối đa', maxTotalMonths: 'Tổng thời hạn trả góp (tháng)',
   exceedsTotalExtension: 'Vượt tổng thời gian gia hạn', monthlyInterestRate: 'Lãi trong hạn (%/tháng)',
   overdueMonthlyRate: 'Lãi trễ hạn (%/tháng)', overdueCreditBlockDays: 'Chặn mua chịu khi quá hạn trên (ngày)',
+  preferredMonthlyRate: 'Lãi ưu đãi (%/tháng)', preferredMonths: 'Kỳ hạn trả góp riêng', preferenceUntil: 'Ngày hết ưu đãi',
+  defaultFreeMonths: 'Số tháng miễn lãi mặc định', allowedInstallments: 'Kỳ hạn trả góp theo hạng',
+  staffExtensionLimit: 'Số lần nhân viên được gia hạn theo hạng', useStoreFreeMonths: 'Dùng số tháng miễn lãi của cửa hàng',
   interestFreeMonths: 'Số tháng miễn lãi', defaultCreditLimit: 'Hạn mức mặc định',
   defaultPaymentTermDays: 'Kỳ hạn trả mặc định (ngày)', startDate: 'Ngày bắt đầu',
 }
