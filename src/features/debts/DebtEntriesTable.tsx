@@ -22,6 +22,8 @@ interface DebtEntriesTableProps {
   extensionRequests?: Record<string, DebtExtensionRequest>
   /** A2: totals of every entry the filters select, shown as the "Tổng theo bộ lọc" row. */
   summary?: DebtEntryListSummary | null
+  /** The list is limited to debts still owed, so an empty list says how to see the settled ones. */
+  owedOnly?: boolean
   onOpen: (entry: DebtEntryListItem) => void
 }
 
@@ -50,10 +52,11 @@ function ExtensionTag({ request }: { request?: DebtExtensionRequest }) {
   )
 }
 
-export default function DebtEntriesTable({ entries, loading, showCustomer = true, showLastFollowUp = false, compact = false, extensionRequests, summary, onOpen }: DebtEntriesTableProps) {
+export default function DebtEntriesTable({ entries, loading, showCustomer = true, showLastFollowUp = false, compact = false, extensionRequests, summary, owedOnly = false, onOpen }: DebtEntriesTableProps) {
+  const emptyMessage = owedOnly ? 'Không có khoản còn nợ nào phù hợp. Chọn “Tất cả khoản nợ” để xem cả khoản đã trả.' : 'Không có khoản nợ nào.'
   if (compact) return <div className="debt-entries-list px-4">
     {loading && !entries.length ? <p role="status" className="py-6 text-center text-sm text-slate-500">Đang tải khoản nợ…</p>
-      : !entries.length ? <p className="py-6 text-center text-sm text-slate-500">Không có khoản nợ nào.</p>
+      : !entries.length ? <p className="py-6 text-center text-sm text-slate-500">{emptyMessage}</p>
       : <ul className="divide-y divide-slate-100" aria-label="Khoản nợ của khách hàng">{entries.map(entry => <li key={entry.id} className="py-3">
         {showCustomer && <div className="mb-2 text-sm font-semibold">
           {entry.fullName ?? '—'} <span className="text-xs font-normal text-slate-500">{entry.phoneNumber}</span>
@@ -107,7 +110,7 @@ export default function DebtEntriesTable({ entries, loading, showCustomer = true
           {loading && entries.length === 0 ? (
             <EmptyTableRow colSpan={cols} message="Đang tải dữ liệu..." />
           ) : entries.length === 0 ? (
-            <EmptyTableRow colSpan={cols} message="Không có khoản nợ nào." />
+            <EmptyTableRow colSpan={cols} message={emptyMessage} />
           ) : (
             entries.map((e) => (
               <tr key={e.id} className="hover:bg-slate-50 cursor-pointer" onClick={() => onOpen(e)}>

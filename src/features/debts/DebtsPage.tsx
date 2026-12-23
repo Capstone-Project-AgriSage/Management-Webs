@@ -29,7 +29,6 @@ import { formatVnd } from '@/utils/money';
 import { DUE_STATE_OPTIONS, DEBT_ENTRY_STATUS_LABEL, PAYMENT_METHOD_LABEL, formatDay, label, useCanManage, useRoleBase } from '@/utils/creditLabels';
 import DebtWorkList from './DebtWorkList'
 import StatusBadge from '@/components/ui/StatusBadge'
-import SampleTransfers from './SampleTransfers'
 import DebtEntriesTable from './DebtEntriesTable'
 import { usePendingExtensions } from './usePendingExtensions'
 import { useDisputedEntries } from './useDisputedEntries'
@@ -109,11 +108,9 @@ export default function DebtsPage() {
     else { params.delete('policy'); if (params.get('tab') === 'policy') params.delete('tab') }
     return params
   })
-  const [preview, setPreview] = useState(false)
   const [transferSummary, setTransferSummary] = useState<ReceiptSummary | null>(null)
   const isListTab = tab === 'accounts' || tab === 'entries' || tab === 'transfers'
   const setTab = (next: Tab, work?: 'extension' | 'dispute') => {
-    setPreview(false)
     setPage(1)
     setSearchParams(previous => {
       const params = new URLSearchParams(previous)
@@ -136,7 +133,8 @@ export default function DebtsPage() {
   const [search, setSearch] = useState('')
   const [debounced, setDebounced] = useState('')
   const [overdueOnly, setOverdueOnly] = useState(false)
-  const [owedOnly, setOwedOnly] = useState(false)
+  // The debt list opens on what is still owed; paid and cancelled debts are one choice away.
+  const [owedOnly, setOwedOnly] = useState(true)
   const [confirmedRange, setConfirmedRange] = useState<ConfirmedRange | null>(null)
   const [expanded, setExpanded] = useState(false)
   const [entryStatus, setEntryStatus] = useState('')
@@ -244,11 +242,12 @@ export default function DebtsPage() {
 
   useEffect(() => setPage(1), [tab, debounced, fromDate, toDate, overdueOnly, owedOnly, entryStatus, entrySort, originSeason, collectionSeason, dueState, rolledOverOnly, needsDecision])
 
-  const clearFilters = () => { setFromDate(''); setToDate(''); setExpanded(false); setSearch(''); setDebounced(''); setOverdueOnly(false); setOwedOnly(false); setEntryStatus(''); setEntrySort('due'); setOriginSeason(''); setCollectionSeason(''); setDueState(''); setRolledOverOnly(false); setNeedsDecision(false); setPage(1) }
+  const clearFilters = () => { setFromDate(''); setToDate(''); setExpanded(false); setSearch(''); setDebounced(''); setOverdueOnly(false); setOwedOnly(true); setEntryStatus(''); setEntrySort('due'); setOriginSeason(''); setCollectionSeason(''); setDueState(''); setRolledOverOnly(false); setNeedsDecision(false); setPage(1) }
 
   // A4: every figure of the overview opens the list behind it, with only that filter on, so the list's total is the figure.
   const showFigure = (target: DebtFigureTarget) => {
     clearFilters()
+    setOwedOnly(false)
     if (target === 'customers') { setTab('accounts'); return }
     if (target === 'collectedToday' || target === 'collectedMonth') {
       const today = todayIsoVn()
@@ -371,7 +370,7 @@ export default function DebtsPage() {
       </>}
       {(tab === 'review' || tab === 'schedule') && <DebtWorkList schedule={tab === 'schedule'} revision={historyRevision}
         onOpen={setSelectedEntryId} onCustomer={(id, history) => navigate(`${base}/debts/${id}?${searchParams}${history ? '&detail=followUps' : ''}`)} />}
-      {tab === 'transfers' && preview ? <SampleTransfers onExit={() => setPreview(false)} /> : isListTab && <div className="space-y-3">
+      {isListTab && <div className="space-y-3">
         {tab === 'transfers'
           ? <ReceiptReport pending count={paged?.totalCount} summary={transferSummary} loading={loading || search.trim() !== debounced} error={listError} />
           : <DebtListReport title={tab === 'accounts' ? 'Tổng hợp công nợ khách hàng' : 'Tổng hợp khoản nợ'}
@@ -381,7 +380,7 @@ export default function DebtsPage() {
         <ListToolbar search={{ value: search, onChange: value => { setSearch(value.slice(0, 100)); setPage(1) }, placeholder: tab === 'entries' ? 'Tìm tên, SĐT, mã khoản nợ, mã đơn...' : tab === 'transfers' ? 'Tìm mã phiếu...' : 'Tìm tên hoặc số điện thoại...' }} onClear={clearFilters} layout="compact"
           footer={tab === 'entries' && expanded && <div id="debt-more">
               <div className="mb-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                <FilterSelect label="Trạng thái khoản nợ" value={entryStatus} onChange={value => { setEntryStatus(value); setPage(1) }} options={[{ value: '', label: 'Mọi trạng thái' }, ...Object.entries(DEBT_ENTRY_STATUS_LABEL).map(([value, text]) => ({ value, label: text }))]} />
+                <FilterSelect label="Trạng thái khoản nợ" value={entryStatus} onChange={value => { setEntryStatus(value); if (value === 'PAID' || value === 'CANCELLED') { setOwedOnly(false); setOverdueOnly(false) } setPage(1) }} options={[{ value: '', label: 'Mọi trạng thái' }, ...Object.entries(DEBT_ENTRY_STATUS_LABEL).map(([value, text]) => ({ value, label: text }))]} />
                 <FilterSelect label="Vụ phát sinh" value={originSeason} onChange={setOriginSeason} options={[{ value: '', label: 'Mọi vụ' }, ...seasons.map(season => ({ value: season.id, label: season.name }))]} />
                 <FilterSelect label="Vụ đang thu" value={collectionSeason} onChange={setCollectionSeason} options={[{ value: '', label: 'Mọi vụ' }, ...seasons.map(season => ({ value: season.id, label: season.name })), { value: NO_SEASON, label: 'Ngoài vụ mùa' }]} />
                 <FilterSelect label="Hạn trả" value={dueState} onChange={setDueState} options={[{ value: '', label: 'Mọi tình trạng' }, ...DUE_STATE_OPTIONS]} />
@@ -390,7 +389,7 @@ export default function DebtsPage() {
                 {dateFilters('Hạn trả')}
               </div>
             </div>}
-          actions={tab === 'transfers' ? <button type="button" className="text-sm font-medium text-emerald-800 hover:bg-emerald-50" onClick={() => setPreview(true)}>Xem dữ liệu mẫu</button> : tab === 'entries' && <button type="button" aria-expanded={expanded} aria-controls="debt-more" onClick={() => setExpanded(!expanded)}
+          actions={tab === 'entries' && <button type="button" aria-expanded={expanded} aria-controls="debt-more" onClick={() => setExpanded(!expanded)}
             className="inline-flex items-center gap-2 border border-emerald-200 bg-emerald-50 text-sm font-medium text-emerald-800 hover:bg-emerald-100">
             <SlidersHorizontal size={16} />{expanded ? 'Thu gọn' : 'Lọc thêm'}{extraCount > 0 && ` (${extraCount})`}
           </button>}>
@@ -455,7 +454,7 @@ export default function DebtsPage() {
 
         {tab === 'entries' && (
           <>
-            <DebtEntriesTable compact={compact} entries={entries?.items ?? []} loading={loading} showLastFollowUp={needsDecision} extensionRequests={extensionRequests} summary={entrySummary} onOpen={(e) => setSelectedEntryId(e.id)} />
+            <DebtEntriesTable compact={compact} entries={entries?.items ?? []} loading={loading} showLastFollowUp={needsDecision} extensionRequests={extensionRequests} summary={entrySummary} owedOnly={owedOnly && !overdueOnly} onOpen={(e) => setSelectedEntryId(e.id)} />
           </>
         )}
 
