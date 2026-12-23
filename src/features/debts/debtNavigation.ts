@@ -6,6 +6,7 @@ export const debtTabs = [
   { id: 'schedule', label: 'Lịch thu nợ', permissions: ['DEBT.READ'] },
   { id: 'transfers', label: 'Chuyển khoản chờ duyệt', permissions: ['PAYMENTS.READ'] },
   { id: 'history', label: 'Lịch sử thu nợ', permissions: ['PAYMENTS.READ'] },
+  { id: 'reports', label: 'Báo cáo', permissions: ['REPORTS.READ'] },
   { id: 'policy', label: 'Chính sách công nợ', permissions: ['DEBT_POLICY.READ'] },
 ] as const
 
@@ -19,4 +20,5 @@ export const debtSections = [
   { id: 'accounts', label: 'Sổ nợ', views: ['accounts', 'entries'] },
   { id: 'review', label: 'Theo dõi', views: ['review', 'schedule'] },
   { id: 'transfers', label: 'Thu nợ', views: ['transfers', 'history'] },
+  { id: 'reports', label: 'Báo cáo', views: ['reports'] },
 ] as const satisfies readonly { id: DebtTab; label: string; views: readonly DebtTab[] }[]

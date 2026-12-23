@@ -1,0 +1,7 @@
+@media (max-width: 639px) {
+  .modal-panel table.cash-allocation-preview :is(th, td) {
+    padding: 8px 3px;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+}

@@ -265,7 +265,14 @@ export default function DebtEntryModal({ entryId, onClose, onChanged }: DebtEntr
               Giá trị giao {formatVnd(entry.fulfillmentValue)}, đã trừ tiền trả trước {formatVnd(entry.prepaymentAppliedAmount)}.
             </p>
           )}
-        </div>} bodyClassName="space-y-4">{!closed && (
+        </div>} bodyClassName="space-y-4">
+          {entry.sourceType === 'MANUAL_ADJUSTMENT' && <section className="space-y-2 rounded-lg border border-slate-200 p-3 text-sm">
+            <p className="font-semibold">{entry.isOpeningDebt ? 'Nợ cũ chuyển sang' : 'Khoản ghi nợ thủ công'}</p>
+            <p>Ngày phát sinh: {entry.incurredOn ? formatDay(entry.incurredOn) : 'Chưa được ghi nhận'}</p>
+            <p>{entry.interestStartsOn ? `Tính lãi ${entry.manualMonthlyInterestRate ?? ''}%/tháng từ ${formatDay(entry.interestStartsOn)}; không cộng lãi quá hạn.` : 'Không tính lãi'}</p>
+            {entry.proofFileUrl && <a href={entry.proofFileUrl} target="_blank" rel="noreferrer" className="block text-emerald-700 underline">Xem chứng từ<img src={entry.proofFileUrl} alt="Chứng từ ghi nợ" className="mt-2 max-h-48 rounded border object-contain" /></a>}
+          </section>}
+          {!closed && (
           <div className="px-5 py-3 border-b border-slate-100 flex flex-wrap gap-2">
             {!disputed && (
               <PermissionAction codes={["DEBT.DISPUTE"]}><button type="button" className={`${btn} border-amber-300 text-amber-800 hover:bg-amber-50`} onClick={() => setAction('dispute')}>

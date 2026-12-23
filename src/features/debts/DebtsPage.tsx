@@ -6,12 +6,11 @@ import ListToolbar from '@/components/ui/ListToolbar'
 import DateFilter from '@/components/ui/DateFilter'
 import FilterSelect from '@/components/ui/FilterSelect'
 import { LIST_PAGE_SIZE } from '@/utils/pagination';
-import BusinessReportCards from '@/features/agent/reports/BusinessReportCards'
 import PermissionAction from '@/components/auth/PermissionAction'
 import { usePermission } from '@/context/PermissionContext';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { ArrowRight, BarChart3, ChevronDown, RefreshCw, Settings, SlidersHorizontal } from 'lucide-react';
+import { ArrowRight, RefreshCw, Settings, SlidersHorizontal, X } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext'
 import { usePageHeader } from '@/context/PageHeaderContext';
 import { useToast } from '@/context/ToastContext';
@@ -26,7 +25,7 @@ import EmptyTableRow from '@/components/ui/EmptyTableRow'
 import ServerPagination from '@/components/ui/ServerPagination'
 import PromptModal from '@/components/ui/PromptModal'
 import { formatVnd } from '@/utils/money';
-import { DUE_STATE_OPTIONS, DEBT_ENTRY_STATUS_LABEL, PAYMENT_METHOD_LABEL, formatDay, label, useCanManage, useRoleBase } from '@/utils/creditLabels';
+import { DEBT_ENTRY_STATUS_LABEL, PAYMENT_METHOD_LABEL, formatDay, label, useCanManage, useRoleBase } from '@/utils/creditLabels';
 import DebtWorkList from './DebtWorkList'
 import StatusBadge from '@/components/ui/StatusBadge'
 import DebtEntriesTable from './DebtEntriesTable'
@@ -43,7 +42,7 @@ import PaymentsLedger, { type ConfirmedRange } from '@/features/payments/Payment
 import { todayIsoVn, vnDateTime } from '@/utils/date'
 import { NO_SEASON } from './debtFigures'
 import PaymentDetailModal from '@/features/payments/PaymentDetailModal'
-import { DebtSeasonSummary, DebtSummaryCards, type DebtFigureTarget } from './DebtSummary'
+import { DebtSummaryCards, type DebtFigureTarget } from './DebtSummary'
 
 const DebtReports = lazy(() => import('@/features/agent/debts/DebtReportsPage').then(module => ({ default: module.DebtReports })))
 
@@ -62,6 +61,9 @@ const ENTRY_SORTS: { value: string; label: string; sortBy: DebtEntrySortBy; desc
   { value: 'due', label: 'Hạn trả gần nhất', sortBy: 'DueDate', descending: false },
   { value: 'overdue', label: 'Quá hạn lâu nhất', sortBy: 'DaysOverdue', descending: true },
   { value: 'amount', label: 'Còn nợ nhiều nhất', sortBy: 'OutstandingAmount', descending: true },
+  { value: 'due-desc', label: 'Hạn trả xa nhất', sortBy: 'DueDate', descending: true },
+  { value: 'amount-asc', label: 'Còn nợ ít nhất', sortBy: 'OutstandingAmount', descending: false },
+  { value: 'oldest', label: 'Phát sinh cũ nhất', sortBy: 'CreatedAt', descending: false },
   { value: 'newest', label: 'Mới phát sinh', sortBy: 'CreatedAt', descending: true },
 ]
 
@@ -88,19 +90,13 @@ export default function DebtsPage() {
   const canOpenReports = (currentRole === 'agent' || currentRole === 'admin') && has('REPORTS.READ')
 
   const [searchParams, setSearchParams] = useSearchParams()
-  const availableTabs = debtTabs.filter(item => canViewDebtTab(item, has))
+  const availableTabs = debtTabs.filter(item => canViewDebtTab(item, has) && (item.id !== 'reports' || canOpenReports))
   const listTabs = availableTabs.filter(item => item.id !== 'policy')
-  const tab: Tab = listTabs.length === 0 ? 'policy' : listTabs.find(item => item.id === searchParams.get('tab'))?.id ?? listTabs[0].id
+  const requestedTab = canOpenReports && searchParams.get('reports') === 'open' ? 'reports' : searchParams.get('tab')
+  const tab: Tab = listTabs.length === 0 ? 'policy' : listTabs.find(item => item.id === requestedTab)?.id ?? listTabs[0].id
   const sections = debtSections.filter(section => listTabs.some(item => item.id === section.id))
   const section = sections.find(group => group.views.some(view => view === tab))
   const active = section?.id ?? 'policy'
-  const reportsOpen = canOpenReports && searchParams.get('reports') === 'open'
-  const toggleReports = () => setSearchParams(previous => {
-    const params = new URLSearchParams(previous)
-    if (reportsOpen) params.delete('reports')
-    else params.set('reports', 'open')
-    return params
-  })
   const policyOpen = has('DEBT_POLICY.READ') && (searchParams.get('policy') === 'open' || searchParams.get('tab') === 'policy')
   const setPolicyOpen = (open: boolean) => setSearchParams(previous => {
     const params = new URLSearchParams(previous)
@@ -142,8 +138,10 @@ export default function DebtsPage() {
   const [originSeason, setOriginSeason] = useState('')
   const [collectionSeason, setCollectionSeason] = useState('')
   const [dueState, setDueState] = useState('')
+  const [customDueRange, setCustomDueRange] = useState(false)
   const [rolledOverOnly, setRolledOverOnly] = useState(false)
   const [needsDecision, setNeedsDecision] = useState(false)
+  const [decisionCount, setDecisionCount] = useState<number | null>(null)
   const [seasons, setSeasons] = useState<CropSeason[]>([])
   const [page, setPage] = useState(1)
   const [listError, setListError] = useState(false)
@@ -178,6 +176,16 @@ export default function DebtsPage() {
     return () => { active = false }
   }, [tab, has])
 
+  useEffect(() => {
+    if (tab !== 'entries' && tab !== 'accounts') return
+    let active = true
+    setDecisionCount(null)
+    debtApi.getEntriesSummary({ needsDecision: true, hasOutstanding: true })
+      .then(summary => { if (active) setDecisionCount(summary.count) })
+      .catch(() => { if (active) setDecisionCount(null) })
+    return () => { active = false }
+  }, [tab, historyRevision])
+
   const loadDashboard = useCallback((silent = false) => {
     if (tab !== 'overview') return
     if (!silent) setDashboardError(false)
@@ -185,9 +193,11 @@ export default function DebtsPage() {
     else setDashboard(null)
   }, [tab, canReadDashboard])
 
+  const invalidDueRange = tab === 'entries' && !!fromDate && !!toDate && fromDate > toDate
   const load = async (silent = false) => {
     const request = ++loadRequest.current
     if (!isListTab) return
+    if (invalidDueRange) { setEntries(null); setEntrySummary(null); setLoading(false); return }
     if (!silent) setLoading(true)
     try {
       if (tab === 'accounts') {
@@ -242,7 +252,7 @@ export default function DebtsPage() {
 
   useEffect(() => setPage(1), [tab, debounced, fromDate, toDate, overdueOnly, owedOnly, entryStatus, entrySort, originSeason, collectionSeason, dueState, rolledOverOnly, needsDecision])
 
-  const clearFilters = () => { setFromDate(''); setToDate(''); setExpanded(false); setSearch(''); setDebounced(''); setOverdueOnly(false); setOwedOnly(true); setEntryStatus(''); setEntrySort('due'); setOriginSeason(''); setCollectionSeason(''); setDueState(''); setRolledOverOnly(false); setNeedsDecision(false); setPage(1) }
+  const clearFilters = () => { setFromDate(''); setToDate(''); setCustomDueRange(false); setExpanded(false); setSearch(''); setDebounced(''); setOverdueOnly(false); setOwedOnly(true); setEntryStatus(''); setOriginSeason(''); setCollectionSeason(''); setDueState(''); setRolledOverOnly(false); setNeedsDecision(false); setPage(1) }
 
   // A4: every figure of the overview opens the list behind it, with only that filter on, so the list's total is the figure.
   const showFigure = (target: DebtFigureTarget) => {
@@ -257,9 +267,9 @@ export default function DebtsPage() {
     }
     if (target === 'outstanding') setOwedOnly(true)
     else if (target === 'overdue') setOverdueOnly(true)
-    else if (target === 'dueSoon') { setDueState('DUE_SOON'); setExpanded(true) }
-    else if (target === 'needsDecision') { setNeedsDecision(true); setExpanded(true) }
-    else if (target === 'currentSeason' && dashboard?.currentSeason) { setExpanded(true); setCollectionSeason(dashboard.currentSeason.id); setOwedOnly(true) }
+    else if (target === 'dueSoon') setDueState('DUE_SOON')
+    else if (target === 'needsDecision') setNeedsDecision(true)
+    else if (target === 'currentSeason' && dashboard?.currentSeason) { setCollectionSeason(dashboard.currentSeason.id); setOwedOnly(true) }
     setTab('entries')
   }
 
@@ -308,11 +318,36 @@ export default function DebtsPage() {
     setTab(next)
   }
   const viewPicker = section && (active === 'accounts' || active === 'transfers') && (
-    <FilterSelect label={active === 'accounts' ? 'Xem sổ nợ' : 'Xem thu nợ'} value={tab}
+    <FilterSelect label={active === 'accounts' ? 'Xem theo' : 'Xem thu nợ'} value={tab}
       options={listTabs.filter(item => section.views.some(view => view === item.id)).map(item => ({ value: item.id, label: item.label }))}
       onChange={value => changeView(value as Tab)} />
   )
-  const extraCount = [fromDate, toDate, originSeason, collectionSeason, dueState, rolledOverOnly, needsDecision, entryStatus].filter(Boolean).length
+  const extraCount = [originSeason, rolledOverOnly].filter(Boolean).length
+  const clearDue = () => { setDueState(''); setOverdueOnly(false); setFromDate(''); setToDate(''); setCustomDueRange(false) }
+  const dueChoice = customDueRange ? 'custom' : overdueOnly ? 'OVERDUE' : dueState
+  const statusChoice = entryStatus || (owedOnly ? 'owed' : 'all')
+  const changeStatus = (value: string) => {
+    setEntryStatus(value === 'all' || value === 'owed' ? '' : value)
+    setOwedOnly(value === 'owed')
+    if (value === 'PAID' || value === 'CANCELLED') {
+      setNeedsDecision(false)
+      setOverdueOnly(false)
+      setDueState('')
+    }
+    setPage(1)
+  }
+  const seasonName = (id: string) => id === NO_SEASON ? 'Ngoài vụ mùa' : seasons.find(season => season.id === id)?.name ?? id
+  const filterChips: { label: string; remove: () => void }[] = !expanded && tab === 'entries' ? [
+    ...(originSeason ? [{ label: `Vụ phát sinh: ${seasonName(originSeason)}`, remove: () => setOriginSeason('') }] : []),
+    ...(rolledOverOnly ? [{ label: 'Đã gia hạn', remove: () => setRolledOverOnly(false) }] : []),
+  ] : []
+  const changedFilters = !!search.trim() || (tab === 'accounts' ? overdueOnly : statusChoice !== 'owed' || !!collectionSeason || !!dueChoice || !!originSeason || rolledOverOnly || needsDecision)
+  const activeEntrySort = ENTRY_SORTS.find(option => option.value === entrySort) ?? ENTRY_SORTS[0]
+  const changeEntrySort = (sortBy: 'DueDate' | 'OutstandingAmount' | 'CreatedAt') => {
+    const descending = activeEntrySort.sortBy === sortBy ? !activeEntrySort.descending : sortBy !== 'DueDate'
+    const option = ENTRY_SORTS.find(item => item.sortBy === sortBy && item.descending === descending)
+    if (option) { setEntrySort(option.value); setPage(1) }
+  }
   const dateFilters = (label: string) => <>
     <DateFilter label={`${label} từ`} value={fromDate} max={toDate || undefined} onChange={e => setFromDate(e.target.value)} />
     <DateFilter label={`${label} đến`} value={toDate} min={fromDate || undefined} onChange={e => setToDate(e.target.value)} />
@@ -322,7 +357,7 @@ export default function DebtsPage() {
   const paged = tab === 'accounts' ? accounts : tab === 'entries' ? entries : tab === 'transfers' ? transfers : null
 
   return (
-    <div className="debt-workspace max-w-[1600px] mx-auto flex min-w-0 flex-col gap-space-md p-space-md">
+    <div className={`${tab === 'overview' ? 'debt-overview-page ' : ''}debt-workspace max-w-[1600px] mx-auto flex min-w-0 flex-col gap-space-md p-space-md`}>
       <div className="debt-nav flex flex-wrap items-center justify-between gap-3">
         {listTabs.length > 0 && <SectionTabs<Tab> label="Xem công nợ" active={active} onChange={next => { if (next !== active) changeView(next) }}
           items={sections.map(item => ({ id: item.id, label: item.label, triggerId: `debt-tab-${item.id}`, panelId: `debt-panel-${item.id}` }))}
@@ -336,7 +371,6 @@ export default function DebtsPage() {
       {tab === 'overview' && canReadDashboard && <>
         <DebtSummaryCards dashboard={dashboard} onShow={showFigure} unavailable={listTabs.some(item => item.id === 'history') ? [] : ['collectedToday', 'collectedMonth']} />
         {dashboardError && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">Không tải được số liệu tổng hợp. <button type="button" onClick={() => loadDashboard()} className="font-semibold underline">Thử lại</button></p>}
-        {dashboard && <DebtSeasonSummary dashboard={dashboard} onShow={showFigure} />}
       </>}
       {tab === 'overview' && <>
       {(disputed.total > 0 || pendingExtensionCount > 0) && <div className="flex flex-wrap items-center gap-2 text-xs font-medium">
@@ -349,25 +383,17 @@ export default function DebtsPage() {
           {pendingExtensionCount} yêu cầu gia hạn chờ duyệt <ArrowRight size={14} />
         </button>}
       </div>}
-      {!canReadDashboard && canOpenReports && !reportsOpen && <BusinessReportCards kind="debt" />}
-      {canOpenReports && <>
-        <button type="button" className="flex w-full items-center gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 text-left hover:bg-slate-50"
-          aria-expanded={reportsOpen} aria-controls="debt-reports" onClick={toggleReports}>
-          <BarChart3 size={18} className="shrink-0 text-emerald-700" />
-          <span className="flex flex-1 flex-wrap items-baseline gap-x-3 gap-y-1">
-            <strong className="text-sm text-slate-900">Báo cáo công nợ</strong>
-            <span className="text-xs text-slate-500">Tuổi nợ · Thu hồi nợ · Nhóm khách hàng{canReadDashboard ? ' · Vụ mùa' : ''}</span>
-          </span>
-          <ChevronDown size={16} className={reportsOpen ? 'rotate-180' : ''} />
-        </button>
-        <div id="debt-reports" hidden={!reportsOpen}>
-          {reportsOpen && <Suspense fallback={<p role="status">Đang tải báo cáo…</p>}><DebtReports embedded revision={historyRevision} /></Suspense>}
-        </div>
-      </>}
-      {canReadDashboard && canOpenReports && dashboard && !reportsOpen && <DebtSeasonTotals totalOutstanding={dashboard.totalOutstandingDebt} revision={dashboard} onShowEntries={seasonId => { clearFilters(); setTab('entries'); setExpanded(true); setCollectionSeason(seasonId); setOwedOnly(true) }} />}
       {!canReadDashboard && !canOpenReports && <p className="rounded-xl border border-slate-200 p-4 text-sm text-slate-600">Chọn Sổ nợ để tra cứu khách hàng hoặc Theo dõi để xem các khoản cần xử lý.</p>}
+      {canReadDashboard && !!dashboard?.followUp?.duePromises?.length && <section className="rounded-xl border border-amber-200 bg-white p-4">
+        <h2 className="font-semibold text-slate-900">Khách đến hẹn cần theo dõi ({dashboard.followUp.duePromises.length})</h2>
+        <div className="mt-3 divide-y divide-slate-100">{dashboard.followUp.duePromises.map(p => <div key={p.farmerProfileId} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+          <div><button type="button" className="font-medium text-emerald-700 hover:underline" onClick={() => navigate(`${base}/debts/${p.farmerProfileId}?detail=followUps`)}>{p.fullName || 'Khách hàng'}</button><p className="text-slate-600">Hẹn {formatDay(p.promisedDate)} · Còn hẹn trả {formatVnd(p.promisedAmount)} · Dư nợ {formatVnd(p.currentBalance)}</p>{p.phoneNumber && <a className="text-emerald-700 underline" href={`tel:${p.phoneNumber.replace(/[^+0-9]/g, '')}`}>{p.phoneNumber} · Gọi khách</a>}</div>
+        </div>)}</div>
+      </section>}
       {canReadDashboard && dashboard && <DebtSeasonPanels dashboard={dashboard} onOpenEntry={setSelectedEntryId} onShowAllDecisions={() => showFigure('needsDecision')} />}
+      {canReadDashboard && canOpenReports && dashboard && <DebtSeasonTotals totalOutstanding={dashboard.totalOutstandingDebt} revision={dashboard} onShowEntries={seasonId => { clearFilters(); setTab('entries'); setCollectionSeason(seasonId); setOwedOnly(true) }} />}
       </>}
+      {tab === 'reports' && canOpenReports && <Suspense fallback={<p role="status">Đang tải báo cáo…</p>}><DebtReports embedded revision={historyRevision} /></Suspense>}
       {(tab === 'review' || tab === 'schedule') && <DebtWorkList schedule={tab === 'schedule'} revision={historyRevision}
         onOpen={setSelectedEntryId} onCustomer={(id, history) => navigate(`${base}/debts/${id}?${searchParams}${history ? '&detail=followUps' : ''}`)} />}
       {isListTab && <div className="space-y-3">
@@ -377,34 +403,48 @@ export default function DebtsPage() {
               unit={tab === 'accounts' ? 'khách hàng' : 'khoản nợ'} count={paged?.totalCount}
               loading={loading || search.trim() !== debounced} error={listError} amount={amount} overdue={overdue}
               paid={tab === 'entries' ? entrySummary?.totalPaid : undefined} />}
-        <ListToolbar search={{ value: search, onChange: value => { setSearch(value.slice(0, 100)); setPage(1) }, placeholder: tab === 'entries' ? 'Tìm tên, SĐT, mã khoản nợ, mã đơn...' : tab === 'transfers' ? 'Tìm mã phiếu...' : 'Tìm tên hoặc số điện thoại...' }} onClear={clearFilters} layout="compact"
-          footer={tab === 'entries' && expanded && <div id="debt-more">
-              <div className="mb-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                <FilterSelect label="Trạng thái khoản nợ" value={entryStatus} onChange={value => { setEntryStatus(value); if (value === 'PAID' || value === 'CANCELLED') { setOwedOnly(false); setOverdueOnly(false) } setPage(1) }} options={[{ value: '', label: 'Mọi trạng thái' }, ...Object.entries(DEBT_ENTRY_STATUS_LABEL).map(([value, text]) => ({ value, label: text }))]} />
-                <FilterSelect label="Vụ phát sinh" value={originSeason} onChange={setOriginSeason} options={[{ value: '', label: 'Mọi vụ' }, ...seasons.map(season => ({ value: season.id, label: season.name }))]} />
-                <FilterSelect label="Vụ đang thu" value={collectionSeason} onChange={setCollectionSeason} options={[{ value: '', label: 'Mọi vụ' }, ...seasons.map(season => ({ value: season.id, label: season.name })), { value: NO_SEASON, label: 'Ngoài vụ mùa' }]} />
-                <FilterSelect label="Hạn trả" value={dueState} onChange={setDueState} options={[{ value: '', label: 'Mọi tình trạng' }, ...DUE_STATE_OPTIONS]} />
-                <FilterSelect label="Gia hạn" value={rolledOverOnly ? 'rolled' : 'all'} onChange={value => setRolledOverOnly(value === 'rolled')} options={[{ value: 'all', label: 'Tất cả khoản nợ' }, { value: 'rolled', label: 'Chỉ khoản đã gia hạn' }]} />
-                <FilterSelect label="Cần quyết định" value={needsDecision ? 'yes' : 'all'} onChange={value => setNeedsDecision(value === 'yes')} options={[{ value: 'all', label: 'Tất cả khoản nợ' }, { value: 'yes', label: 'Chỉ khoản cần quyết định' }]} />
-                {dateFilters('Hạn trả')}
-              </div>
+        {(tab === 'accounts' || tab === 'entries') && <div className="debt-ledger-view flex min-h-10 flex-wrap items-center justify-between gap-3" role="group" aria-label="Cách xem sổ nợ">
+          <SectionTabs<Tab> label="Xem theo" active={tab} onChange={changeView} pressed items={[
+            { id: 'accounts', label: 'Khách hàng' }, { id: 'entries', label: 'Khoản nợ' },
+          ].filter(item => listTabs.some(available => available.id === item.id)) as { id: Tab; label: string }[]} />
+          <button type="button" aria-pressed={tab === 'entries' && needsDecision} title="Tất cả khoản nợ cần quyết định của cửa hàng" onClick={() => {
+            if (tab === 'accounts') { clearFilters(); setTab('entries'); setNeedsDecision(true) }
+            else {
+              if (!needsDecision && (entryStatus === 'PAID' || entryStatus === 'CANCELLED')) changeStatus('owed')
+              setNeedsDecision(!needsDecision); setPage(1)
+            }
+          }} className={`debt-ledger-decision inline-flex h-10 items-center whitespace-nowrap rounded-lg border px-3 text-sm font-medium ${tab === 'entries' && needsDecision ? 'border-emerald-500 bg-emerald-50 text-emerald-800' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'}`}>Cần quyết định ({decisionCount === null ? '—' : decisionCount.toLocaleString('vi-VN')})</button>
+        </div>}
+        <div className={tab === 'entries' || tab === 'accounts' ? 'debt-ledger-controls' : undefined}>
+        <ListToolbar search={{ value: search, onChange: value => { setSearch(value.slice(0, 100)); setPage(1) }, placeholder: tab === 'entries' ? 'Tìm tên, SĐT, mã khoản nợ, mã đơn...' : tab === 'transfers' ? 'Tìm mã phiếu...' : 'Tìm tên hoặc số điện thoại...' }} onClear={clearFilters} layout="compact" showClear={tab === 'transfers' || changedFilters} clearStyle={tab === 'transfers' ? 'button' : 'text'}
+          footer={tab === 'entries' && (expanded || customDueRange) && <div className="space-y-3">
+            {customDueRange && <div role="group" aria-label="Khoảng ngày hạn trả" className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {dateFilters('Hạn trả')}
+              {fromDate && toDate && fromDate > toDate && <p role="alert" className="text-xs text-rose-600 sm:col-span-2">Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.</p>}
             </div>}
+            {expanded && <div id="debt-more" className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <FilterSelect labelPlacement="hidden" label="Vụ phát sinh" value={originSeason} onChange={setOriginSeason} options={[{ value: '', label: 'Mọi vụ' }, ...seasons.map(season => ({ value: season.id, label: season.name }))]} />
+              <FilterSelect labelPlacement="hidden" label="Gia hạn" value={rolledOverOnly ? 'rolled' : 'all'} onChange={value => setRolledOverOnly(value === 'rolled')} options={[{ value: 'all', label: 'Tất cả khoản nợ' }, { value: 'rolled', label: 'Chỉ khoản đã gia hạn' }]} />
+            </div>}
+          </div>}
           actions={tab === 'entries' && <button type="button" aria-expanded={expanded} aria-controls="debt-more" onClick={() => setExpanded(!expanded)}
-            className="inline-flex items-center gap-2 border border-emerald-200 bg-emerald-50 text-sm font-medium text-emerald-800 hover:bg-emerald-100">
-            <SlidersHorizontal size={16} />{expanded ? 'Thu gọn' : 'Lọc thêm'}{extraCount > 0 && ` (${extraCount})`}
+            className={`debt-ledger-more inline-flex items-center gap-2 border text-sm font-medium ${expanded || extraCount ? 'border-emerald-400 bg-emerald-50 text-emerald-800' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'}`}>
+            <SlidersHorizontal size={16} />{expanded ? 'Thu gọn' : 'Lọc thêm'}{!expanded && extraCount > 0 && ` (${extraCount})`}
           </button>}>
-          {viewPicker}
-          {tab === 'transfers' && dateFilters('Ngày tạo')}
-          {tab === 'accounts' && (
-              <FilterSelect label="Tình trạng quá hạn" value={overdueOnly ? 'overdue' : 'all'} onChange={value => { setOverdueOnly(value === 'overdue'); setPage(1) }} options={[{ value: 'all', label: 'Tất cả khách đang nợ' }, { value: 'overdue', label: 'Chỉ khách có nợ quá hạn' }]} />
-            )}
-          {tab === 'entries' && (
-              <FilterSelect label="Còn nợ" value={overdueOnly ? 'overdue' : owedOnly ? 'owed' : 'all'} onChange={value => { setOverdueOnly(value === 'overdue'); setOwedOnly(value === 'owed'); setPage(1) }} options={[{ value: 'all', label: 'Tất cả khoản nợ' }, { value: 'owed', label: 'Chỉ khoản còn nợ' }, { value: 'overdue', label: 'Chỉ quá hạn' }]} />
-            )}
-          {tab === 'entries' && (
-            <FilterSelect label="Sắp xếp" value={entrySort} onChange={value => { setEntrySort(value); setPage(1) }} options={ENTRY_SORTS} />
-          )}
+          {tab === 'transfers' && <>{viewPicker}{dateFilters('Ngày tạo')}</>}
+          {tab === 'accounts' && <FilterSelect labelPlacement="hidden" label="Tình trạng quá hạn" className={overdueOnly ? 'is-active' : ''} value={overdueOnly ? 'overdue' : 'all'} onChange={value => { setOverdueOnly(value === 'overdue'); setPage(1) }} options={[{ value: 'all', label: 'Tất cả khách đang nợ' }, { value: 'overdue', label: 'Chỉ khách có nợ quá hạn' }]} />}
+          {tab === 'entries' && <>
+            <FilterSelect labelPlacement="hidden" label="Trạng thái" className={statusChoice !== 'owed' ? 'is-active' : ''} value={statusChoice} onChange={changeStatus} options={[{ value: 'all', label: 'Tất cả khoản nợ' }, { value: 'owed', label: 'Còn nợ' }, ...Object.entries(DEBT_ENTRY_STATUS_LABEL).map(([value, text]) => ({ value, label: text }))]} />
+            <FilterSelect labelPlacement="hidden" label="Vụ đang thu" className={collectionSeason ? 'is-active' : ''} value={collectionSeason} onChange={setCollectionSeason} options={[{ value: '', label: 'Mọi vụ' }, ...seasons.map(season => ({ value: season.id, label: season.name })), { value: NO_SEASON, label: 'Ngoài vụ mùa' }]} />
+            <FilterSelect labelPlacement="hidden" label="Hạn trả" className={dueChoice ? 'is-active' : ''} value={dueChoice} onChange={value => { clearDue(); if (value === 'custom') setCustomDueRange(true); else setDueState(value); setPage(1) }} options={[{ value: '', label: 'Mọi hạn trả' }, { value: 'OVERDUE', label: 'Quá hạn' }, { value: 'DUE_SOON', label: 'Trong 7 ngày' }, { value: 'NOT_DUE', label: 'Chưa đến hạn' }, { value: 'custom', label: 'Tùy chọn khoảng ngày' }]} />
+          </>}
         </ListToolbar>
+        </div>
+        {(tab === 'entries' || tab === 'accounts') && filterChips.length > 0 && <div role="group" aria-label="Bộ lọc đang áp dụng" className="flex flex-wrap gap-2">
+          {filterChips.map(chip => <button key={chip.label} type="button" onClick={() => { chip.remove(); setPage(1) }} aria-label={`Bỏ lọc ${chip.label}`} className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs text-emerald-800 hover:bg-emerald-100">
+            <span className="break-words">{chip.label}</span><X size={13} className="shrink-0" aria-hidden="true" />
+          </button>)}
+        </div>}
         <div className="min-w-0 rounded-xl border border-slate-200 bg-white">
         {tab === 'accounts' && (
           <div className="overflow-x-auto">
@@ -454,7 +494,7 @@ export default function DebtsPage() {
 
         {tab === 'entries' && (
           <>
-            <DebtEntriesTable compact={compact} entries={entries?.items ?? []} loading={loading} showLastFollowUp={needsDecision} extensionRequests={extensionRequests} summary={entrySummary} owedOnly={owedOnly && !overdueOnly} onOpen={(e) => setSelectedEntryId(e.id)} />
+            <DebtEntriesTable compact={compact} entries={entries?.items ?? []} loading={loading} showLastFollowUp={needsDecision} extensionRequests={extensionRequests} sort={{ sortBy: activeEntrySort.sortBy, descending: activeEntrySort.descending, onChange: changeEntrySort }} summary={entrySummary} owedOnly={owedOnly && !overdueOnly} onOpen={(e) => setSelectedEntryId(e.id)} />
           </>
         )}
 

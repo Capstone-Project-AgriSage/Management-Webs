@@ -159,6 +159,11 @@ export interface DebtTransaction {
 }
 
 export interface DebtEntry extends DebtEntrySeasonFields {
+  manualMonthlyInterestRate?: number | null
+  interestStartsOn?: string | null
+  incurredOn?: string | null
+  isOpeningDebt?: boolean
+  proofFileUrl?: string | null
   interest?: DebtInterestInfo | null
   id: string
   entryNumber: string
@@ -235,7 +240,7 @@ export interface DebtFollowUpRequest {
   promisedDate?: string | null
   promisedAmount?: number | null
 }
-export interface DebtFollowUpDashboard { windowDays: number; overdueCustomerCount: number; notContactedCount: number; brokenPromiseCount: number }
+export interface DebtFollowUpDashboard { windowDays: number; overdueCustomerCount: number; notContactedCount: number; brokenPromiseCount: number; duePromises?: { farmerProfileId: string; fullName: string | null; phoneNumber: string | null; promisedDate: string; promisedAmount: number; currentBalance: number }[] }
 
 export interface DebtDashboard {
   /** The parts of totalOutstandingDebt. */
@@ -441,7 +446,11 @@ export const debtApi = {
   cancel: (id: string, reason: string, reasonCode: DebtReasonCode) => post<DebtEntry>(`${entry(id)}/cancel`, { reason, reasonCode }),
   /** Manage: the only way to increase receivable by hand. */
   /** With cropSeasonId the debt belongs to that season and dueDate may be left out (it takes the season's due date); without a season dueDate is required. */
-  createManualEntry: (farmerProfileId: string, data: { amount: number; dueDate?: string; reason: string; cropSeasonId?: string }) =>
+  uploadManualProof: (file: File) => {
+    const body = new FormData(); body.append('file', file)
+    return api<{ url: string }>('/api/files/delivery-proofs', { method: 'POST', body })
+  },
+  createManualEntry: (farmerProfileId: string, data: { amount: number; dueDate?: string; reason: string; cropSeasonId?: string; incurredOn: string; isOpeningDebt: boolean; proofFileUrl?: string; chargeInterest: boolean; interestStartsOn?: string; monthlyInterestRate: number; expectedBalance: number }) =>
     financialWrite<DebtEntry>(`/api/customers/${farmerProfileId}/debt/manual-entries`, data),
 
   /** Manage. */

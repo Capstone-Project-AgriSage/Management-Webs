@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useState, type ReactNode } from 'react'
 import { RefreshCw } from 'lucide-react'
 import FilterSelect from '@/components/ui/FilterSelect'
 import StatusBadge from '@/components/ui/StatusBadge'
 import { reportsApi, type DebtBySeasonItem } from '@/api/reportsApi'
-import { describeApiError } from '@/utils/apiError'
+import { useReportData } from '@/features/agent/reports/useReportData'
+import DebtReportSummary from './DebtReportSummary'
 import { formatDay, todayVn } from '@/utils/creditLabels'
 import { formatVnd } from '@/utils/money'
 import { SEASON_STATUS } from '@/features/crop-seasons/seasonRules'
@@ -24,7 +25,7 @@ function SeasonCard({ item }: { item: DebtBySeasonItem }) {
   const { origin, collection } = item
   const meta = SEASON_STATUS[item.status]
   return (
-    <article className="rounded-xl border border-slate-200 p-4" aria-label={`Nợ theo vụ ${item.season.name}`}>
+    <article className="py-4" aria-label={`Nợ theo vụ ${item.season.name}`}>
       <header className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div>
           <h4 className="text-sm font-bold text-slate-900">{item.season.name} <span className="ml-1 font-mono text-xs font-normal text-slate-500">{item.season.code}</span></h4>
@@ -63,30 +64,39 @@ function SeasonCard({ item }: { item: DebtBySeasonItem }) {
   )
 }
 
-export default function DebtBySeasonSection() {
+export default function DebtBySeasonSection({ revision = 0, navigation }: { revision?: number; navigation?: ReactNode }) {
   const thisYear = Number(todayVn().slice(0, 4))
   const [year, setYear] = useState('')
-  const [items, setItems] = useState<DebtBySeasonItem[] | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
-
-  const load = useCallback(async (signal?: AbortSignal) => {
-    setLoading(true); setError('')
-    try {
-      const result = await reportsApi.getDebtBySeason({ year: year ? Number(year) : undefined, pageSize: 100 }, signal)
-      if (!signal?.aborted) setItems(result.items)
-    } catch (err) {
-      if (!signal?.aborted) { setItems(null); setError(describeApiError(err, 'Không tải được báo cáo nợ theo vụ')) }
-    } finally { if (!signal?.aborted) setLoading(false) }
-  }, [year])
-
-  useEffect(() => {
-    const controller = new AbortController()
-    void Promise.resolve().then(() => load(controller.signal))
-    return () => controller.abort()
-  }, [load])
+  const load = useCallback(async (signal: AbortSignal) => {
+    void revision
+    const [first, aging] = await Promise.all([
+      reportsApi.getDebtBySeason({ page: 1, pageSize: 100 }, signal),
+      reportsApi.getDebtAging({ asOf: todayVn() }, signal),
+    ])
+    const allItems = [...first.items]
+    for (let page = 2; page <= Math.ceil(first.totalCount / first.pageSize); page++) {
+      const next = await reportsApi.getDebtBySeason({ page, pageSize: first.pageSize }, signal)
+      allItems.push(...next.items)
+    }
+    return { allItems, total: aging.totals.total }
+  }, [revision])
+  const { data, loading, error, refresh } = useReportData(load)
+  const items = data ? data.allItems.filter(item => !year || item.harvestStart.slice(0, 4) === year) : null
+  const liveAmount = (item: DebtBySeasonItem) => item.isFrozen ? 0 : item.collection.toCollectAmount
+  const topSeasons = [...(items ?? [])].filter(item => liveAmount(item) > 0).sort((a, b) => liveAmount(b) - liveAmount(a) || a.paymentDueDate.localeCompare(b.paymentDueDate)).slice(0, 2)
+  const outside = data ? Math.max(0, data.total - data.allItems.reduce((sum, item) => sum + liveAmount(item), 0)) : 0
+  const total = year ? (items ?? []).reduce((sum, item) => sum + liveAmount(item), 0) : data?.total ?? 0
+  const scope = year ? `Vụ thu hoạch năm ${year} · không gồm ngoài vụ` : 'Tất cả các vụ và nợ ngoài vụ · hiện tại'
 
   return (
+    <div className="space-y-3">
+      <DebtReportSummary loading={loading} unavailable={!!error} metrics={[
+        { title: 'Tổng còn phải thu', value: formatVnd(total), subtitle: scope },
+        { title: topSeasons[0]?.season.name ?? 'Vụ có dư nợ cao nhất', value: formatVnd(topSeasons[0] ? liveAmount(topSeasons[0]) : 0), subtitle: year ? `Trong năm thu hoạch ${year}` : 'Vụ đang thu có dư nợ cao nhất' },
+        { title: topSeasons[1]?.season.name ?? 'Vụ có dư nợ tiếp theo', value: formatVnd(topSeasons[1] ? liveAmount(topSeasons[1]) : 0), subtitle: year ? `Trong năm thu hoạch ${year}` : 'Vụ đang thu có dư nợ cao thứ hai' },
+        { title: 'Ngoài vụ', value: formatVnd(outside), subtitle: 'Toàn cửa hàng · không phân theo năm vụ' },
+      ]} />
+      {navigation}
     <section className="bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-4" aria-busy={loading}>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
@@ -95,13 +105,14 @@ export default function DebtBySeasonSection() {
         </div>
         <div className="flex items-end gap-2">
           <FilterSelect label="Năm thu hoạch" value={year} onChange={setYear} options={[{ value: '', label: 'Tất cả các năm' }, ...[thisYear + 1, thisYear, thisYear - 1, thisYear - 2].map(y => ({ value: String(y), label: String(y) }))]} />
-          <button type="button" disabled={loading} onClick={() => void load()} className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-slate-200 px-3 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50"><RefreshCw size={14} className={loading ? 'animate-spin' : ''} />Làm mới</button>
+          <button type="button" disabled={loading} onClick={refresh} className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-slate-200 px-3 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50"><RefreshCw size={14} className={loading ? 'animate-spin' : ''} />Làm mới</button>
         </div>
       </div>
       {error && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</p>}
       {!error && loading && !items && <p role="status" className="py-6 text-center text-sm text-slate-500">Đang tải…</p>}
       {!error && items && items.length === 0 && <p className="py-6 text-center text-sm text-slate-500">Chưa có vụ nào trong khoảng này.</p>}
-      {items && items.length > 0 && <div className="space-y-4">{items.map(item => <SeasonCard key={item.season.id} item={item} />)}</div>}
+      {items && items.length > 0 && <div className="divide-y divide-slate-200">{items.map(item => <SeasonCard key={item.season.id} item={item} />)}</div>}
     </section>
+    </div>
   )
 }

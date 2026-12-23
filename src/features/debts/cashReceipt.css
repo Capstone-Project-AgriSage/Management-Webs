@@ -1,0 +1,9 @@
+.cash-receipt-print { display: none; }
+
+@media print {
+  html:has(.cash-receipt-print), body:has(> .cash-receipt-print) { height: auto !important; overflow: visible !important; background: white !important; }
+  body:has(> .cash-receipt-print) > :not(.cash-receipt-print) { display: none !important; }
+  body > .cash-receipt-print { display: block !important; padding: 12mm; color: #000; background: #fff; }
+  .cash-receipt-print .cash-receipt-document { max-width: 180mm; margin: 0 auto; }
+  .cash-receipt-print tr { break-inside: avoid; }
+}

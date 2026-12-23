@@ -56,7 +56,6 @@ export default function DebtSeasonTotals({ totalOutstanding, revision, onShowEnt
   const current = rows.find(row => row.id === selected)
   const origin = items?.find(item => item.season.id === selected)?.origin
   const shown = current ? [current] : rows.filter(row => row.amount > 0)
-  const amount = current ? current.amount : totalOutstanding
 
   return (
     <section aria-label="Tổng nợ theo vụ mùa" className="rounded-xl border border-slate-200 bg-white p-4">
@@ -73,11 +72,9 @@ export default function DebtSeasonTotals({ totalOutstanding, revision, onShowEnt
       {!error && !items && <p role="status" className="py-6 text-center text-sm text-slate-500">Đang tải...</p>}
 
       {items && <>
-        <div className="mt-3 flex flex-wrap items-end justify-between gap-2" aria-live="polite">
-          <p className="text-sm text-slate-600">{current ? current.name : 'Tất cả các vụ'}
-            <strong data-testid="season-total" className="mt-0.5 block text-2xl font-bold tabular-nums text-slate-900">{formatVnd(amount)}</strong></p>
-          {current && onShowEntries && <button type="button" onClick={() => onShowEntries(current.id)} className="inline-flex h-9 items-center rounded-lg border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 hover:bg-slate-50">{current.id === NO_SEASON ? 'Xem các khoản nợ ngoài vụ mùa' : 'Xem các khoản nợ của vụ'}</button>}
-        </div>
+        {current && onShowEntries && <div className="mt-3 flex justify-end">
+          <button type="button" onClick={() => onShowEntries(current.id)} className="inline-flex h-9 items-center rounded-lg border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 hover:bg-slate-50">{current.id === NO_SEASON ? 'Xem các khoản nợ ngoài vụ mùa' : 'Xem các khoản nợ của vụ'}</button>
+        </div>}
 
         {shown.length > 0 && <div className="mt-3 overflow-x-auto">
           <table aria-label="Nợ còn phải thu theo vụ" className="agrisage-flat-table w-full sm:min-w-[560px] border-collapse text-left text-sm">

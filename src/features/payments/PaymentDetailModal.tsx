@@ -9,6 +9,7 @@ import ModalLayout from '@/components/ui/ModalLayout'
 import ConfirmModal from '@/components/ui/ConfirmModal'
 import { paymentLink } from './paymentLink'
 import { vnDateTime } from '@/utils/date'
+import { PAYMENT_METHOD_LABEL, label } from '@/utils/creditLabels'
 
 const statusLabels: Record<string, string> = { PENDING: 'Chờ thanh toán', PAID: 'Đã thanh toán', FAILED: 'Thất bại', CANCELLED: 'Đã hủy', PARTIALLY_REFUNDED: 'Đã hoàn một phần', REFUNDED: 'Đã hoàn tiền' }
 export default function PaymentDetailModal({ paymentId, onClose, onChanged }: { paymentId: string; onClose: () => void; onChanged: () => void }) {
@@ -44,6 +45,7 @@ export default function PaymentDetailModal({ paymentId, onClose, onChanged }: { 
     finally { setBusy(false) }
   }
   const checkoutUrl = paymentLink(payment?.checkoutUrl)
+  const proofUrl = payment?.proofFileUrl?.startsWith('https://') ? payment.proofFileUrl : null
   return <>
     <DetailModal open onClose={onClose} busy={busy} widthClassName="max-w-3xl">
       <ModalLayout header={<h2 className="text-lg font-semibold text-slate-900">Phiếu thanh toán {payment?.paymentNumber ?? ''}</h2>} footer={<div className="flex flex-wrap justify-end gap-3">
@@ -56,9 +58,16 @@ export default function PaymentDetailModal({ paymentId, onClose, onChanged }: { 
         {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
         {message && <p role="status" className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">{message}</p>}
         {loading ? <p role="status" className="py-8 text-center text-sm text-slate-500">Đang tải phiếu thanh toán...</p> : payment && <>
-          <dl className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
-            {[['Số tiền', formatVnd(payment.amount)], ['Trạng thái', statusLabels[payment.status] ?? payment.status], ['Phương thức', payment.paymentMethod], ['Mục đích', payment.paymentContext === 'DEBT_REPAYMENT' ? 'Trả công nợ' : 'Thanh toán đơn hàng'], ['Mã giao dịch ngân hàng', payment.bankTransactionCode ?? '—'], ['Nội dung chuyển khoản', payment.reference ?? '—'], ['Ghi chú', payment.note ?? '—'], ['Người thanh toán', payment.payerName ?? 'Khách lẻ'], ['Ngày khởi tạo', vnDateTime(payment.initiatedAt)], ['Ngày xác nhận', payment.confirmedAt ? vnDateTime(payment.confirmedAt) : '—']].map(([label, value]) => <div key={label}><dt className="text-slate-500">{label}</dt><dd className="mt-1 font-semibold break-words">{value}</dd></div>)}
+          <div className={proofUrl ? 'grid min-w-0 grid-cols-1 gap-5 md:grid-cols-2' : ''}>
+          {proofUrl ? <section aria-label="Ảnh giao dịch" className="min-w-0 space-y-2">
+            <h3 className="text-sm font-semibold text-slate-900">Ảnh giao dịch</h3>
+            <a href={proofUrl} target="_blank" rel="noopener noreferrer" className="block rounded-lg border border-slate-200 bg-slate-50 p-2"><img src={proofUrl} alt="Chứng từ chuyển khoản do người nhập tải lên" className="mx-auto max-h-96 max-w-full object-contain" /></a>
+            <p className="text-[13px] text-slate-500">Bấm ảnh để xem lớn. Đối chiếu số tiền, mã giao dịch và sao kê trước khi xác nhận.</p>
+          </section> : payment.paymentMethod === 'BANK_TRANSFER' && <p className="mb-4 rounded-lg bg-slate-50 p-3 text-[13px] text-slate-500">Phiếu này chưa có ảnh giao dịch. Kiểm tra trực tiếp sao kê ngân hàng trước khi xác nhận.</p>}
+          <dl className={proofUrl ? 'grid grid-cols-1 gap-4 text-sm' : 'grid grid-cols-1 gap-4 text-sm sm:grid-cols-2'}>
+            {[['Số tiền', formatVnd(payment.amount)], ['Trạng thái', payment.status === 'PENDING' && payment.paymentMethod === 'BANK_TRANSFER' ? 'Chờ xác nhận' : statusLabels[payment.status] ?? payment.status], ['Phương thức', label(PAYMENT_METHOD_LABEL, payment.paymentMethod)], ['Mục đích', payment.paymentContext === 'DEBT_REPAYMENT' ? 'Trả công nợ' : 'Thanh toán đơn hàng'], ['Mã giao dịch ngân hàng', payment.bankTransactionCode ?? '—'], ['Nội dung chuyển khoản', payment.reference ?? '—'], ['Ghi chú', payment.note ?? '—'], ['Người thanh toán', payment.payerName ?? 'Khách lẻ'], [payment.paymentMethod === 'BANK_TRANSFER' ? 'Ngày chuyển' : 'Ngày khởi tạo', vnDateTime(payment.initiatedAt)], ['Ngày xác nhận', payment.confirmedAt ? vnDateTime(payment.confirmedAt) : '—']].map(([label, value]) => <div key={label}><dt className="text-slate-500">{label}</dt><dd className="mt-1 font-semibold break-words">{value}</dd></div>)}
           </dl>
+          </div>
           {payment.paymentMethod === 'PAYOS' && payment.status === 'PENDING' && checkoutUrl && <a href={checkoutUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[42px] items-center rounded-[10px] border border-primary px-4 text-sm font-semibold text-primary">Mở liên kết thanh toán payOS</a>}
           {payment.paymentMethod === 'PAYOS' && payment.status === 'PENDING' && <p className="text-xs text-slate-500">Trạng thái chỉ được cập nhật khi payOS xác nhận. Liên kết payOS được hủy bởi khách hàng hoặc hết hạn.</p>}
           {payment.allocations.length > 0 && <div className="overflow-x-auto rounded-xl border border-slate-200"><table className="w-full text-left text-sm"><thead className="bg-slate-50"><tr><th className="p-3">Phân bổ</th><th className="p-3 text-right">Số tiền</th><th className="p-3">Trạng thái</th></tr></thead><tbody>{payment.allocations.map(item => <tr key={item.id} className="border-t border-slate-100"><td className="p-3">{item.orderNumber ?? item.entryNumber ?? '—'}</td><td className="p-3 text-right">{formatVnd(item.allocatedAmount)}</td><td className="p-3">{item.status === 'ACTIVE' ? 'Hiệu lực' : 'Đã đảo'}</td></tr>)}</tbody></table></div>}

@@ -1,0 +1,30 @@
+.debt-report-workspace { min-width: 0; }
+.debt-report-workspace .agrisage-list-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px;
+  padding: 12px;
+  box-shadow: none;
+}
+.debt-report-workspace .agrisage-list-toolbar > .agrisage-list-filters {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px;
+}
+.debt-report-workspace .agrisage-list-filters > * {
+  flex: 1 1 160px;
+  width: auto;
+}
+.debt-report-workspace .agrisage-list-toolbar > .agrisage-list-actions {
+  align-self: end;
+}
+.debt-report-workspace .agrisage-list-toolbar .agrisage-date-input {
+  min-height: 44px;
+}
+.debt-report-workspace th, .debt-report-workspace td { padding-block: 10px; }
+@media (max-width: 639px) {
+  .debt-report-workspace .agrisage-list-toolbar > .agrisage-list-filters { flex-basis: 100%; }
+}

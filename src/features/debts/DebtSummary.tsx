@@ -3,7 +3,7 @@ import type { CustomerResponse } from '@/api/customersApi'
 import type { DebtAccount, DebtDashboard, SeasonRef } from '@/api/debtApi'
 import { formatDay, formatDayTime } from '@/utils/creditLabels'
 import { formatVnd } from '@/utils/money'
-import { ArrowRight, CalendarDays, Clock3, Sprout } from 'lucide-react'
+import { ArrowRight, Sprout } from 'lucide-react'
 import './debts.css'
 
 const money = (value: number | null | undefined) => value == null ? '—' : formatVnd(value)
@@ -27,33 +27,9 @@ export function DebtSummaryCards({ dashboard, onShow, unavailable = [] }: { dash
   return <section aria-label="Tổng hợp công nợ" className="debt-stats debt-overview grid grid-cols-2 gap-3 xl:grid-cols-5">
     {card('outstanding', 'Xem các khoản còn nợ', 'Tổng dư nợ', money(dashboard?.totalOutstandingDebt), breakdown)}
     {card('overdue', 'Xem các khoản nợ quá hạn', 'Nợ quá hạn', money(dashboard?.totalOverdueDebt), dashboard ? `${dashboard.customersWithOverdueDebt} khách quá hạn` : '—', dashboard?.totalOverdueDebt ? 'text-rose-600' : undefined)}
+    {card('dueSoon', 'Xem các khoản đến hạn trong 7 ngày tới', 'Đến hạn 7 ngày', money(dashboard?.dueSoonAmount), 'Trong 7 ngày tới', 'text-amber-700')}
     {card('customers', 'Xem danh sách khách đang nợ', 'Khách đang nợ', dashboard?.customersWithDebt ?? '—', 'Toàn cửa hàng')}
-    {card('collectedToday', 'Xem các phiếu thu nợ xác nhận hôm nay', 'Thu nợ hôm nay', money(dashboard?.collectedToday), 'Đã xác nhận', 'text-emerald-700')}
-    {card('collectedMonth', 'Xem các phiếu thu nợ xác nhận tháng này', 'Thu nợ tháng này', money(dashboard?.collectedThisMonth), 'Đã xác nhận', 'text-emerald-700')}
-  </section>
-}
-
-export function DebtSeasonSummary({ dashboard, onShow }: { dashboard: DebtDashboard; onShow: (target: DebtFigureTarget) => void }) {
-  const { currentSeason, dueSoonAmount, needsDecisionCount } = dashboard
-  if (currentSeason === undefined && dueSoonAmount === undefined && needsDecisionCount === undefined) return null
-  const action = 'flex min-w-0 items-center gap-3 px-4 py-3 text-left text-sm text-slate-600 enabled:hover:bg-emerald-50 disabled:cursor-default'
-  return <section aria-label="Tình hình công nợ theo vụ" className="grid divide-y divide-slate-200 overflow-hidden rounded-xl border border-slate-200 bg-white lg:grid-cols-[1.25fr_1fr_1fr] lg:divide-x lg:divide-y-0">
-    <button type="button" className={action} disabled={!currentSeason} onClick={() => onShow('currentSeason')} aria-label={currentSeason ? `Xem các khoản nợ đang thu trong ${currentSeason.name}` : undefined}>
-      <Sprout size={18} className="shrink-0 text-emerald-700" />
-      <span className="flex-1"><span>{currentSeason?.name ?? 'Chưa có vụ đang nhận đơn'}</span>
-        {currentSeason && <strong className="block tabular-nums text-slate-900">{money(dashboard.currentSeasonOutstanding)}</strong>}</span>
-      {currentSeason && <ArrowRight size={15} />}
-    </button>
-    <button type="button" className={action} onClick={() => onShow('dueSoon')} aria-label="Xem các khoản đến hạn trong 7 ngày tới">
-      <CalendarDays size={18} className="shrink-0 text-amber-700" />
-      <span className="flex-1">Đến hạn trong 7 ngày tới<strong className="block tabular-nums text-slate-900">{money(dueSoonAmount)}</strong></span>
-      <ArrowRight size={15} />
-    </button>
-    <button type="button" className={action} onClick={() => onShow('needsDecision')} aria-label="Xem các khoản nợ cần quyết định">
-      <Clock3 size={18} className="shrink-0 text-slate-500" />
-      <span className="flex-1">Cần quyết định<strong className="block text-slate-900">{needsDecisionCount ?? '—'} khoản nợ</strong></span>
-      <ArrowRight size={15} />
-    </button>
+    {card('collectedMonth', 'Xem các phiếu thu nợ xác nhận tháng này', 'Thu nợ tháng này', money(dashboard?.collectedThisMonth), `Hôm nay: ${money(dashboard?.collectedToday)}`, 'text-emerald-700')}
   </section>
 }
 

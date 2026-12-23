@@ -1,6 +1,6 @@
 import { MAX_COUNT, MAX_HORIZON_DAYS, MAX_TERM_DAYS } from '@/utils/debtLimits';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { BellRing, CalendarClock, Lock, Percent, WalletCards, type LucideIcon } from 'lucide-react'
+import { BellRing, Lock } from 'lucide-react'
 import DetailModal from '@/components/ui/DetailModal'
 import ModalLayout from '@/components/ui/ModalLayout'
 import ConfirmModal from '@/components/ui/ConfirmModal'
@@ -127,6 +127,19 @@ function validatePolicy(v: Values): Partial<Record<keyof Values, string>> {
 
 const input = 'w-full h-10 px-3 rounded-lg border text-sm text-slate-900 focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 disabled:bg-slate-50 disabled:text-slate-500'
 
+const policyTabs = [
+  { id: 'payment', label: 'Cách trả và lãi' },
+  { id: 'reminders', label: 'Nhắc nợ và quá hạn' },
+  { id: 'extensions', label: 'Gia hạn' },
+  { id: 'limits', label: 'Hạn mức' },
+] as const
+type PolicyTab = typeof policyTabs[number]['id']
+const fieldTab = (key: string): PolicyTab => {
+  if (['remindBefore', 'remindAfterFirst', 'remindAfterSecond', 'overdueCreditBlockDays', 'creditSuspensionWarningDays', 'ownerReviewAfterRollovers'].includes(key)) return 'reminders'
+  if (['staffRolloverLimit', 'maxExtensionDaysPerRollover', 'maxTotalExtensionDays', 'maxMoves', 'maxAddedMonths', 'maxTotalMonths'].includes(key)) return 'extensions'
+  return key === 'onTimeSeasonsForLimitRaise' ? 'limits' : 'payment'
+}
+
 export default function DebtPolicyPage() {
   const { has } = usePermission()
   usePageHeader({ title: 'Chính sách công nợ', subtitle: has('DEBT_POLICY.MANAGE') ? 'Quy tắc gia hạn, nhắc nợ và hạn trả của cửa hàng' : 'Quy tắc gia hạn, nhắc nợ và hạn trả của cửa hàng (chỉ xem)' })
@@ -146,6 +159,7 @@ export function DebtPolicyPanel({ popup }: { popup?: { open: boolean; onClose: (
   const [saving, setSaving] = useState(false)
   const [preview, setPreview] = useState<ReminderInitializeResult | null>(null)
   const [reminderBusy, setReminderBusy] = useState(false)
+  const [activeTab, setActiveTab] = useState<PolicyTab>('payment')
 
   const apply = (next: DebtPolicy) => { setPolicy(next); setValues(toValues(next)); setTouched(false) }
 
@@ -164,10 +178,13 @@ export function DebtPolicyPanel({ popup }: { popup?: { open: boolean; onClose: (
     setTouched(true)
     const invalid = Object.keys(errors)[0]
     if (invalid) {
-      const field = document.getElementById(`policy-${invalid}`)
-      const group = field?.closest('details')
-      if (group) group.open = true
-      field?.focus()
+      setActiveTab(fieldTab(invalid))
+      requestAnimationFrame(() => {
+        const field = document.getElementById(`policy-${invalid}`)
+        const group = field?.closest('details')
+        if (group) group.open = true
+        field?.focus()
+      })
       return
     }
     if (!values.reason.trim()) {
@@ -233,39 +250,41 @@ export function DebtPolicyPanel({ popup }: { popup?: { open: boolean; onClose: (
       <div className="space-y-1">
         <label htmlFor={`policy-${key}`} className="text-xs font-medium text-slate-600">{labelText}</label>
         <div className="relative">
-          <input id={`policy-${key}`} type="number" inputMode="numeric" value={values[key]} disabled={!canManage || saving}
-            step={unit === '%' ? '0.01' : '1'} placeholder={placeholder} onChange={e => set(key, e.target.value)} aria-invalid={!!error} aria-describedby={`policy-${key}-${error ? 'error' : 'hint'}`}
+          <input id={`policy-${key}`} type={key === 'minimumPrincipal' ? 'text' : 'number'} inputMode={unit === '%' ? 'decimal' : 'numeric'} value={key === 'minimumPrincipal' && values[key] ? Number(values[key]).toLocaleString('vi-VN') : values[key]} disabled={!canManage || saving}
+            step={unit === '%' ? '0.01' : '1'} placeholder={placeholder} onChange={e => set(key, key === 'minimumPrincipal' ? e.target.value.replace(/\D/g, '') : e.target.value)} aria-invalid={!!error} aria-describedby={`policy-${key}-${error ? 'error' : 'hint'}`}
             className={`${input} ${unit ? 'pr-14' : ''} ${error ? 'border-rose-300' : 'border-slate-200'}`} />
-          {unit && values[key] !== '' && <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-500">{unit}</span>}
+          {unit && <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-500">{unit}</span>}
         </div>
         {error ? <p id={`policy-${key}-error`} className="text-xs text-rose-600">{error}</p> : <p id={`policy-${key}-hint`} className="text-xs leading-4 text-slate-500">{hint}</p>}
       </div>
     )
   }
 
-  const section = (Icon: LucideIcon, title: string, description: string, children: ReactNode, columns = 2) => (
-    <details className="debt-policy-section" open={title === 'Kỳ hạn và gia hạn thanh toán'}>
-      <summary className="cursor-pointer text-sm font-semibold text-slate-900">
-        <Icon size={17} aria-hidden="true" className="mx-2 inline text-emerald-700" />{title}
-      </summary>
-      <p className="mb-4 mt-1 text-xs text-slate-500 sm:pl-12">{description}</p>
-      <div className={`grid grid-cols-1 gap-4 sm:pl-12 ${columns === 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>{children}</div>
+  const advanced = (children: ReactNode) => (
+    <details className="debt-policy-section border-t border-slate-200">
+      <summary className="cursor-pointer py-2 text-sm font-semibold text-slate-700">Nâng cao</summary>
+      <div className="grid grid-cols-1 gap-4 py-3 sm:grid-cols-2">{children}</div>
     </details>
   )
-
-  const rule = (title: string, value: string) => <div className="space-y-1"><p className="text-xs font-medium text-slate-600">{title}</p><p className="flex min-h-10 items-center rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-700">{value}</p></div>
-
+  const note = (text: string) => <p className="text-xs leading-5 text-slate-500 sm:col-span-2">{text}</p>
   const header = (
-        <div className="debt-policy-header flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-4">
-          <div className="flex min-w-0 items-center gap-2">
-            <h2 className="text-base font-semibold text-slate-900">Cấu hình công nợ</h2>
-          </div>
-          {canManage && <button type="button" disabled={(!dirty && !policy?.isDefault) || saving} onClick={() => void save()} className="h-9 rounded-lg bg-emerald-600 px-4 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50">{saving ? 'Đang lưu…' : 'Lưu thay đổi'}</button>}
-        </div>
+    <div className="debt-policy-header border-b border-slate-200 px-5 py-4">
+      <h2 className="text-base font-semibold text-slate-900">Cấu hình công nợ</h2>
+    </div>
+  )
+  const saveBar = canManage && dirty && values && (
+    <div className="flex w-full flex-wrap items-end gap-3 border-t border-slate-200 bg-white p-4">
+      <div className="min-w-[180px] flex-1 space-y-1">
+        <label htmlFor="policy-reason" className="text-xs font-medium text-slate-600">Lý do thay đổi (bắt buộc)</label>
+        <input id="policy-reason" type="text" maxLength={1000} value={values.reason} disabled={saving} onChange={e => set('reason', e.target.value)} className={`${input} border-slate-200`} />
+      </div>
+      <button type="button" disabled={saving} onClick={() => { if (policy) apply(policy) }} className="h-10 rounded-lg border border-slate-200 px-3 text-sm text-slate-600 hover:bg-slate-50 disabled:opacity-50">Hoàn tác</button>
+      <button type="button" disabled={saving} onClick={() => void save()} className="h-10 rounded-lg bg-emerald-600 px-4 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50">{saving ? 'Đang lưu…' : 'Lưu thay đổi'}</button>
+    </div>
   )
   const frame = (content: ReactNode) => popup ? (
     <DetailModal open={popup.open} onClose={popup.onClose} title="Cấu hình công nợ" busy={saving || reminderBusy} widthClassName="max-w-4xl">
-      <ModalLayout header={header} bodyClassName="space-y-4">{content}</ModalLayout>
+      <ModalLayout header={header} footer={saveBar} bodyClassName="space-y-4">{content}</ModalLayout>
     </DetailModal>
   ) : content
 
@@ -280,65 +299,8 @@ export function DebtPolicyPanel({ popup }: { popup?: { open: boolean; onClose: (
   const warningDays = whole(values.creditSuspensionWarningDays)
   const handlingDays = Math.min(Number(values.remindAfterSecond), warningDays !== null && warningDays > 0 ? warningDays : Infinity)
 
-  return frame(
-    <div className="debt-policy mx-auto flex w-full max-w-[960px] flex-col gap-4">
-      <div className={popup ? 'bg-white' : 'overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm'}>
-        {!popup && header}
-        <div className={popup ? '' : 'px-5'}>
-          {policy.isDefault && <p className="pt-4 text-xs text-slate-500">Đang dùng chính sách mặc định. Lưu để áp dụng cấu hình cho cửa hàng.</p>}
-          {!canManage && <p className="flex items-center gap-2 pt-4 text-xs text-slate-500"><Lock size={14} />Chỉ Chủ cửa hàng được sửa chính sách này.</p>}
-          {section(CalendarClock, 'Kỳ hạn và gia hạn thanh toán', 'Quy định thời gian mua chịu và quyền gia hạn.', <>
-            {field('defaultGraceDays', 'Ân hạn sau thu hoạch', 'Áp dụng mặc định cho vụ mới.', 'ngày')}
-            {field('maxCreditTermDays', 'Kỳ hạn mua chịu tối đa', 'Để trống nếu không giới hạn kỳ hạn.', 'ngày', 'Không giới hạn')}
-            {field('staffRolloverLimit', 'Số lần nhân viên được gia hạn', 'Vượt số lần này cần chủ cửa hàng xử lý.', 'lần')}
-            {field('maxExtensionDaysPerRollover', 'Số ngày gia hạn tối đa mỗi lần', 'Tính từ hạn hiện tại đến hạn của vụ đích.', 'ngày', 'Không giới hạn')}
-            {field('maxTotalExtensionDays', 'Tổng thời gian gia hạn tối đa', 'Tính từ hạn gốc của khoản nợ.', 'ngày')}
-            {rule('Vượt quyền gia hạn', 'Chủ cửa hàng phê duyệt')}
-          </>)}
-          {section(BellRing, 'Nhắc nợ và xử lý quá hạn', 'Quy định thời điểm nhắc nợ và xử lý khách hàng quá hạn.', <>
-            {field('remindBefore', 'Nhắc trước hạn', 'Trước ngày đến hạn.', 'ngày')}
-            {field('remindAfterFirst', 'Nhắc quá hạn lần 1', 'Tính từ ngày đến hạn.', 'ngày')}
-            {field('remindAfterSecond', 'Nhắc quá hạn lần 2', 'Tính từ ngày đến hạn.', 'ngày')}
-            {field('overdueCreditBlockDays', 'Chặn mua chịu khi quá hạn trên', 'Khách vẫn mua trả ngay được; chủ cửa hàng có thể duyệt ngoại lệ từng đơn. 0 = chặn từ ngày đầu quá hạn.', 'ngày')}
-            {field('creditSuspensionWarningDays', 'Cảnh báo tạm ngừng mua chịu sau', 'Chỉ cảnh báo; chủ cửa hàng quyết định tạm ngừng.', 'ngày', 'Không áp dụng')}
-            {rule('Chuyển chủ cửa hàng xử lý', `${handlingDays || '—'} ngày quá hạn`)}
-            {field('ownerReviewAfterRollovers', 'Chủ cửa hàng xem lại sau', 'Đưa khoản nợ vào mục Cần quyết định.', 'lần')}
-          </>, 3)}
-          {section(CalendarClock, 'Lịch mua chịu', 'Áp dụng cho đơn mới. Lịch thực tế tính từ ngày nhận hàng.', <>
-            {field('cutoffDay', 'Ngày chốt cuối tháng', 'Nhận sau ngày này thì trả cuối tháng tiếp theo.', 'ngày')}
-            {field('minimumPrincipal', 'Gốc tối thiểu mỗi kỳ', 'Áp dụng khi chia trả góp.', 'đ')}
-            <fieldset id="policy-allowedMonths" tabIndex={-1} disabled={!canManage || saving}>
-              <legend className="text-sm font-medium">Kỳ hạn trả góp (tháng)</legend>
-              <div className="flex flex-wrap gap-3 py-2">{[2, 3, 6, 9, 12].map(n => {
-                const selected = values.allowedMonths.split(',').filter(Boolean).map(Number)
-                return <label key={n}><input type="checkbox" checked={selected.includes(n)}
-                  onChange={e => set('allowedMonths', (e.target.checked ? [...selected, n] : selected.filter(x => x !== n)).sort((a, b) => a - b).join(','))} /> {n}</label>
-              })}</div>
-              {!values.allowedMonths && <p role="alert">Chọn ít nhất một kỳ hạn.</p>}
-            </fieldset>
-          </>)}
-          {section(CalendarClock, 'Giãn lịch trả góp', 'Áp dụng cho đơn mới. Để trống nếu cửa hàng chưa đặt giới hạn bổ sung.', <>
-            {field('maxMoves', 'Số lần giãn tối đa', 'Nhập 0 để không cho giãn.', 'lần')}
-            {field('maxAddedMonths', 'Tổng thời gian giãn tối đa', 'Cộng tất cả lần giãn.', 'tháng')}
-            {field('maxTotalMonths', 'Tổng thời hạn trả góp', 'Bao gồm cả thời gian giãn.', 'tháng')}
-          </>, 3)}
-          {section(Percent, 'Lãi mua chịu', 'Mức mới chỉ áp dụng cho đơn đặt sau khi lưu; khoản nợ đang có giữ mức cũ.', <>
-            {field('defaultFreeMonths', 'Miễn lãi mặc định', 'Áp dụng khi hạng dùng số tháng miễn lãi của cửa hàng.', 'tháng')}
-            {field('monthlyInterestRate', 'Lãi trong kỳ mỗi tháng', 'Trả góp và trả cuối vụ, sau các tháng miễn lãi. Trả cuối tháng không lãi.', '%')}
-            {field('overdueMonthlyRate', 'Lãi trả trễ mỗi tháng', 'Tính theo số ngày trễ trên phần gốc trễ.', '%')}
-          </>)}
-          {section(WalletCards, 'Chính sách tín dụng', 'Thiết lập điều kiện đề xuất điều chỉnh hạn mức mua chịu.', <>
-            {field('onTimeSeasonsForLimitRaise', 'Số vụ trả đúng hạn để đề xuất tăng hạn mức', 'Hệ thống đề xuất khi đạt số vụ liên tiếp này.', 'vụ')}
-            {rule('Điều chỉnh hạn mức', 'Chủ cửa hàng phê duyệt')}
-          </>)}
-          {canManage && <div className="flex flex-wrap items-end gap-3 border-t border-slate-200 py-4">
-            <div className="min-w-0 flex-1 space-y-1"><label htmlFor="policy-reason" className="text-xs font-medium text-slate-600">Lý do thay đổi (bắt buộc)</label><input id="policy-reason" type="text" maxLength={1000} value={values.reason} disabled={saving} onChange={e => set('reason', e.target.value)} className={`${input} border-slate-200`} /></div>
-            <button type="button" disabled={!dirty || saving} onClick={() => { setValues(toValues(policy)); setTouched(false) }} className="h-10 rounded-lg border border-slate-200 px-3 text-sm text-slate-600 hover:bg-slate-50 disabled:opacity-50">Hoàn tác</button>
-          </div>}
-          {has('AUDIT.READ') && <DebtPolicyHistory revision={policy.version} />}
-        </div>
-      </div>
-      {policy.remindersStartDate === null ? (
+  const reminderStatus = (
+    policy.remindersStartDate === null ? (
         <div role="status" className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-amber-900">
           <div className="flex items-start gap-3"><BellRing size={20} className="mt-0.5 shrink-0" />
             <div className="text-sm"><p className="font-semibold">Nhắc nợ chưa bắt đầu</p>
@@ -347,7 +309,92 @@ export function DebtPolicyPanel({ popup }: { popup?: { open: boolean; onClose: (
         </div>
       ) : (
         <p className="flex items-center gap-2 rounded-xl border border-emerald-100 bg-emerald-50/60 px-4 py-3 text-sm text-slate-700"><BellRing size={16} className="text-emerald-700" />Nhắc nợ đã bắt đầu từ <strong className="tabular-nums text-slate-900">{formatDay(policy.remindersStartDate)}</strong>.</p>
-      )}
+      )
+  )
+
+  return frame(
+    <div className="debt-policy mx-auto flex w-full max-w-[960px] flex-col gap-4">
+      <div className={popup ? 'bg-white' : 'overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm'}>
+        {!popup && header}
+        <div className={popup ? '' : 'px-5'}>
+          {policy.isDefault && <p className="pt-4 text-xs text-slate-500">Đang dùng chính sách mặc định. Lưu để áp dụng cấu hình cho cửa hàng.</p>}
+          {!canManage && <p className="flex items-center gap-2 pt-4 text-xs text-slate-500"><Lock size={14} />Chỉ Chủ cửa hàng được sửa chính sách này.</p>}
+          <div role="tablist" aria-label="Nhóm chính sách công nợ" className="flex gap-1 overflow-x-auto border-b border-slate-200 py-3">
+            {policyTabs.map((tab, index) => <button key={tab.id} id={`policy-tab-${tab.id}`} type="button" role="tab" aria-selected={activeTab === tab.id} aria-controls={`policy-panel-${tab.id}`} tabIndex={activeTab === tab.id ? 0 : -1}
+              onClick={() => setActiveTab(tab.id)} onKeyDown={event => {
+                const next = event.key === 'ArrowRight' ? (index + 1) % policyTabs.length : event.key === 'ArrowLeft' ? (index + policyTabs.length - 1) % policyTabs.length : event.key === 'Home' ? 0 : event.key === 'End' ? policyTabs.length - 1 : null
+                if (next === null) return
+                event.preventDefault()
+                setActiveTab(policyTabs[next].id)
+                document.getElementById(`policy-tab-${policyTabs[next].id}`)?.focus()
+              }} className={`shrink-0 rounded-lg px-3 py-2 text-sm font-medium ${activeTab === tab.id ? 'bg-emerald-50 text-emerald-800' : 'text-slate-600 hover:bg-slate-50'}`}>{tab.label}</button>)}
+          </div>
+          <div id="policy-panel-payment" role="tabpanel" aria-labelledby="policy-tab-payment" hidden={activeTab !== 'payment'} className="space-y-4 py-4">
+            <p className="text-xs text-slate-500">Áp dụng cho đơn mới. Khoản nợ đang có giữ mức lãi cũ.</p>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              {field('cutoffDay', 'Ngày chốt cuối tháng', 'Nhận sau ngày này thì trả cuối tháng tiếp theo.', 'ngày')}
+              {field('defaultGraceDays', 'Ân hạn sau thu hoạch', 'Áp dụng mặc định cho vụ mới khi trả cuối vụ.', 'ngày')}
+              <fieldset id="policy-allowedMonths" tabIndex={-1} disabled={!canManage || saving} aria-describedby="policy-allowedMonths-hint">
+                <legend className="text-xs font-medium text-slate-600">Kỳ hạn trả góp</legend>
+                <div className="flex flex-wrap gap-3 py-2">{[...new Set([2, 3, 6, 9, 12, ...values.allowedMonths.split(',').filter(Boolean).map(Number)])].sort((a, b) => a - b).map(n => {
+                  const selected = values.allowedMonths.split(',').filter(Boolean).map(Number)
+                  return <label key={n} className="text-sm"><input type="checkbox" checked={selected.includes(n)}
+                    onChange={e => set('allowedMonths', (e.target.checked ? [...selected, n] : selected.filter(x => x !== n)).sort((a, b) => a - b).join(','))} /> {n} tháng</label>
+                })}</div>
+                <p id="policy-allowedMonths-hint" className={`text-xs ${touched && errors.allowedMonths ? 'text-rose-600' : 'text-slate-500'}`}>{touched && errors.allowedMonths ? errors.allowedMonths : 'Chọn các kỳ hạn cửa hàng cho phép.'}</p>
+              </fieldset>
+              {field('defaultFreeMonths', 'Số tháng miễn lãi', 'Áp dụng khi hạng dùng số tháng miễn lãi của cửa hàng.', 'tháng')}
+              {field('monthlyInterestRate', 'Lãi trong kỳ mỗi tháng', 'Trả góp và trả cuối vụ, sau các tháng miễn lãi. Trả cuối tháng không lãi.', '%')}
+              {field('overdueMonthlyRate', 'Lãi trả trễ mỗi tháng', 'Tính theo số ngày trễ trên phần gốc trễ.', '%')}
+            </div>
+            <p className="rounded-lg bg-emerald-50 p-3 text-sm text-slate-700">Chốt tháng ngày {values.cutoffDay || '—'}; ân hạn sau thu hoạch {values.defaultGraceDays || '0'} ngày; miễn lãi {values.defaultFreeMonths || '0'} tháng. Lãi trong kỳ {values.monthlyInterestRate || '0'}%/tháng, lãi trả trễ {values.overdueMonthlyRate || '0'}%/tháng.</p>
+            {advanced(<>
+              {field('minimumPrincipal', 'Gốc tối thiểu mỗi kỳ', 'Áp dụng khi chia trả góp.', 'đ')}
+              {field('maxCreditTermDays', 'Kỳ hạn mua chịu tối đa', 'Để trống nếu không giới hạn kỳ hạn.', 'ngày', 'Không giới hạn')}
+            </>)}
+          </div>
+          <div id="policy-panel-reminders" role="tabpanel" aria-labelledby="policy-tab-reminders" hidden={activeTab !== 'reminders'} className="space-y-4 py-4">
+            {reminderStatus}
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              {field('remindBefore', 'Nhắc trước hạn', 'Trước ngày đến hạn.', 'ngày')}
+              {field('overdueCreditBlockDays', 'Chặn mua chịu khi quá hạn trên', 'Khách vẫn mua trả ngay được; chủ cửa hàng có thể duyệt ngoại lệ từng đơn. 0 = chặn từ ngày đầu quá hạn.', 'ngày')}
+            </div>
+            <p className="rounded-lg bg-emerald-50 p-3 text-sm text-slate-700">Nhắc trước hạn {values.remindBefore || '—'} ngày; {Number(values.overdueCreditBlockDays) === 0 ? 'chặn mua chịu từ ngày đầu quá hạn' : `quá hạn trên ${values.overdueCreditBlockDays || '—'} ngày thì chặn mua chịu`}.</p>
+            {Number(values.remindAfterFirst) > Number(values.overdueCreditBlockDays) + 1 && <p role="status" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Khách bị chặn mua chịu từ ngày quá hạn thứ {Number(values.overdueCreditBlockDays) + 1}, trước mốc nhắc quá hạn lần 1 (ngày {values.remindAfterFirst}). Hãy kiểm tra các mốc trong Nâng cao.</p>}
+            {advanced(<>
+              {field('remindAfterFirst', 'Nhắc quá hạn lần 1', 'Tính từ ngày đến hạn.', 'ngày')}
+              {field('remindAfterSecond', 'Nhắc quá hạn lần 2', 'Tính từ ngày đến hạn.', 'ngày')}
+              {field('creditSuspensionWarningDays', 'Cảnh báo tạm ngừng mua chịu sau', 'Chỉ cảnh báo; chủ cửa hàng quyết định tạm ngừng.', 'ngày', 'Không áp dụng')}
+              {field('ownerReviewAfterRollovers', 'Chủ cửa hàng xem lại sau số lần gia hạn cuối vụ', 'Đưa khoản nợ vào mục Cần quyết định khi đạt số lần gia hạn này.', 'lần')}
+              {note(`Chuyển chủ cửa hàng xử lý sau ${handlingDays || '—'} ngày quá hạn.`)}
+            </>)}
+          </div>
+          <div id="policy-panel-extensions" role="tabpanel" aria-labelledby="policy-tab-extensions" hidden={activeTab !== 'extensions'} className="space-y-4 py-4">
+            <p className="text-sm text-slate-600">Đang áp dụng cấu hình hiện tại. Mở Nâng cao khi cần điều chỉnh gia hạn nợ cuối vụ hoặc giãn lịch trả góp.</p>
+            <p className="rounded-lg bg-emerald-50 p-3 text-sm text-slate-700">Nợ cuối vụ: nhân viên được gia hạn tối đa {values.staffRolloverLimit || '0'} lần, tổng thời gian gia hạn tối đa {values.maxTotalExtensionDays || '—'} ngày. Trả góp: {values.maxMoves === '' ? 'chưa đặt giới hạn bổ sung về số lần giãn lịch' : `tối đa ${values.maxMoves} lần giãn lịch`}.</p>
+            {advanced(<>
+              <h3 className="text-sm font-semibold text-slate-900 sm:col-span-2">Gia hạn nợ cuối vụ</h3>
+              {field('staffRolloverLimit', 'Số lần nhân viên được gia hạn', 'Vượt số lần này cần chủ cửa hàng xử lý.', 'lần')}
+              {field('maxExtensionDaysPerRollover', 'Số ngày gia hạn tối đa mỗi lần', 'Tính từ hạn hiện tại đến hạn của vụ đích.', 'ngày', 'Không giới hạn')}
+              {field('maxTotalExtensionDays', 'Tổng thời gian gia hạn tối đa', 'Tính từ hạn gốc của khoản nợ.', 'ngày')}
+              {note('Vượt quyền gia hạn cần chủ cửa hàng phê duyệt.')}
+              <h3 className="text-sm font-semibold text-slate-900 sm:col-span-2">Giãn lịch trả góp</h3>
+              {note('Áp dụng cho đơn mới. Để trống nếu chưa đặt giới hạn bổ sung. Đặt số lần giãn hoặc thời gian giãn bằng 0 để không cho giãn lịch.')}
+              {field('maxMoves', 'Số lần giãn lịch tối đa', 'Tổng số lần điều chỉnh lịch trả góp.', 'lần', 'Chưa đặt')}
+              {field('maxAddedMonths', 'Tổng thời gian giãn tối đa', 'Cộng tất cả lần giãn.', 'tháng', 'Chưa đặt')}
+              {field('maxTotalMonths', 'Tổng thời hạn trả góp', 'Bao gồm cả thời gian giãn; không nhỏ hơn kỳ hạn dài nhất đã chọn.', 'tháng', 'Chưa đặt')}
+            </>)}
+          </div>
+          <div id="policy-panel-limits" role="tabpanel" aria-labelledby="policy-tab-limits" hidden={activeTab !== 'limits'} className="space-y-4 py-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              {field('onTimeSeasonsForLimitRaise', 'Số vụ trả đúng hạn để đề xuất tăng hạn mức', 'Hệ thống đề xuất khi đạt số vụ liên tiếp này.', 'vụ')}
+            </div>
+            <p className="rounded-lg bg-emerald-50 p-3 text-sm text-slate-700">Đề xuất tăng hạn mức sau {values.onTimeSeasonsForLimitRaise || '—'} vụ liên tiếp trả đúng hạn. Chủ cửa hàng phê duyệt điều chỉnh hạn mức.</p>
+          </div>
+          {has('AUDIT.READ') && <DebtPolicyHistory revision={policy.version} />}
+        </div>
+      </div>
+      {!popup && saveBar && <div className="sticky bottom-0 z-10 shadow-lg">{saveBar}</div>}
 
       <ConfirmModal open={preview !== null} title="Bắt đầu nhắc nợ?" confirmLabel="Bắt đầu nhắc nợ" busy={reminderBusy} onClose={() => setPreview(null)} onConfirm={() => void startReminders()}
         message={preview && (preview.alreadyStarted ? 'Nhắc nợ đã được bắt đầu từ trước.' : <>Nhắc nợ sẽ bắt đầu từ hôm nay (<strong>{formatDay(preview.startDate)}</strong>). Ngày này đặt một lần và không đổi được.</>)}>

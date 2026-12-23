@@ -4,6 +4,7 @@ import Modal from '@/components/ui/Modal'
 import ModalLayout from '@/components/ui/ModalLayout'
 import Select from '@/components/ui/Select'
 import DateInput from '@/components/ui/DateInput'
+import MoneyInput from '@/components/ui/MoneyInput'
 import { debtApi, type DebtFollowUp, type DebtFollowUpChannel, type DebtFollowUpOutcome, type DebtFollowUpSummary, type DebtPromiseStatus } from '@/api/debtApi'
 import { formatDay, formatDayTime, todayVn } from '@/utils/creditLabels'
 import { formatVnd } from '@/utils/money'
@@ -15,7 +16,7 @@ export const FOLLOW_UP_CHANNEL_LABEL: Record<DebtFollowUpChannel, string> = {
   PHONE_CALL: 'Gọi điện', VISIT: 'Đến nhà/ruộng', AT_STORE: 'Khách ghé cửa hàng', MESSAGE: 'Nhắn tin/Zalo', OTHER: 'Khác',
 }
 export const FOLLOW_UP_OUTCOME_LABEL: Record<DebtFollowUpOutcome, string> = {
-  PROMISED: 'Hứa trả', ASKED_MORE_TIME: 'Xin thêm thời gian', NO_ANSWER: 'Không liên lạc được', REFUSED: 'Không chịu trả', OTHER: 'Khác',
+  PROMISED: 'Hẹn trả', ASKED_MORE_TIME: 'Xin thêm thời gian', NO_ANSWER: 'Không liên lạc được', REFUSED: 'Không chịu trả', OTHER: 'Khác',
 }
 const PROMISE: Record<DebtPromiseStatus, { text: string; className: string }> = {
   WAITING: { text: 'Chờ đến hẹn', className: 'border-slate-200 bg-slate-50 text-slate-700' },
@@ -36,7 +37,7 @@ const dayMonth = (iso: string) => formatDay(iso).slice(0, 5)
 /** "Nhắc gần nhất: 20/11 · Gọi điện · Hứa trả 30/11 [Quá hẹn]" or "Chưa nhắc", for the decision list and the entries table. */
 export function LastFollowUp({ summary, compact = false }: { summary: DebtFollowUpSummary | null | undefined; compact?: boolean }) {
   if (summary === undefined) return null // older server: say nothing rather than "never reminded"
-  if (!summary) return <p className="mt-1 text-xs text-slate-500">{compact ? 'Chưa nhắc' : 'Chưa ghi nhận lần nhắc nợ nào'}</p>
+  if (!summary) return <p title="Chỉ gồm các lần cửa hàng ghi nhận gọi điện, gặp khách hoặc nhắn tin; không bao gồm thông báo và SMS tự động." className="mt-1 text-[13px] text-slate-500">{compact ? 'Chưa ghi nhận liên hệ' : 'Chưa ghi nhận liên hệ của cửa hàng'}</p>
   const contacted = dayMonth(new Date(summary.contactedAt).toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }))
   return (
     <p className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-slate-600" title={summary.byName ? `Người nhắc: ${summary.byName}` : undefined}>
@@ -57,12 +58,23 @@ interface ModalProps {
   farmerProfileId: string
   customerName: string
   outstanding: number
+  overdueAmount?: number
+  phoneNumber?: string | null
   onClose: () => void
   onRecorded: (followUp: DebtFollowUp) => void
 }
 
 /** The form: how and when the customer was reminded, what came of it, and the promise to pay if any. */
-export function DebtFollowUpModal({ open, farmerProfileId, customerName, outstanding, onClose, onRecorded }: ModalProps) {
+export function DebtFollowUpModal({ open, farmerProfileId, customerName, outstanding, overdueAmount = 0, phoneNumber, onClose, onRecorded }: ModalProps) {
+  const [lastContact, setLastContact] = useState<DebtFollowUp | null>(null)
+  const [lastContactError, setLastContactError] = useState(false)
+  useEffect(() => {
+    if (!open) return
+    let active = true
+    setLastContact(null); setLastContactError(false)
+    debtApi.getFollowUps(farmerProfileId, { page: 1, pageSize: 1 }).then(r => { if (active) setLastContact(r.items[0] ?? null) }).catch(() => { if (active) setLastContactError(true) })
+    return () => { active = false }
+  }, [open, farmerProfileId])
   const [channel, setChannel] = useState<DebtFollowUpChannel | ''>('')
   const [outcome, setOutcome] = useState<DebtFollowUpOutcome | ''>('')
   const [contactDate, setContactDate] = useState(todayVn())
@@ -91,7 +103,7 @@ export function DebtFollowUpModal({ open, farmerProfileId, customerName, outstan
     if (promised && !promisedDate) return 'Nhập ngày khách hẹn trả.'
     if (promised && (promisedDate < contactDate || promisedDate > addDays(contactDate, 365))) return 'Ngày hẹn trả phải từ ngày liên hệ đến tối đa 1 năm sau.'
     if (promised && amount !== null && (!(amount > 0) || amount > outstanding)) return `Số tiền hẹn phải lớn hơn 0 và không quá dư nợ ${formatVnd(outstanding)}.`
-    if (promised && amount !== null && !/^\d+(?:\.\d{1,2})?$/.test(promisedAmount.trim())) return 'Nhập số tiền với tối đa 2 chữ số thập phân.'
+    if (promised && amount !== null && !Number.isSafeInteger(amount)) return 'Số tiền hẹn phải là số nguyên đồng.'
     return null
   })()
 
@@ -122,14 +134,15 @@ export function DebtFollowUpModal({ open, farmerProfileId, customerName, outstan
           <button type="button" className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50" onClick={onClose}>Hủy</button>
           <button type="submit" disabled={!!problem || busy} className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50">{busy ? 'Đang lưu...' : 'Ghi nhận'}</button>
         </div>}>
-          <p className="text-sm text-slate-600 sm:col-span-2">Dư nợ hiện tại: <strong className="text-slate-900">{formatVnd(outstanding)}</strong></p>
-          <div className="space-y-1">
-            <label htmlFor="follow-up-channel" className="text-sm font-medium text-slate-700">Hình thức<span className="ml-0.5 text-rose-600">*</span></label>
-            <Select id="follow-up-channel" value={channel} onChange={event => setChannel(event.target.value as DebtFollowUpChannel)} className={`${inputClassName} h-10`}>
-              <option value="">-- Chọn --</option>
-              {Object.entries(FOLLOW_UP_CHANNEL_LABEL).map(([value, text]) => <option key={value} value={value}>{text}</option>)}
-            </Select>
+          <div className="space-y-2 text-sm text-slate-600 sm:col-span-2">
+            <p>Dư nợ: <strong>{formatVnd(outstanding)}</strong> · Quá hạn: <strong className="text-rose-700">{formatVnd(overdueAmount)}</strong></p>
+            <p>{phoneNumber ? <a className="font-medium text-emerald-700 underline" href={`tel:${phoneNumber.replace(/[^+0-9]/g, '')}`}>{phoneNumber} · Gọi khách</a> : 'Chưa có số điện thoại'}</p>
+            {lastContact ? <p>Nhắc ngày {formatDayTime(lastContact.contactedAt)} · {FOLLOW_UP_OUTCOME_LABEL[lastContact.outcome]}{lastContact.promisedDate ? ` ${formatDay(lastContact.promisedDate)}` : ''}{lastContact.promisedAmount ? ` · ${formatVnd(lastContact.promisedAmount)}` : ''} <PromiseBadge status={lastContact.promiseStatus} /></p> : <p>{lastContactError ? 'Không tải được lần nhắc gần nhất.' : 'Chưa có thông tin lần nhắc gần nhất.'}</p>}
           </div>
+          <fieldset className="space-y-2 sm:col-span-2">
+            <legend className="text-sm font-medium text-slate-700">Hình thức *</legend>
+            <div className="flex flex-wrap gap-2">{([['PHONE_CALL', 'Gọi điện'], ['MESSAGE', 'Zalo'], ['VISIT', 'Gặp trực tiếp'], ['AT_STORE', 'Tại cửa hàng'], ['OTHER', 'Khác']] as const).map(([value, text]) => <button key={value} type="button" aria-pressed={channel === value} onClick={() => setChannel(value)} className={`rounded-lg border px-3 py-2 text-sm ${channel === value ? 'border-emerald-600 bg-emerald-50 text-emerald-800' : 'border-slate-200'}`}>{text}</button>)}</div>
+          </fieldset>
           <div className="space-y-1">
             <label htmlFor="follow-up-outcome" className="text-sm font-medium text-slate-700">Kết quả<span className="ml-0.5 text-rose-600">*</span></label>
             <Select id="follow-up-outcome" value={outcome} onChange={event => setOutcome(event.target.value as DebtFollowUpOutcome)} className={`${inputClassName} h-10`}>
@@ -153,7 +166,7 @@ export function DebtFollowUpModal({ open, farmerProfileId, customerName, outstan
             </div>
             <div className="space-y-1">
               <label htmlFor="follow-up-promised-amount" className="text-sm font-medium text-slate-700">Số tiền hẹn trả (đ)</label>
-              <input id="follow-up-promised-amount" type="number" min="0.01" step="0.01" max={outstanding} value={promisedAmount} onChange={event => setPromisedAmount(event.target.value)} className={`${inputClassName} h-10`} />
+              <MoneyInput id="follow-up-promised-amount" value={promisedAmount} onChange={setPromisedAmount} className={`${inputClassName} h-10`} />
               {amount !== null && amount > 0 && <p className="text-xs font-medium tabular-nums text-slate-600">= {formatVnd(amount)}</p>}
               <p className="text-xs text-slate-500">Để trống nếu khách hẹn trả hết phần đang quá hạn.</p>
             </div>

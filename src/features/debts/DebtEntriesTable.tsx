@@ -1,8 +1,8 @@
 import EmptyTableRow from '@/components/ui/EmptyTableRow'
 import StatusBadge from '@/components/ui/StatusBadge'
 import RowActionsMenu from '@/components/ui/RowActionsMenu'
-import type { DebtEntryListItem, DebtEntryListSummary, DebtExtensionRequest } from '@/api/debtApi'
-import { CalendarClock, MessageSquareWarning } from 'lucide-react'
+import type { DebtEntryListItem, DebtEntryListSummary, DebtExtensionRequest, DebtEntrySortBy } from '@/api/debtApi'
+import { ArrowDown, ArrowUp, ArrowUpDown, CalendarClock, MessageSquareWarning } from 'lucide-react'
 import { formatVnd } from '@/utils/money'
 import { debtStatusLabel, DEBT_SOURCE_LABEL, formatDay, label } from '@/utils/creditLabels'
 import { DueStateBadge, EntryFlags, OriginalDue, SeasonPair } from './DebtSeasonBits'
@@ -24,6 +24,7 @@ interface DebtEntriesTableProps {
   summary?: DebtEntryListSummary | null
   /** The list is limited to debts still owed, so an empty list says how to see the settled ones. */
   owedOnly?: boolean
+  sort?: { sortBy: DebtEntrySortBy; descending: boolean; onChange: (sortBy: 'DueDate' | 'OutstandingAmount' | 'CreatedAt') => void }
   onOpen: (entry: DebtEntryListItem) => void
 }
 
@@ -52,9 +53,20 @@ function ExtensionTag({ request }: { request?: DebtExtensionRequest }) {
   )
 }
 
-export default function DebtEntriesTable({ entries, loading, showCustomer = true, showLastFollowUp = false, compact = false, extensionRequests, summary, owedOnly = false, onOpen }: DebtEntriesTableProps) {
+export default function DebtEntriesTable({ entries, loading, showCustomer = true, showLastFollowUp = false, compact = false, extensionRequests, summary, owedOnly = false, sort, onOpen }: DebtEntriesTableProps) {
   const emptyMessage = owedOnly ? 'Không có khoản còn nợ nào phù hợp. Chọn “Tất cả khoản nợ” để xem cả khoản đã trả.' : 'Không có khoản nợ nào.'
+  const sortOrder = (key: DebtEntrySortBy) => sort?.sortBy === key ? sort.descending ? 'descending' as const : 'ascending' as const : undefined
+  const sortHeading = (key: 'DueDate' | 'OutstandingAmount' | 'CreatedAt', text: string) => {
+    if (!sort) return text
+    const Icon = sort.sortBy !== key ? ArrowUpDown : sort.descending ? ArrowDown : ArrowUp
+    return <button type="button" onClick={() => sort.onChange(key)} className={`inline-flex min-h-8 items-center gap-1 whitespace-nowrap hover:text-emerald-800 ${sort.sortBy === key ? 'text-emerald-800' : ''}`} aria-label={`Sắp xếp theo ${text.toLocaleLowerCase('vi-VN')}`}>
+      {text}<Icon size={13} aria-hidden="true" />
+    </button>
+  }
   if (compact) return <div className="debt-entries-list px-4">
+    {sort && <div role="group" aria-label="Sắp xếp khoản nợ" className="flex flex-wrap items-center gap-4 border-b border-slate-100 py-2 text-xs text-slate-600">
+      {sortHeading('DueDate', 'Hạn trả')}{sortHeading('OutstandingAmount', 'Số tiền')}{sortHeading('CreatedAt', 'Ngày phát sinh')}
+    </div>}
     {loading && !entries.length ? <p role="status" className="py-6 text-center text-sm text-slate-500">Đang tải khoản nợ…</p>
       : !entries.length ? <p className="py-6 text-center text-sm text-slate-500">{emptyMessage}</p>
       : <ul className="divide-y divide-slate-100" aria-label="Khoản nợ của khách hàng">{entries.map(entry => <li key={entry.id} className="py-3">
@@ -93,15 +105,15 @@ export default function DebtEntriesTable({ entries, loading, showCustomer = true
       <table className="agrisage-flat-table w-full text-left border-collapse min-w-[1120px]">
         <thead>
           <tr className="border-b border-slate-100 text-slate-900 text-[13px] font-bold">
-            <th className="py-3 px-4" scope="col">Khoản nợ</th>
+            <th className="py-3 px-4" scope="col" aria-sort={sortOrder('CreatedAt')}>{sortHeading('CreatedAt', 'Khoản nợ')}</th>
             {showCustomer && <th className="py-3 px-3" scope="col">Khách hàng</th>}
             <th className="py-3 px-3" scope="col">Vụ</th>
             <th className="py-3 px-3 text-right" scope="col">Tiền hàng</th>
             <th className="py-3 px-3 text-right" scope="col" title="Lãi trong kỳ và lãi trả trễ đã cộng">Lãi</th>
             <th className="py-3 px-3 text-right" scope="col">Đã trả</th>
             <th className="py-3 px-3 text-right" scope="col" title="Trả hàng, giảm nợ hoặc xóa nợ">Đã giảm</th>
-            <th className="py-3 px-3 text-right" scope="col">Còn nợ</th>
-            <th className="py-3 px-3" scope="col">Hạn trả</th>
+            <th className="py-3 px-3 text-right" scope="col" title="Số tiền còn nợ" aria-sort={sortOrder('OutstandingAmount')}>{sortHeading('OutstandingAmount', sort ? 'Số tiền' : 'Còn nợ')}</th>
+            <th className="py-3 px-3" scope="col" aria-sort={sortOrder('DueDate')}>{sortHeading('DueDate', 'Hạn trả')}</th>
             <th className="py-3 px-3 text-center" scope="col">Trạng thái</th>
             <th className="py-3 px-3 text-right" scope="col">Thao tác</th>
           </tr>

@@ -8,14 +8,14 @@ interface FilterSelectProps {
   options: FilterSelectOption[]
   className?: string
   label?: string
-  labelPlacement?: 'above' | 'inside'
+  labelPlacement?: 'above' | 'inside' | 'hidden'
   disabled?: boolean
 }
 
 export default function FilterSelect({ value, onChange, options, className = '', label = 'Lọc danh sách', labelPlacement = 'inside', disabled = false }: FilterSelectProps) {
   return (
     <div className={`agrisage-filter relative ${className}`} data-label-placement={labelPlacement}>
-      <span aria-hidden="true" title={label} className={labelPlacement === 'inside' ? 'agrisage-filter-caption' : 'agrisage-select-label'}>{label}</span>
+      {labelPlacement !== 'hidden' && <span aria-hidden="true" title={label} className={labelPlacement === 'inside' ? 'agrisage-filter-caption' : 'agrisage-select-label'}>{label}</span>}
       <Select
         className="w-full min-h-[42px] appearance-none bg-white border border-slate-200 hover:border-slate-300 text-slate-700 text-sm py-2 pl-3 pr-9 rounded-[10px] focus:outline-none focus:ring-2 focus:ring-green-100 focus:border-primary transition-colors cursor-pointer"
         aria-label={label}

@@ -36,9 +36,6 @@
 }
 
 .debt-overview .agrisage-kpi-title { padding-right: 14px; }
-@media (max-width: 1279px) {
-  .debt-overview > :first-child { grid-column: 1 / -1; }
-}
 @media (max-width: 639px) {
   .debt-overview .agrisage-kpi-value > span:first-child { font-size: 16px; }
   .debt-overview button > svg { display: none; }
@@ -100,4 +97,73 @@
 @container (max-width: 490px) {
   .debt-nav > .ml-auto button { width: auto; padding-inline: 8px; font-size: 12px; }
   .debt-nav > .ml-auto button span { display: inline; }
+}
+
+/* Ledger navigation and its filters share a compact, caption-free control size. */
+.debt-ledger-view [role=group] { min-height: 40px; padding-block: 3px; }
+.debt-ledger-view [aria-pressed] { white-space: nowrap; }
+.agrisage-glass-app .debt-workspace .debt-ledger-controls .agrisage-list-toolbar[data-layout=compact] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.debt-workspace .debt-ledger-controls .agrisage-list-toolbar > .agrisage-search {
+  flex: 1 1 230px;
+}
+.debt-workspace .debt-ledger-controls .agrisage-list-filters { display: contents; }
+.debt-workspace .debt-ledger-controls .agrisage-list-filters > .agrisage-filter {
+  flex: 0 1 170px;
+  width: 170px;
+}
+.debt-workspace .debt-ledger-controls .agrisage-list-actions {
+  flex-wrap: nowrap;
+  gap: 10px;
+}
+.agrisage-glass-app .debt-workspace .debt-ledger-controls :is(.agrisage-search input, .agrisage-select-field > select.agrisage-select, .agrisage-list-actions button) {
+  height: 40px;
+  min-height: 40px;
+  padding-block: 8px;
+  border-radius: 8px;
+  border-color: #e2e8f0;
+  white-space: nowrap;
+  font-size: 14px;
+  line-height: 22px;
+}
+.agrisage-glass-app .debt-workspace .debt-ledger-controls .agrisage-filter.is-active select {
+  border-color: #6ee7b7;
+  background: #ecfdf5;
+  color: #065f46;
+}
+.agrisage-glass-app .debt-workspace .debt-ledger-controls .agrisage-list-actions .agrisage-clear-filters-text {
+  order: 2;
+  padding-inline: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: #64748b;
+}
+.agrisage-clear-filters-text { display: inline-flex; align-items: center; gap: 6px; }
+.agrisage-clear-filters-text:hover { color: #065f46; }
+.debt-workspace .debt-ledger-controls .agrisage-toolbar-footer {
+  flex-basis: 100%;
+  width: 100%;
+}
+@container (max-width: 699px) {
+  .debt-workspace .debt-ledger-controls .agrisage-list-toolbar > .agrisage-search { flex-basis: 100%; }
+  .debt-workspace .debt-ledger-controls .agrisage-list-filters > .agrisage-filter { flex: 1 1 150px; width: auto; }
+}
+
+.debt-overview-page .debt-alert-panel { height: auto; }
+.debt-overview-page .debt-alert-body { max-height: 360px; }
+.debt-overview-page :is(.text-xs, [class*="text-[11px]"], .agrisage-kpi-note),
+.debt-overview-page .debt-decision-context > p,
+.agrisage-glass-app .debt-overview-page .agrisage-flat-table th {
+  font-size: 13px;
+  line-height: 1.5;
 }

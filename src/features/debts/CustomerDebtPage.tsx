@@ -1,6 +1,6 @@
 import { useAutoRefresh } from '@/hooks/useAutoRefresh'
-import { debtAmountProblem, dueDateProblem, latestDebtDay, MAX_DEBT_AMOUNT } from '@/utils/debtLimits';
-import { useDetailBusy } from '@/hooks/useDetailBusy'
+
+
 import { LIST_PAGE_SIZE } from '@/utils/pagination';
 import PermissionAction from '@/components/auth/PermissionAction'
 import { useEffect, useState } from 'react';
@@ -15,15 +15,16 @@ import { customersApi, type CustomerResponse } from '@/api/customersApi';
 import { debtApi, type DebtAccount, type DebtEntryListItem, type DebtFollowUp, type DebtTransaction, type SeasonRef } from '@/api/debtApi';
 import { paymentsApi } from '@/api/paymentsApi';
 import type { PagedResult } from '@/api/types';
-import PromptModal from '@/components/ui/PromptModal'
+import ManualDebtModal from './ManualDebtModal'
 import ServerPagination from '@/components/ui/ServerPagination'
 import { formatVnd } from '@/utils/money';
-import { CUSTOMER_STATUS_LABEL, DEBT_TRANSACTION_LABEL, formatDay, formatDayTime, label, todayVn } from '@/utils/creditLabels';
+import { CUSTOMER_STATUS_LABEL, DEBT_TRANSACTION_LABEL, formatDayTime, label } from '@/utils/creditLabels';
 import DebtEntriesTable from './DebtEntriesTable'
 import { usePendingExtensions } from './usePendingExtensions'
 import { DebtGroupCards } from './DebtSeasonBits'
 import DebtEntryModal from './DebtEntryModal'
 import CollectCashModal from './CollectCashModal'
+import BankDebtPaymentModal from './BankDebtPaymentModal'
 import { DebtFollowUpList, DebtFollowUpModal } from './DebtFollowUps'
 import SectionTabs from '@/components/ui/SectionTabs'
 import StatusBadge from '@/components/ui/StatusBadge'
@@ -53,7 +54,7 @@ export default function CustomerDebtPage() {
   const [paymentId, setPaymentId] = useState<string | null>(null)
   const [account, setAccount] = useState<DebtAccount | null>(null)
   const [noAccount, setNoAccount] = useState(false)
-  const [query] = useSearchParams()
+  const [query, setQuery] = useSearchParams()
   const [tab, setTab] = useState<Tab>(query.get('detail') === 'followUps' ? 'followUps' : 'entries')
   // Seasons a manual debt can be put in (not closed); only loaded when the owner opens the manual-entry dialog.
   const [seasons, setSeasons] = useState<CropSeason[]>([])
@@ -69,8 +70,15 @@ export default function CustomerDebtPage() {
   const [loading, setLoading] = useState(true)
   const [selectedEntryId, setSelectedEntryId] = useState<string | null>(null)
   const [modal, setModal] = useState<'cash' | 'bank' | 'manual' | 'followUp' | null>(null)
-  const [busy, setBusy] = useState(false)
-  useDetailBusy(busy)
+
+  // Dashboard shortcuts open the existing workflows only after this customer's balance is loaded.
+  const requestedAction = query.get('action')
+  useEffect(() => {
+    if (loading || (!account && !noAccount) || !requestedAction || !['cash', 'bank', 'followUp'].includes(requestedAction)) return
+    const permission = requestedAction === 'cash' ? 'PAYMENTS.RECEIVE_CASH' : requestedAction === 'bank' ? 'BANK_PAYMENTS.RECORD' : 'DEBT.FOLLOW_UP'
+    if (account && account.currentBalance > 0 && has(permission)) setModal(requestedAction as 'cash' | 'bank' | 'followUp')
+    setQuery(previous => { const next = new URLSearchParams(previous); next.delete('action'); return next }, { replace: true })
+  }, [loading, account, noAccount, requestedAction, has, setQuery])
   // Bank transfers recorded but not yet confirmed: they have not reduced the balance, so they are easy to record twice.
   const [pending, setPending] = useState<{ count: number; total: number }>({ count: 0, total: 0 })
   const canReadPayments = has('PAYMENTS.READ')
@@ -200,20 +208,6 @@ export default function CustomerDebtPage() {
     if (tab === 'followUps') loadFollowUps()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, tab, followUpsPage])
-
-  const run = async (action: () => Promise<unknown>, success: string) => {
-    setBusy(true)
-    try {
-      await action()
-      showToast(success, 'success')
-      setModal(null)
-      refreshAll()
-    } catch (err) {
-      showToast(errorText(err, 'Thao tác thất bại'), 'error')
-    } finally {
-      setBusy(false)
-    }
-  }
 
   const name = customer?.fullName ?? ''
   const balance = account?.currentBalance ?? 0
@@ -383,6 +377,8 @@ export default function CustomerDebtPage() {
         farmerProfileId={id}
         customerName={name}
         outstanding={balance}
+        overdueAmount={account?.overdueAmount ?? 0}
+        phoneNumber={customer?.phoneNumber}
         onClose={() => setModal(null)}
         onRecorded={() => {
           setModal(null)
@@ -400,68 +396,20 @@ export default function CustomerDebtPage() {
         openEntries={openEntries}
         onClose={() => setModal(null)}
         onCollected={() => {
-          setModal(null)
           refreshAll()
         }}
       /></PermissionAction>
 
-      {modal === 'bank' && (
-        <PermissionAction codes={["BANK_PAYMENTS.RECORD"]}><PromptModal
-          open
-          loading={busy}
-          title={`Ghi nhận chuyển khoản — ${name}`}
-          description="Khoản trả nợ ở trạng thái Chờ xác nhận; chủ cửa hàng đối soát sao kê rồi xác nhận mới trừ nợ (khoản đến hạn trước được trừ trước)."
-          fields={[
-            { key: 'amount', label: 'Số tiền (đ)', type: 'money', required: true, min: '1', max: String(MAX_DEBT_AMOUNT), check: (v) => debtAmountProblem(v),
-              preview: (v) => Number(v) + pending.total > balance
-                ? `${pending.count > 0 ? `Đã có phiếu chờ xác nhận ${formatVnd(pending.total)}. Cộng khoản này sẽ` : 'Khoản này'} lớn hơn dư nợ ${formatVnd(balance)}. Kiểm tra tránh ghi trùng; chủ cửa hàng không xác nhận được phần vượt.`
-                : pending.count > 0 ? `Đang có ${pending.count} phiếu chờ xác nhận (${formatVnd(pending.total)}). Chắc chắn đây không phải cùng một lần chuyển.` : null },
-            { key: 'paymentDate', label: 'Ngày chuyển', type: 'date' },
-            { key: 'bankTransactionCode', label: 'Mã giao dịch ngân hàng (duy nhất)', required: true },
-            { key: 'reference', label: 'Nội dung chuyển khoản' },
-            { key: 'note', label: 'Ghi chú', type: 'textarea' },
-          ]}
-          initialValues={{ paymentDate: todayVn() }}
-          submitLabel="Ghi nhận"
-          onClose={() => setModal(null)}
-          onSubmit={(v) =>
-            run(
-              () =>
-                paymentsApi.createBankDebtPayment({
-                  farmerProfileId: id,
-                  amount: Number(v.amount),
-                  paymentDate: v.paymentDate || null,
-                  reference: v.reference.trim() || null,
-                  bankTransactionCode: v.bankTransactionCode.trim(),
-                  note: v.note.trim() || null,
-                }),
-              'Đã ghi nhận chuyển khoản, chờ chủ cửa hàng xác nhận',
-            )
-          }
-        /></PermissionAction>
-      )}
+      {modal === 'bank' && <PermissionAction codes={['BANK_PAYMENTS.RECORD']}>
+        <BankDebtPaymentModal farmerProfileId={id} customerName={name} outstanding={balance} pending={pending}
+          onClose={() => setModal(null)} onRecorded={() => { setModal(null); showToast('Đã gửi chuyển khoản chờ chủ cửa hàng xác nhận', 'success'); refreshAll() }} />
+      </PermissionAction>}
 
-      {modal === 'manual' && (
-        <PermissionAction codes={["DEBT.MANUAL"]}><PromptModal
-          open
-          loading={busy}
-          title={`Ghi nợ thủ công — ${name}`}
-          description="Cách duy nhất để tăng nợ bằng tay (ví dụ nợ cũ chuyển sang hệ thống). Được ghi vào nhật ký."
-          fields={[
-            { key: 'amount', label: 'Số tiền (đ)', type: 'money', required: true, min: '1', max: String(MAX_DEBT_AMOUNT), check: (v) => debtAmountProblem(v),
-              preview: (v) => customer && Number(v) > customer.availableCredit ? `Vượt hạn mức mua chịu còn lại (${formatVnd(customer.availableCredit)}). Vẫn ghi được, nhưng dư nợ sẽ vượt hạn mức.` : null },
-            { key: 'cropSeasonId', label: 'Vụ mùa (không bắt buộc)', type: 'select', options: seasons.map((s) => ({ value: s.id, label: `${s.name} — hạn trả ${formatDay(s.paymentDueDate)}` })), hint: 'Chọn vụ thì khoản nợ thuộc vụ đó và có thể bỏ trống hạn trả (lấy hạn của vụ).' },
-            { key: 'dueDate', label: 'Hạn trả', type: 'date', min: todayVn(), max: latestDebtDay(), check: dueDateProblem, hint: 'Bắt buộc nếu không chọn vụ.' },
-            { key: 'reason', label: 'Lý do', type: 'textarea', required: true },
-          ]}
-          submitLabel="Ghi nợ"
-          onClose={() => setModal(null)}
-          onSubmit={(v) => {
-            if (!v.cropSeasonId && !v.dueDate) return showToast('Chọn vụ mùa hoặc nhập hạn trả.', 'error')
-            return run(() => debtApi.createManualEntry(id, { amount: Number(v.amount), reason: v.reason.trim(), ...(v.cropSeasonId ? { cropSeasonId: v.cropSeasonId } : {}), ...(v.dueDate ? { dueDate: v.dueDate } : {}) }), 'Đã ghi khoản nợ thủ công')
-          }}
-        /></PermissionAction>
-      )}
+      {modal === 'manual' && <PermissionAction codes={['DEBT.MANUAL']}>
+        <ManualDebtModal farmerProfileId={id} customerName={name} outstanding={balance} availableCredit={customer?.availableCredit}
+          seasons={seasons} onClose={() => setModal(null)} onRecorded={() => { setModal(null); showToast('Đã ghi khoản nợ thủ công', 'success'); void refreshAll() }} />
+      </PermissionAction>}
+
     </div>
   )
 }

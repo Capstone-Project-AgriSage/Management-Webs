@@ -12,9 +12,9 @@ type Statement = {
   cash: { totals: { receivedAmount: number; refundedAmount: number; netReceivedAmount: number } }
 }
 
-type Props = { kind: 'debt' | 'revenue'; fromDate: string; toDate: string }
+type Props = { kind: 'debt' | 'revenue'; fromDate: string; toDate: string; compact?: boolean }
 
-export default function FinancialExport({ kind, fromDate, toDate }: Props) {
+export default function FinancialExport({ kind, fromDate, toDate, compact = false }: Props) {
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
   const [statement, setStatement] = useState<{ key: string; data: Statement }>()
@@ -55,16 +55,17 @@ export default function FinancialExport({ kind, fromDate, toDate }: Props) {
     }
   }
   const disabled = pending || !fromDate || !toDate || fromDate > toDate
-  return <section aria-label={'Đối soát ' + label} className="rounded-xl border border-slate-200 bg-white p-4 text-sm">
-    <div className="flex flex-wrap items-center gap-3">
-      <button className="font-semibold text-emerald-800 disabled:opacity-50" disabled={disabled}
+  return <section aria-label={'Đối soát ' + label} className={compact ? 'min-w-0 text-sm lg:max-w-md' : 'rounded-xl border border-slate-200 bg-white p-4 text-sm'}>
+    <div className={`flex flex-wrap items-center gap-3 ${compact ? 'justify-end' : ''}`}>
+      <button className={`font-semibold text-emerald-800 disabled:opacity-50 ${compact ? 'text-xs' : ''}`} disabled={disabled}
         onClick={() => data ? setStatement(undefined) : void run(false)} type="button">
         {data ? 'Ẩn chi tiết' : 'Đối soát ' + label}
       </button>
-      <span className="grow text-xs text-slate-500">{debt ? 'Theo kỳ thu nợ. Hạn mức, dự báo, vụ và tuổi nợ lấy tại ngày xuất.' : 'Toàn cửa hàng theo kỳ đang chọn.'}</span>
+      {!compact && <span className="grow text-xs text-slate-500">{debt ? 'Theo kỳ thu nợ. Hạn mức, dự báo, vụ và tuổi nợ lấy tại ngày xuất.' : 'Toàn cửa hàng theo kỳ đang chọn.'}</span>}
       <button type="button" className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 disabled:opacity-50"
         disabled={disabled} onClick={() => void run(true)}><Download size={16} />{pending ? 'Đang tải…' : 'Xuất Excel ' + label}</button>
     </div>
+    {compact && <p className="mt-2 text-xs text-slate-500 lg:text-right">Tệp công nợ tổng hợp, kỳ thu nợ {fromDate.split('-').reverse().join('/')} – {toDate.split('-').reverse().join('/')}. Đổi kỳ trong Thu hồi nợ. Tuổi nợ và vụ mùa lấy tại ngày xuất.</p>}
     {error && <p role="alert" className="mt-2 text-rose-700">{error}</p>}
     {data && <dl className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
       {metrics.map(([name, amount]) => <div key={name}><dt className="text-xs text-slate-500">{name}</dt>

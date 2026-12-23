@@ -16,6 +16,7 @@ export interface CashPaymentRequest {
 }
 
 export interface BankDebtPaymentRequest {
+  proofFileUrl?: string | null;
   farmerProfileId: Uuid
   amount: Money
   /** yyyy-MM-dd */
@@ -87,6 +88,11 @@ const paymentQuery = (q: PaymentListQuery) => ({
 })
 
 export const paymentsApi = {
+  uploadBankProof: (file: File) => {
+    const body = new FormData()
+    body.append('file', file)
+    return api<{ url: string }>('/api/files/delivery-proofs', { method: 'POST', body })
+  },
   createPayOsPayment: (body: PayOsPaymentRequest) => api<PayOsPaymentResponse>('/api/payments/payos', { method: 'POST', body: JSON.stringify(body) }),
   syncPayment: (id: Uuid) => api<PaymentResponse>(`/api/payments/${encodeURIComponent(id)}/sync`, { method: 'POST' }),
   cancelPayment: (id: Uuid, reason?: string) => api<PaymentResponse>(`/api/payments/${encodeURIComponent(id)}/cancel`, { method: 'POST', body: JSON.stringify({ reason: reason?.trim() || null }) }),
