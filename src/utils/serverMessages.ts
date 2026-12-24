@@ -93,6 +93,14 @@ const EXACT: Record<string, string> = {
   'This exchange has no bank transfer waiting.': 'Yêu cầu đổi này không còn khoản chuyển khoản nào đang chờ.',
   'Attach the screenshot of the transfer.': 'Hãy đính kèm ảnh chuyển khoản.',
   'Switch to an exchange at home before approving it.': 'Hãy chuyển sang đổi tại nhà trước khi duyệt.',
+  // Damaged goods on a delivery (FLOW_2 §8)
+  "Receive and inspect the driver's goods before writing them off from store stock.": 'Hãy kiểm nhận hàng tài xế mang về kho trước khi xuất hủy.',
+  "Receive the driver's goods at the store first, then write off the damaged goods or resolve the incident.": 'Hãy kiểm nhận hàng tài xế mang về kho trước, sau đó xuất hủy hàng hỏng hoặc xử lý sự cố.',
+  "Damaged goods of this delivery go back to the store: receive the driver's goods, then deliver sound goods on a new delivery note.": 'Hàng hỏng của phiếu này phải mang về kho: kiểm nhận hàng trả về, rồi giao hàng lành bằng phiếu giao mới.',
+  'Returned goods inspection requires an incident with its lot allocation and affected quantity.': 'Sự cố chưa ghi lô và số lượng hỏng: hãy lập phiếu điều chỉnh kho để xuất hủy.',
+  'The replacement lot is not sellable for this product.': 'Lô thay thế không bán được cho sản phẩm này.',
+  'The incident is already resolved.': 'Sự cố này đã được xử lý.',
+  'Finish the active attempt before receiving returned goods.': 'Tài xế phải kết thúc lần giao trước khi cửa hàng nhận hàng về.',
   'The replacement order is already created; cancel the exchange instead.': 'Đơn thay thế đã được tạo; hãy hủy yêu cầu đổi thay vì đổi cách đổi.',
 }
 

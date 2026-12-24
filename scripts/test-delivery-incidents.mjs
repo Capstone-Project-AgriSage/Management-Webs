@@ -62,6 +62,13 @@ async function session({ role = 'STORE_OWNER', permissions = OWNER_PERMISSIONS, 
     if (request.method() !== 'GET') {
       const body = request.postData() ? JSON.parse(request.postData()) : null
       state.writes.push({ method: request.method(), path, body })
+      if (path === '/api/deliveries/d-1/receive-remainder') {
+        const line = state.delivery.items[0]
+        state.delivery = { ...state.delivery, status: 'CANCELLED', stockReturnedAt: ago(0), cancelledAt: ago(0), cancelReason: body.reason,
+          items: [{ ...line, cancelledBaseQuantity: 10, remainingBaseQuantity: 0, status: 'CANCELLED',
+            allocations: [allocation('a-1', 'lot-1', 'LOT-A', 10, { releasedBaseQuantity: 10, status: 'RELEASED' })] }] }
+        return json(state.delivery)
+      }
       if (path === '/api/deliveries/d-1/incidents/inc-1/write-off') {
         state.incidents = [incident({ status: 'RESOLVED', resolutionType: 'REPLACE_GOODS', resolvedAt: ago(0) })]
         return json(state.incidents[0])
@@ -163,7 +170,41 @@ try {
   pass('On the road the write-off waits; an OTHER incident may be retried but not brought back yet')
   await road.context.close()
 
-  // 6. Without STOCK_ADJUSTMENTS.CREATE the write-off is not offered.
+  // 6. Goods already issued (2026-12-24): the store receives them back first, then writes the damaged ones off.
+  const issued = { issueStockMovementId: 'sm-1', stockReturnedAt: null }
+  const issuedState = { delivery: delivery(issued), incidents: [incident()] }
+  const back = await session({ state: issuedState })
+  await back.page.getByRole('button', { name: 'Nhận hàng về kho trước' }).waitFor()
+  assert.equal(await back.page.getByRole('button', { name: 'Xuất hủy hàng hỏng' }).count(), 0)
+  await back.page.getByRole('button', { name: 'Xử lý', exact: true }).click()
+  assert.deepEqual(await back.page.locator('#resolution-type option').allInnerTexts(), ['Không cần xử lý', 'Khác'])
+  await back.page.getByRole('button', { name: 'Hủy', exact: true }).last().click()
+  await back.page.getByRole('button', { name: 'Nhận hàng về kho trước' }).click()
+  await back.page.locator('#cancel-reason').fill('Tài xế mang hàng về')
+  await back.page.getByRole('button', { name: 'Đã nhận đủ hàng thực tế về kho' }).click()
+  await back.page.getByRole('button', { name: 'Xuất hủy hàng hỏng' }).click()
+  await back.page.getByText('đã nhận về kho 10').waitFor()
+  await back.page.getByText('dùng hàng lành cùng lô, lập phiếu giao mới').waitFor()
+  await shot(back.page, 'incident-write-off-received')
+  await back.page.getByRole('button', { name: 'Xác nhận xuất hủy' }).click()
+  await back.page.getByText('Đã xử lý: Đổi hàng').waitFor()
+  assert.deepEqual(issuedState.writes.map(w => w.path), ['/api/deliveries/d-1/receive-remainder', '/api/deliveries/d-1/incidents/inc-1/write-off'])
+  pass('Issued goods are received back first, then the damaged ones can be written off')
+  await back.context.close()
+
+  // 7. Damaged goods the store takes back do not leave again; an incident without lot and quantity points to an adjustment.
+  const takenBack = await session({ state: { delivery: delivery(issued), incidents: [incident({ status: 'RESOLVED', resolutionType: 'RETURN_TO_STORE' })] } })
+  await takenBack.page.getByText('Hàng hỏng phải mang về kho').waitFor()
+  assert.ok(await takenBack.page.getByRole('button', { name: 'Xuất phát lại' }).isDisabled())
+  await takenBack.context.close()
+  const unnamed = await session({ state: { delivery: delivery({ issueStockMovementId: 'sm-1', stockReturnedAt: ago(5), status: 'CANCELLED' }),
+    incidents: [incident({ allocationId: null, affectedBaseQuantity: null })] } })
+  await unnamed.page.getByText('Sự cố chưa ghi lô và số lượng').waitFor()
+  assert.equal(await unnamed.page.getByRole('button', { name: 'Xuất hủy hàng hỏng' }).count(), 0)
+  pass('Damaged goods taken back do not leave again; an incident without a lot is not offered the write-off')
+  await unnamed.context.close()
+
+  // 8. Without STOCK_ADJUSTMENTS.CREATE the write-off is not offered.
   const salesState = { delivery: delivery(), incidents: [incident()] }
   const sales = await session({ role: 'SALES_STAFF', permissions: OWNER_PERMISSIONS.filter(p => p !== 'STOCK_ADJUSTMENTS.CREATE'), state: salesState })
   await sales.page.getByRole('button', { name: 'Xử lý', exact: true }).waitFor()
