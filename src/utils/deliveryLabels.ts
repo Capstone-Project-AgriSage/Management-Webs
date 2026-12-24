@@ -53,18 +53,25 @@ export const NOTE_REQUIRED_RESOLUTIONS: ResolutionType[] = ['NO_ACTION', 'OTHER'
 /** Incident types whose damaged goods can be written off ("Xuất hủy hàng hỏng"). */
 export const WRITE_OFF_INCIDENT_TYPES: FailureReason[] = ['DAMAGED', 'OTHER']
 
+type GoodsState = { issueStockMovementId?: string | null; stockReturnedAt?: string | null; items: { remainingBaseQuantity: number }[] }
+
+/** Issued goods neither handed over nor received back: damaged ones are written off only after "Kiểm nhận hàng trả về kho". */
+export function goodsWithDriver(delivery: GoodsState): boolean {
+  return !!delivery.issueStockMovementId && !delivery.stockReturnedAt && delivery.items.some((i) => i.remainingBaseQuantity > 0)
+}
+
 /**
  * What the "Xử lý" dialog offers for an incident, following the resolution rules of FLOW_2 §8. REPLACE_GOODS and
  * WRITE_OFF are left out: they need the stock adjustment, which the "Xuất hủy hàng hỏng" action makes itself.
  */
 export function allowedResolutions(
   incidentType: FailureReason,
-  delivery: { status: DeliveryStatus; items: { remainingBaseQuantity: number }[] },
+  delivery: GoodsState & { status: DeliveryStatus },
 ): ResolutionType[] {
   const hasGoodsLeft = delivery.items.some((i) => i.remainingBaseQuantity > 0)
   const allowed: ResolutionType[] = []
   if (incidentType !== 'DAMAGED' && hasGoodsLeft && !['DELIVERED', 'CANCELLED'].includes(delivery.status)) allowed.push('RETRY_DELIVERY')
-  if (delivery.status !== 'OUT_FOR_DELIVERY') allowed.push('RETURN_TO_STORE')
+  if (delivery.status !== 'OUT_FOR_DELIVERY' && !(incidentType === 'DAMAGED' && goodsWithDriver(delivery))) allowed.push('RETURN_TO_STORE')
   if (delivery.status === 'CANCELLED') allowed.push('CANCEL_REMAINDER')
   allowed.push('NO_ACTION', 'OTHER')
   return allowed

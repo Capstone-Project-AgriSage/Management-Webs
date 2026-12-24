@@ -34,6 +34,7 @@ import {
   WRITE_OFF_INCIDENT_TYPES,
   allowedResolutions,
   formatDateTime,
+  goodsWithDriver,
   labelOf,
   openAllocationQuantity,
   ATTEMPT_REASON_LABEL,
@@ -176,9 +177,14 @@ export default function DeliveryDetailModal({ deliveryId, onClose, onChanged }: 
   const isEditable = statusEditable && (!delivery?.issueStockMovementId || !!delivery.stockReturnedAt)
   const originalSchedule = delivery?.scheduledAt ? new Date(new Date(delivery.scheduledAt).getTime() - new Date(delivery.scheduledAt).getTimezoneOffset() * 60000).toISOString().slice(0, 16) : ''
   const scheduleError = isEditable && schedule !== originalSchedule ? appointmentError(schedule) : ''
-  const dispatchBlocked = hasOpenIncident || shortItems.length > 0 || !!scheduleError
+  const withDriver = !!delivery && goodsWithDriver(delivery)
+  const damagedComesBack = withDriver && incidents.some((i) => i.incidentType === 'DAMAGED' && i.resolutionType === 'RETURN_TO_STORE')
+  const dispatchBlocked = hasOpenIncident || damagedComesBack || shortItems.length > 0 || !!scheduleError
   const resolutionChoices = delivery && resolvingIncident ? allowedResolutions(resolvingIncident.incidentType, delivery) : []
   const noteMissing = NOTE_REQUIRED_RESOLUTIONS.includes(resolutionType) && !resolutionNote.trim()
+
+  // After the goods are received back the API writes off only the lot and quantity the incident itself names.
+  const unnamedAfterReceipt = (inc: DeliveryIncident) => !!delivery?.stockReturnedAt && (!inc.allocationId || inc.affectedBaseQuantity == null)
 
   const openResolve = (incident: DeliveryIncident) => {
     if (!delivery) return
@@ -273,7 +279,7 @@ export default function DeliveryDetailModal({ deliveryId, onClose, onChanged }: 
           </div>} footer={<div className="pos-dialog-actions">
             <RowActionsMenu triggerLabel={`Thao tác phiếu ${delivery.deliveryNumber}`} disabled={isProcessing} actions={[
               ...(activeAttempt ? [{label:'Hủy lần giao đang chạy',permissionCodes:['DELIVERY_ATTEMPTS.CANCEL'],onClick:()=>setCancelTarget('attempt'),tone:'danger' as const}] : []),
-              ...(!activeAttempt && delivery.issueStockMovementId && !delivery.stockReturnedAt && delivery.items.some(i=>i.remainingBaseQuantity>0)
+              ...(!activeAttempt && withDriver
                 ? [{label:'Kiểm nhận hàng trả về kho',permissionCodes:['DELIVERIES.CANCEL'],onClick:()=>setCancelTarget('receive')}] : []),
               ...(canCancelDelivery && (!delivery.issueStockMovementId || delivery.stockReturnedAt)
                 ? [{label:'Hủy phiếu giao',permissionCodes:['DELIVERIES.CANCEL'],onClick:()=>setCancelTarget('delivery'),tone:'danger' as const}] : []),
@@ -294,6 +300,7 @@ export default function DeliveryDetailModal({ deliveryId, onClose, onChanged }: 
             {isEditable && driversForbidden && <p className="text-xs text-amber-700">Tài khoản chưa được cấp quyền phân công tài xế.</p>}
             {isEditable && !driversForbidden && !drivers.length && <p className="text-xs text-on-surface-variant">Chưa có tài xế đang hoạt động.</p>}
             {hasOpenIncident && <p className="text-xs text-amber-700">Còn sự cố chưa xử lý: xử lý sự cố trước khi xuất phát.</p>}
+            {canDispatch && damagedComesBack && <p className="text-xs text-amber-700">Hàng hỏng phải mang về kho: kiểm nhận hàng trả về rồi lập phiếu giao mới.</p>}
             {canDispatch && shortItems.length>0 && <p className="text-xs text-amber-700">Phiếu đang thiếu hàng: {shortItems.map(i=>i.productName).join(', ')}. Đổi lô để chọn đủ hàng trước khi bàn giao.</p>}
             {activeAttempt && (
               <div className="p-4 border-b border-slate-200" data-testid="driver-location">
@@ -383,7 +390,20 @@ export default function DeliveryDetailModal({ deliveryId, onClose, onChanged }: 
                         </div>
                         {inc.status === 'OPEN' && (
                           <div className="flex flex-col items-end gap-1 shrink-0">
-                            {WRITE_OFF_INCIDENT_TYPES.includes(inc.incidentType) && (
+                            {WRITE_OFF_INCIDENT_TYPES.includes(inc.incidentType) && withDriver && (activeAttempt
+                              ? <span className="text-xs text-slate-500">Chờ tài xế kết thúc lần giao</span>
+                              : <PermissionAction codes={['DELIVERIES.CANCEL']}><button
+                                type="button"
+                                className="px-2.5 py-1 bg-rose-600 text-white hover:bg-rose-700 rounded text-xs font-medium disabled:opacity-50"
+                                onClick={() => setCancelTarget('receive')}
+                                disabled={isProcessing}
+                              >
+                                Nhận hàng về kho trước
+                              </button></PermissionAction>)}
+                            {inc.incidentType === 'DAMAGED' && unnamedAfterReceipt(inc) && (
+                              <span className="text-xs text-slate-500 text-right">Sự cố chưa ghi lô và số lượng: lập phiếu điều chỉnh kho rồi bấm "Xử lý".</span>
+                            )}
+                            {WRITE_OFF_INCIDENT_TYPES.includes(inc.incidentType) && !withDriver && !unnamedAfterReceipt(inc) && (
                               <PermissionAction codes={['DELIVERY_INCIDENTS.RESOLVE', 'STOCK_ADJUSTMENTS.CREATE']}><button
                                 type="button"
                                 className="px-2.5 py-1 bg-rose-600 text-white hover:bg-rose-700 rounded text-xs font-medium disabled:opacity-50"
@@ -478,11 +498,13 @@ export default function DeliveryDetailModal({ deliveryId, onClose, onChanged }: 
               {resolvingIncident && WRITE_OFF_INCIDENT_TYPES.includes(resolvingIncident.incidentType) && (
                 <p className="mt-2 text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-2 flex gap-1.5">
                   <AlertTriangle size={14} className="shrink-0 mt-0.5" />
-                  Hàng hỏng cần đổi hoặc hủy: đóng hộp này và bấm "Xuất hủy hàng hỏng" (tự lập phiếu điều chỉnh kho).
+                  {withDriver
+                    ? 'Hàng hỏng cần đổi hoặc hủy: đóng hộp này, nhận hàng về kho, rồi bấm "Xuất hủy hàng hỏng".'
+                    : 'Hàng hỏng cần đổi hoặc hủy: đóng hộp này và bấm "Xuất hủy hàng hỏng" (tự lập phiếu điều chỉnh kho).'}
                 </p>
               )}
               {resolvingIncident?.incidentType === 'DAMAGED' && (
-                <p className="mt-2 text-xs text-slate-500">Hàng hỏng không được giao lại.</p>
+                <p className="mt-2 text-xs text-slate-500">Chỉ chọn "Không cần xử lý" hoặc "Khác" khi đã kiểm tra và hàng vẫn dùng được: phiếu sẽ được giao tiếp.</p>
               )}
               {delivery && delivery.status !== 'CANCELLED' && (
                 <p className="mt-1 text-xs text-slate-500">Muốn "Hủy phần còn lại": hủy phiếu giao trước.</p>

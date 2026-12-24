@@ -25,14 +25,17 @@ interface WriteOffIncidentModalProps {
 // goods when it can, else the delivery is short until its lots are changed or it is cancelled.
 export default function WriteOffIncidentModal({ delivery, incident, storeProductIds, onClose, onSuccess }: WriteOffIncidentModalProps) {
   const { showToast } = useToast()
+  // Once the driver's goods are received back the slip is closed and its lots are released: the damaged goods are among
+  // the released quantity, and sound goods go on a new slip.
+  const received = !!delivery.stockReturnedAt
   const openAllocations = useMemo(
     () =>
       delivery.items.flatMap((item) =>
         item.allocations
-          .filter((a) => openAllocationQuantity(a) > 0)
-          .map((allocation) => ({ item, allocation, open: openAllocationQuantity(allocation) })),
+          .map((allocation) => ({ item, allocation, open: received ? allocation.releasedBaseQuantity : openAllocationQuantity(allocation) }))
+          .filter((o) => o.open > 0),
       ),
-    [delivery],
+    [delivery, received],
   )
 
   const [allocationId, setAllocationId] = useState(incident.allocationId ?? openAllocations[0]?.allocation.id ?? '')
@@ -76,10 +79,16 @@ export default function WriteOffIncidentModal({ delivery, incident, storeProduct
   // The API refuses when the order would keep no reserved goods at all. This page sees only the delivery, not the whole
   // order, so it warns instead of blocking.
   const leavesNothing =
-    !replacementLotId && sameLotFree < quantity && delivery.items.every((i) => i.remainingBaseQuantity <= quantity)
+    !received && !loadingLots && !replacementLotId && sameLotFree < quantity && delivery.items.every((i) => i.remainingBaseQuantity <= quantity)
 
-  const outcome = !validQuantity
+  const outcome = !validQuantity || loadingLots
     ? null
+    : received
+    ? replacementLotId
+      ? `Nếu đơn còn cần hàng: giữ ${quantity} đơn vị của lô ${lots.find((l) => l.id === replacementLotId)?.lotNumber ?? ''} thay hàng hỏng, rồi lập phiếu giao mới.`
+      : sameLotFree >= quantity
+        ? `Lô ${selected!.allocation.lotNumber ?? ''} còn ${sameLotFree} đơn vị rảnh. Nếu đơn còn cần hàng: dùng hàng lành cùng lô, lập phiếu giao mới.`
+        : `Không có hàng thay: đơn không còn giữ ${quantity} đơn vị này. Chọn lô thay thế nếu khách vẫn cần hàng.`
     : replacementLotId
       ? `Lô ${lots.find((l) => l.id === replacementLotId)?.lotNumber ?? ''} sẽ thay ${quantity} đơn vị hàng hỏng trên phiếu giao.`
       : sameLotFree >= quantity
@@ -148,7 +157,7 @@ export default function WriteOffIncidentModal({ delivery, incident, storeProduct
             {incident.allocationId ? (
               <div className="text-slate-800">
                 {selected
-                  ? `${selected.item.productName} · Lô ${selected.allocation.lotNumber ?? '--'} (HSD ${formatDate(selected.allocation.expiryDate)}) · còn trên phiếu ${selected.open}`
+                  ? `${selected.item.productName} · Lô ${selected.allocation.lotNumber ?? '--'} (HSD ${formatDate(selected.allocation.expiryDate)}) · ${received ? 'đã nhận về kho' : 'còn trên phiếu'} ${selected.open}`
                   : 'Lô của sự cố không còn hàng chưa giao trên phiếu này.'}
               </div>
             ) : (
