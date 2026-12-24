@@ -19,7 +19,12 @@ import { useReportData } from '@/features/agent/reports/useReportData'
 import { formatDate, formatQtyUnit } from '@/utils/units'
 import { vnDate } from '@/utils/date'
 import { formatVnd } from '@/utils/money'
-import { DISPOSAL_STATUS, disposalReasonLabel } from './disposalLabels'
+import { DISPOSAL_STATUS, disposalPackages, disposalReasonLabel } from './disposalLabels'
+
+const quantityText = (row: StockDisposal) => {
+  const packages = disposalPackages(row)
+  return formatQtyUnit(row.quantityBase, row.baseUnit) + (packages ? ` (${packages})` : '')
+}
 
 export default function StockDisposalsPage({ onChanged }: { onChanged: () => void }) {
   const { has } = usePermission()
@@ -63,7 +68,7 @@ export default function StockDisposalsPage({ onChanged }: { onChanged: () => voi
       <tbody className="divide-y divide-outline-variant/50">{loading ? <EmptyTableRow colSpan={8} message="Đang tải phiếu xuất hủy..." /> : !data?.items.length ? <EmptyTableRow colSpan={8} message={error ? 'Chưa tải được dữ liệu.' : 'Chưa có phiếu xuất hủy phù hợp.'} /> : data.items.map(row => <tr key={row.id} className="hover:bg-surface-container-low">
         <td className="whitespace-nowrap px-4 py-3"><button type="button" className="font-semibold text-primary hover:underline" onClick={() => setSelected(row)}>{row.number}</button></td>
         <td className="min-w-52 px-4 py-3"><strong>{row.productName}</strong><p className="text-xs text-on-surface-variant">{row.sku} · Lô {row.lotNumber ?? 'Không số lô'}</p></td>
-        <td className="whitespace-nowrap px-4 py-3 font-semibold">{formatQtyUnit(row.quantityBase, row.baseUnit)}</td>
+        <td className="whitespace-nowrap px-4 py-3 font-semibold">{formatQtyUnit(row.quantityBase, row.baseUnit)}{disposalPackages(row) && <p className="text-xs font-normal text-on-surface-variant">{disposalPackages(row)}</p>}</td>
         <td className="px-4 py-3">{disposalReasonLabel(row.reasonCode)}</td>
         <td className="whitespace-nowrap px-4 py-3">{formatVnd(row.value)}{row.status === 'PENDING_CONFIRMATION' && <p className="text-xs text-on-surface-variant">Ước tính</p>}</td>
         <td className="whitespace-nowrap px-4 py-3">{row.createdByName}<p className="text-xs text-on-surface-variant">{vnDate(row.createdAt)}</p></td>
@@ -78,7 +83,7 @@ export default function StockDisposalsPage({ onChanged }: { onChanged: () => voi
     {selected && <DetailModal open title="Chi tiết phiếu xuất hủy" onClose={() => setSelected(null)} widthClassName="max-w-xl"><ModalLayout header={<div className="space-y-1 pr-8"><h3 className="text-lg font-semibold">Phiếu xuất hủy {selected.number}</h3><p className="text-sm">{selected.productName} · Lô {selected.lotNumber ?? 'Không số lô'}</p></div>} footer={<div className="flex flex-wrap justify-end gap-2"><button type="button" className="rounded-lg border border-outline-variant px-3 py-2 text-sm" onClick={() => setSelected(null)}>Đóng</button>{selected.status === 'PENDING_CONFIRMATION' && manager && canWrite && <button type="button" className="rounded-lg bg-primary px-3 py-2 text-sm font-semibold text-on-primary" onClick={() => setDecision({ row: selected, action: 'confirm' })}>Xác nhận đã xuất hủy</button>}</div>}>
       <StatusBadge label={DISPOSAL_STATUS[selected.status]} />
       <dl className="grid grid-cols-2 gap-4 text-sm">{[
-        ['Hạn sử dụng', formatDate(selected.expiryDate)], ['Số lượng xuất hủy', formatQtyUnit(selected.quantityBase, selected.baseUnit)],
+        ['Hạn sử dụng', formatDate(selected.expiryDate)], ['Số lượng xuất hủy', quantityText(selected)],
         ['Lý do', disposalReasonLabel(selected.reasonCode)], ['Giá trị xuất hủy', formatVnd(selected.value)],
         ['Người lập', selected.createdByName], ['Ngày lập', vnDate(selected.createdAt)],
         ...(selected.confirmedAt ? [['Người xác nhận', selected.confirmedByName ?? '—'], ['Ngày xác nhận', vnDate(selected.confirmedAt)]] : []),
@@ -87,7 +92,7 @@ export default function StockDisposalsPage({ onChanged }: { onChanged: () => voi
       {selected.status === 'PENDING_CONFIRMATION' && <p className="text-xs text-on-surface-variant">Tồn kho chưa giảm. Giá trị là ước tính; số lượng chưa giữ cho đơn và giá vốn sẽ được kiểm tra lại khi xác nhận.</p>}
     </ModalLayout></DetailModal>}
     <ConfirmModal open={decision !== null} busy={busy} title={decision?.action === 'confirm' ? 'Xác nhận xuất hủy thực tế' : 'Hủy phiếu xuất hủy'} confirmLabel={decision?.action === 'confirm' ? 'Xác nhận đã xuất hủy' : 'Hủy phiếu'} onClose={() => { if (!busy) setDecision(null) }} onConfirm={() => void decide()} message={decision?.action === 'confirm'
-      ? `Xác nhận ${formatQtyUnit(decision.row.quantityBase, decision.row.baseUnit)} ${decision.row.productName} đã được xuất hủy thực tế? Hệ thống sẽ ghi giảm tồn kho và hoàn thành phiếu. Thao tác này chỉ ghi sổ một lần.`
+      ? `Xác nhận ${quantityText(decision.row)} ${decision.row.productName} đã được xuất hủy thực tế? Hệ thống sẽ ghi giảm tồn kho và hoàn thành phiếu. Thao tác này chỉ ghi sổ một lần.`
       : 'Hủy yêu cầu đang chờ xác nhận. Tồn kho giữ nguyên.'} />
   </div>
 }
