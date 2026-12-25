@@ -184,7 +184,7 @@ async function journey(page) {
   await page.getByRole('tab', { name: 'Hạng tín dụng' }).click()
   await page.getByRole('button', { name: 'Thêm hạng' }).click()
   const dialog = page.getByRole('dialog').last()
-  await dialog.getByLabel(/Mã hạng/).fill('QA972')
+  await dialog.getByLabel(/Lý do thiết lập/).fill('QA Local')
   await dialog.getByLabel(/Tên hạng/).fill('Local972')
   await dialog.getByLabel(/Hạn mức mặc định/).fill('25000000')
   await dialog.locator('#prompt-monthlyInterestRate').fill('1.1')

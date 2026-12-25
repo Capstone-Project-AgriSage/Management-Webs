@@ -16,7 +16,7 @@ const pages = [
   ['/agent/refunds', 'Tổng hợp hoàn tiền', ['refunds']],
   ['/agent/deliveries', 'Tổng hợp giao hàng', ['deliveries']],
   ['/agent/debts', 'Tổng hợp công nợ', ['debt-aging', 'debt-collections', 'debt-by-customer-group']],
-  ['/agent/credit-config', 'Mức sử dụng tín dụng', ['credit-exposure']],
+  ['/agent/credit-config?tab=TIERS', 'Mức sử dụng tín dụng', ['credit-exposure']],
   ['/agent/products', 'Giá trị tồn kho', ['inventory-valuation']],
   ['/agent/inventory/reports', 'Tổng hợp báo cáo kho', ['inventory-movement']],
   ['/agent', 'Kết quả kinh doanh', ['sales', 'revenue', 'revenue-summary']],
@@ -352,7 +352,7 @@ try {
   await delegated.context.close()
   pass('Delegated sales staff see report cards inside the existing sales menu')
 
-  const admin = await fixture('ADMIN', true, '/admin/credit-config')
+  const admin = await fixture('ADMIN', true, '/admin/credit-config?tab=TIERS')
   const creditSection = await ready(admin.page, 'Mức sử dụng tín dụng')
   assert.equal(await creditSection.getByText('3.500.000 đ', { exact: true }).count(), 1)
   await noReportMenu(admin.page)

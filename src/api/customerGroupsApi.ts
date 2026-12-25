@@ -1,3 +1,4 @@
+import { todayVn } from '@/utils/creditLabels'
 import { api, toQuery } from './client'
 import type { PagedResult } from './types'
 import type { CustomerReference } from './customersApi'
@@ -19,7 +20,7 @@ export interface CustomerGroupResponse {
 }
 
 export interface CustomerGroupRequest {
-  code: string
+  code?: string
   name: string
   description?: string | null
   priority: number
@@ -60,7 +61,7 @@ export const customerGroupsApi = {
   setGroupPriceList: (id: string, priceListId: string, effectiveFrom?: string) =>
     api<CustomerGroupResponse>(`/api/customer-groups/${id}/price-list`, {
       method: 'PUT',
-      body: JSON.stringify({ priceListId, effectiveFrom: effectiveFrom || null }),
+      body: JSON.stringify({ priceListId, effectiveFrom: effectiveFrom && effectiveFrom !== todayVn() ? effectiveFrom + 'T00:00:00Z' : null }),
     }),
 
   getPriceListHistory: (id: string) => api<GroupPriceListLink[]>(`/api/customer-groups/${id}/price-lists`),

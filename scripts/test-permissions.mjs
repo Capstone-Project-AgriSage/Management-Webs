@@ -207,7 +207,7 @@ try {
     '/api/credit-tiers': { items:[tierRow], page:1, pageSize:100, totalCount:1, totalPages:1 },
   })
   await tiers.page.getByRole('cell',{name:'Hạng kiểm thử LOYAL',exact:true}).waitFor()
-  assert.equal(await tiers.page.getByRole('link',{name:/Nhóm khách & tín dụng$/}).count(),1)
+  assert.equal(await tiers.page.getByRole('link',{name:/Chính sách khách hàng$/}).count(),1)
   assert.equal(await tiers.page.getByRole('tab',{name:'Nhóm khách hàng',exact:true}).count(),0)
   assert.equal(await tiers.page.getByRole('tab',{name:'Hạng tín dụng',exact:true}).getAttribute('aria-selected'),'true')
   assert.equal(await tiers.page.getByRole('button',{name:'Thêm nhóm',exact:true}).count(),0)

@@ -22,7 +22,7 @@ const routes: [RegExp, string[]][] = [
   [/^\/admin\/system-messages/, ['SYSTEM_MESSAGES.READ']],
   // The store's details: Admin page; the Store Owner and Sales Staff see the same panel inside "Cài đặt".
   [/^\/admin\/store(?:\/|$)/, ['STORE.READ']],
-  [/^\/admin\/credit-config/, ['CUSTOMER_GROUPS.READ', 'CREDIT_TIERS.READ']],
+  [/^\/admin\/credit-config/, ['CUSTOMER_GROUPS.READ', 'CREDIT_TIERS.READ', 'PRICING.READ']],
   [/\/(admin|agent)\/articles(?:\/|$)/, ['ARTICLES.READ']],
   [/\/contact-requests(?:\/|$)/, ['CONTACT_REQUESTS.READ']],
   // The Claude provider and its API key (AI_DIAGNOSIS.md 2.2): admin-only permissions, not delegable.
@@ -55,7 +55,7 @@ const routes: [RegExp, string[]][] = [
   // Proposed permission of the crop season API (debt by season); the backend does not grant it yet.
   [/\/crop-seasons/, ['CROP_SEASONS.READ']],
   [/\/debt-policy/, ['DEBT_POLICY.READ']],
-  [/\/credit-config/, ['CUSTOMER_GROUPS.READ', 'CREDIT_TIERS.READ']],
+  [/\/credit-config/, ['CUSTOMER_GROUPS.READ', 'CREDIT_TIERS.READ', 'PRICING.READ']],
   [/^\/admin\/notifications/, []],
 ]
 export function routePermissions(path: string): string[] | null { return routes.find(([pattern]) => pattern.test(path))?.[1] ?? null }
@@ -72,7 +72,7 @@ export function canAccessRoute(path: string, has: (code: string) => boolean): bo
   }
   const codes = routePermissions(pathname)
   if (codes === null) return false
-  // Groups and tiers are independent tabs; either permitted tab can open this page.
+  // Each customer policy tab has its own read permission.
   return /\/credit-config\/?$/.test(pathname) ? codes.some(has) : codes.every(has)
 }
 export function PermissionRoute({ children }: { children: ReactNode }) {

@@ -101,7 +101,7 @@ export const inlineReports = {
   },
   credit: {
     labels: ['Tổng hạn mức tín dụng', 'Tín dụng đang giữ', 'Tổng mức sử dụng', 'Hạn mức khả dụng'],
-    title: 'Mức sử dụng tín dụng', period: false, note: 'Số liệu hiện tại. Tổng mức sử dụng gồm dư nợ và tín dụng đang giữ.',
+    title: 'Mức sử dụng tín dụng', period: false, note: 'Tổng mức sử dụng gồm nợ gốc và tín dụng đang giữ. Hạn mức khả dụng chỉ tính cho hồ sơ đang hoạt động.',
     async load(_period: Period, signal: AbortSignal): Promise<InlineReportResult> {
       const { totals } = await businessReportsApi.creditExposure(signal)
       return { metrics: [money('Tổng hạn mức tín dụng', totals.creditLimit), money('Tín dụng đang giữ', totals.reservedCredit), money('Tổng mức sử dụng', totals.exposure), money('Hạn mức khả dụng', totals.availableCredit)] }

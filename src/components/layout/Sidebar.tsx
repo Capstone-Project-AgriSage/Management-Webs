@@ -38,7 +38,7 @@ function useNavConfig() {
   if (currentRole === 'admin') {
     const items: NavItem[] = [
       { label: 'Tổng quan hệ thống', to: '/', icon: 'monitoring', iconTone: 'primary' },
-      { label: 'Cấu hình tín dụng', to: '/admin/credit-config', icon: 'credit_score' },
+      { label: 'Chính sách khách hàng', to: '/admin/credit-config', icon: 'credit_score' },
       { label: 'Quản lý tài khoản', to: '/admin/accounts', icon: 'group' },
       { label: 'Hóa đơn bán hàng', to: '/agent/invoices', icon: 'receipt' },
       { label: 'Đổi hàng', to: '/agent/exchanges', icon: 'swap_horiz' },
@@ -104,8 +104,7 @@ function useNavConfig() {
           { label: 'Phiếu nhập hàng', to: '/agent/purchases/receipts', icon: 'shopping_cart' },
           { label: 'Công nợ', to: '/agent/debts', icon: 'pending_actions' },
           { label: 'Vụ mùa', to: '/agent/crop-seasons', icon: 'agriculture' },
-          { label: 'Nhóm khách & tín dụng', to: '/agent/credit-config', icon: 'credit_score' },
-          { label: 'Bảng giá', to: '/agent/price-lists', icon: 'price_change' },
+          { label: 'Chính sách khách hàng', to: '/agent/credit-config', icon: 'credit_score' },
         ]
       },
       {
@@ -141,7 +140,6 @@ function useNavConfig() {
       { label: 'Quản lý tồn kho', to: '/agent/inventory', icon: 'inventory_2' },
       inventoryPlanningItem,
       { label: 'Kiểm kê', to: '/sales/inventory/stocktake', icon: 'fact_check' },
-      { label: 'Bảng giá', to: '/sales/price-lists', icon: 'price_change' },
       // Shown by the DIAGNOSIS.READ permission (canAccessRoute below); no review right any more.
       { label: 'Ca chẩn đoán AI', to: '/sales/ai-review', icon: 'psychology', iconTone: 'primary' as const },
       { label: 'Ca tư vấn vật tư', to: '/sales/advisory-sessions', icon: 'forum' },
@@ -153,7 +151,7 @@ function useNavConfig() {
       { label: 'Nhà cung cấp', to: '/agent/purchases/suppliers', icon: 'storefront' },
       { label: 'Phiếu nhập hàng', to: '/agent/purchases/receipts', icon: 'shopping_cart' },
       { label: 'Vụ mùa', to: '/agent/crop-seasons', icon: 'agriculture' },
-      { label: 'Nhóm khách & tín dụng', to: '/agent/credit-config', icon: 'credit_score' },
+      { label: 'Chính sách khách hàng', to: '/agent/credit-config', icon: 'credit_score' },
     )
     return { groups: [{ title: '', items }], brandIcon: 'eco', brandLabel: 'Sales', hubLabel: user.storeName }
   }

@@ -24,7 +24,9 @@ const paged = (items, page = 1, totalCount = items.length, pageSize = 10) => ({ 
 async function fixture(width, readOnly = false) {
   const context = await browser.newContext({ viewport: { width, height: 1000 } })
   await context.addInitScript(() => localStorage.setItem('agrisage_token', 'price-list-ui-test'))
-  const state = { items: structuredClone(initial), writes: [], errors: [] }
+  const tier = { id: 'gold', name: 'Hạng vàng', defaultCreditLimit: 20000000, isActive: true }
+  const customer = { id: 'vip', name: 'Khách thân thiết', code: 'VIP', isActive: true, defaultCreditTier: tier, currentPriceList: null }
+  const state = { links: [], items: structuredClone(initial), writes: [], errors: [] }
   await context.route(`${base}/**`, async route => {
     const pathname = new URL(route.request().url()).pathname
     const file = pathname.startsWith('/assets/') ? pathname.slice(1) : 'index.html'
@@ -34,9 +36,19 @@ async function fixture(width, readOnly = false) {
     const req = route.request(), url = new URL(req.url())
     const json = data => route.fulfill({ contentType: 'application/json', body: JSON.stringify(data) })
     if (url.pathname === '/api/auth/me') return json({ id: 'owner', fullName: 'Chủ cửa hàng', role: 'STORE_OWNER', status: 'ACTIVE' })
-    if (url.pathname === '/api/me/permissions') return json({ role: 'STORE_OWNER', permissions: readOnly ? ['PRICING.READ'] : ['PRICING.READ', 'PRICING.UPDATE', 'PRICING.DELETE', 'PRICING.CREATE'] })
+    if (url.pathname === '/api/me/permissions') return json({ role: 'STORE_OWNER', permissions: readOnly ? ['PRICING.READ'] : ['PRICING.READ', 'PRICING.UPDATE', 'PRICING.DELETE', 'PRICING.CREATE', 'CUSTOMER_GROUPS.READ', 'CUSTOMER_GROUPS.CREATE', 'CUSTOMER_GROUPS.UPDATE', 'CREDIT_TIERS.READ'] })
     if (url.pathname.endsWith('/unread-count')) return json({ count: 0 })
-    if (url.pathname === '/api/price-lists') return json({ ...paged([list]), summary: { draft: 0, active: 1, inactive: 0 } })
+    if (req.method() === 'POST' && ['/api/customer-groups', '/api/price-lists'].includes(url.pathname)) {
+      return json({ ...(url.pathname.endsWith('groups') ? customer : list), ...req.postDataJSON(), code: 'DAI-LY' })
+    }
+    if (url.pathname === '/api/credit-tiers') return json(paged([tier]))
+    if (url.pathname === '/api/customer-groups') return json(paged([customer]))
+    if (url.pathname === '/api/customer-groups/vip/price-list' && req.method() === 'PUT') {
+      state.links.push(req.postDataJSON())
+      customer.currentPriceList = { id: list.id, name: list.name }
+      return json(customer)
+    }
+    if (url.pathname === '/api/price-lists') return json({ ...paged([{ ...list, groups: state.links.length ? [customer] : [] }]), summary: { draft: 0, active: 1, inactive: 0 } })
     if (url.pathname === '/api/price-lists/retail/items') {
       if (req.method() === 'PUT') {
         const body = req.postDataJSON()
@@ -56,12 +68,54 @@ async function fixture(width, readOnly = false) {
   page.on('pageerror', error => state.errors.push(error.message))
   await page.goto(`${base}/agent/price-lists`)
   await page.getByText(list.name, { exact: true }).click()
+  assert.equal(await page.locator('aside a[href$="/price-lists"]').count(), 0)
+  assert.equal(await page.locator('aside a[href="/agent/credit-config"][aria-current="page"]').count(), 1)
   const dialog = page.getByRole('dialog', { name: 'Chi tiết bảng giá', exact: true })
   await dialog.getByRole('button', { name: new RegExp(`^${productName}`) }).waitFor()
   return { page, context, dialog, state }
 }
 
 try {
+  {
+    const { page, context, state, dialog } = await fixture(1366)
+    await page.keyboard.press('Escape')
+    await dialog.waitFor({ state: 'hidden' })
+    await page.getByRole('button', { name: 'Thao tác bảng giá ' + list.code }).click()
+    await page.getByText('Gắn nhóm khách hàng', { exact: true }).click()
+    await page.locator('#prompt-groupId').selectOption('vip')
+    await page.getByText(/Hạng tín dụng: Hạng vàng/).waitFor()
+    await page.getByRole('button', { name: 'Gắn nhóm', exact: true }).click()
+    await page.getByRole('row').filter({ hasText: 'Khách thân thiết' }).waitFor()
+    assert.deepEqual(state.links, [{ priceListId: list.id, effectiveFrom: null }])
+    await page.getByRole('tab', { name: 'Nhóm khách hàng' }).click()
+    const row = page.getByRole('row').filter({ hasText: 'Khách thân thiết' })
+    await row.getByText(list.name).waitFor()
+    const summary = page.getByRole('region', { name: 'Tổng hợp nhóm khách hàng' })
+    await summary.getByText('Đã gắn bảng giá', { exact: true }).waitFor()
+    const tabs = await page.getByRole('tablist').boundingBox()
+    const cards = await summary.boundingBox()
+    assert.ok(Math.abs(tabs.x - cards.x) < 2)
+    await row.getByText(/20.000.000/).waitFor()
+    async function createWithoutCode(open, save, endpoint) {
+      await page.getByRole('button', { name: open, exact: true }).click()
+      const form = page.getByRole('dialog')
+      await form.locator('#prompt-name').fill('Đại lý')
+      assert.equal(await form.locator('#prompt-code').count(), 0)
+      const pending = page.waitForRequest(req => req.method() === 'POST' && new URL(req.url()).pathname === endpoint)
+      await form.getByRole('button', { name: save, exact: true }).click()
+      const body = (await pending).postDataJSON()
+      assert.equal(body.name, 'Đại lý')
+      assert.equal('code' in body, false)
+      await page.locator('#prompt-name').waitFor({ state: 'detached' })
+    }
+    await createWithoutCode('Thêm nhóm', 'Tạo nhóm', '/api/customer-groups')
+    await page.getByRole('tab', { name: 'Bảng giá' }).click()
+    await page.getByRole('row').filter({ hasText: 'Khách thân thiết' }).waitFor()
+    await createWithoutCode('Tạo bảng giá', 'Tạo bảng giá', '/api/price-lists')
+    assert.deepEqual(state.errors, [])
+    await context.close()
+    console.log('PASS group assignment, tier limit and refreshed links in both tabs')
+  }
   for (const width of [1440, 390]) {
     const { page, context, dialog, state } = await fixture(width)
     const group = dialog.getByRole('button', { name: new RegExp(`^${productName}`) })

@@ -1,3 +1,8 @@
+import SectionTabs from '@/components/ui/SectionTabs'
+import ListReportCards from '@/features/agent/reports/ListReportCards'
+import { useSearchParams } from 'react-router-dom'
+import PriceListsPage from '@/features/price-lists/PriceListsPage'
+import { allOptions } from '@/utils/allOptions'
 import ListToolbar from '@/components/ui/ListToolbar'
 import FilterSelect from '@/components/ui/FilterSelect'
 import ServerPagination from '@/components/ui/ServerPagination'
@@ -21,7 +26,7 @@ import PromptModal, { type PromptField } from '@/components/ui/PromptModal';
 import RowActionsMenu, { type RowAction } from '@/components/ui/RowActionsMenu';
 import EmptyTableRow from '@/components/ui/EmptyTableRow'
 import { formatVnd } from '@/utils/money';
-import { formatDay } from '@/utils/creditLabels';
+import { formatDay, todayVn } from '@/utils/creditLabels';
 import { MAX_CREDIT_LIMIT, creditLimitPreview, creditLimitProblem } from '@/utils/creditLimit';
 import { MAX_TERM_DAYS, termDaysProblem } from '@/utils/debtLimits';
 
@@ -70,14 +75,34 @@ const rateLabel = (rate: number | null | undefined) => (rate == null ? 'Theo c�
 
 // FLOW_3 §3–§4.2 (Manage): customer groups → price list + default credit tier; tier term = debt term (decision F-D2).
 export default function CreditConfigPage() {
-  usePageHeader({ title: 'Nhóm khách hàng & hạng tín dụng', subtitle: 'Nhóm khách quyết định bảng giá và hạng tín dụng (thời hạn nợ)' })
+  usePageHeader({ title: 'Chính sách khách hàng', subtitle: 'Quản lý nhóm khách hàng, hạng tín dụng và bảng giá' })
+  const { has } = usePermission()
+  const [query, setQuery] = useSearchParams()
+  const items = [
+    ...(has('CUSTOMER_GROUPS.READ') ? [{ id: 'GROUPS' as const, label: 'Nhóm khách hàng' }] : []),
+    ...(has('CREDIT_TIERS.READ') ? [{ id: 'TIERS' as const, label: 'Hạng tín dụng' }] : []),
+    ...(has('PRICING.READ') ? [{ id: 'PRICES' as const, label: 'Bảng giá' }] : []),
+  ]
+  const selected = query.get('tab') ?? 'GROUPS'
+  const active = items.find(item => item.id === selected)?.id ?? items[0]?.id
+  if (!active) return null
+  return (
+    <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-space-lg p-space-md">
+      <SectionTabs<Tab | 'PRICES'> label="Chính sách khách hàng" active={active} items={items}
+        onChange={next => { if (next !== active) setQuery({ tab: next }) }} />
+      {active === 'PRICES' ? <PriceListsPage /> : <CreditPanel key={active} activeTab={active} />}
+    </div>
+  )
+}
+
+function CreditPanel({ activeTab }: { activeTab: Tab }) {
   const { showToast } = useToast()
   const { has } = usePermission()
   const canReadGroups = has('CUSTOMER_GROUPS.READ')
   const canReadTiers = has('CREDIT_TIERS.READ')
   const canReadPrices = has('PRICING.READ')
 
-  const [activeTab, setActiveTab] = useState<Tab>('GROUPS')
+
   const [page, setPage] = useState(1)
   const [search, setSearch] = useState('')
   const [activeFilter, setActiveFilter] = useState('')
@@ -90,7 +115,8 @@ export default function CreditConfigPage() {
   const [tiers, setTiers] = useState<CreditTierResponse[]>([])
   const [groups, setGroups] = useState<CustomerGroupResponse[]>([])
   const [priceLists, setPriceLists] = useState<{ id: string; code: string; name: string; status: string }[]>([])
-  const [loading, setLoading] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [listError, setListError] = useState(false)
   const [busy, setBusy] = useState(false)
   const [prompt, setPrompt] = useState<Prompt | null>(null)
   const [history, setHistory] = useState<{ group: CustomerGroupResponse; links: GroupPriceListLink[] } | null>(null)
@@ -101,28 +127,30 @@ export default function CreditConfigPage() {
     if (!canReadGroups) setHistory(null)
   }, [has, promptPermission, canReadGroups])
 
-  useEffect(() => {
-    if (activeTab === 'GROUPS' && !canReadGroups && canReadTiers) setActiveTab('TIERS')
-    if (activeTab === 'TIERS' && !canReadTiers && canReadGroups) setActiveTab('GROUPS')
-  }, [activeTab, canReadGroups, canReadTiers])
-
   const load = async () => {
     const request = ++requestVersion.current
     setLoading(true)
+    setListError(false)
     try {
       const [t, g, p] = await Promise.all([
-        canReadTiers ? creditTiersApi.getCreditTiers({ page, pageSize: LIST_PAGE_SIZE, search: debouncedSearch || undefined, isActive: activeFilter ? activeFilter === 'true' : undefined }) : Promise.resolve({ items: [], totalCount: 0 }),
-        canReadGroups ? customerGroupsApi.getCustomerGroups({ page, pageSize: LIST_PAGE_SIZE, search: debouncedSearch || undefined, isActive: activeFilter ? activeFilter === 'true' : undefined }) : Promise.resolve({ items: [], totalCount: 0 }),
-        canReadPrices ? priceListsApi.getPriceLists({ pageSize: 100 }).catch(() => ({ items: [] })) : Promise.resolve({ items: [] }),
+        activeTab === 'TIERS' && canReadTiers ? creditTiersApi.getCreditTiers({ page, pageSize: LIST_PAGE_SIZE, search: debouncedSearch || undefined, isActive: activeFilter ? activeFilter === 'true' : undefined }) : Promise.resolve({ items: [], totalCount: 0 }),
+        activeTab === 'GROUPS' && canReadGroups ? customerGroupsApi.getCustomerGroups({ page, pageSize: LIST_PAGE_SIZE, search: debouncedSearch || undefined, isActive: activeFilter ? activeFilter === 'true' : undefined }) : Promise.resolve({ items: [], totalCount: 0 }),
+        activeTab === 'GROUPS' && canReadPrices ? allOptions(page => priceListsApi.getPriceLists({ page, pageSize: 100 })).catch(err => {
+          if (request === requestVersion.current) showToast(errorText(err, 'Không tải được bảng giá'), 'error')
+          return []
+        }) : [],
       ])
       if (request !== requestVersion.current) return
       const lastPage = Math.max(1, Math.ceil((activeTab === 'GROUPS' ? g.totalCount : t.totalCount) / LIST_PAGE_SIZE))
       if (page > lastPage) { setPage(lastPage); return }
       setTiers(t.items || []); setTierCount(t.totalCount)
       setGroups((g.items || []).sort((a, b) => Number(b.isActive) - Number(a.isActive) || a.priority - b.priority)); setGroupCount(g.totalCount)
-      setPriceLists(((p.items || []) as { id: string; code: string; name: string; status: string }[]).filter((x) => x.status !== 'INACTIVE'))
+      setPriceLists(p.filter(x => x.status !== 'INACTIVE' && x.effectiveStatus !== 'EXPIRED'))
     } catch (err) {
-      if (request === requestVersion.current) showToast(errorText(err, 'Không tải được cấu hình'), 'error')
+      if (request === requestVersion.current) {
+        setListError(true)
+        showToast(errorText(err, 'Không tải được cấu hình'), 'error')
+      }
     } finally {
       if (request === requestVersion.current) setLoading(false)
     }
@@ -135,10 +163,10 @@ export default function CreditConfigPage() {
 
   useEffect(() => {
     let active = true
-    if (canReadTiers) creditTiersApi.getCreditTiers({ pageSize: 100, isActive: true }).then(result => { if (active) setTierOptions(result.items) }).catch(() => {})
+    if (activeTab === 'GROUPS' && canReadTiers) allOptions(page => creditTiersApi.getCreditTiers({ page, pageSize: 100, isActive: true })).then(result => { if (active) setTierOptions(result) }).catch(() => {})
     else setTierOptions([])
     return () => { active = false }
-  }, [canReadTiers, tiers])
+  }, [activeTab, canReadTiers])
 
   useEffect(() => {
     let active = true
@@ -171,8 +199,8 @@ export default function CreditConfigPage() {
 
   const groupActions = (g: CustomerGroupResponse): RowAction[] => [
     { permissionCodes: ['CUSTOMER_GROUPS.UPDATE'], label: 'Sửa thông tin', icon: 'edit', onClick: () => setPrompt({ kind: 'group-edit', group: g }) },
-    { permissionCodes: ['CUSTOMER_GROUPS.UPDATE'], label: 'Gắn bảng giá', icon: 'price_change', onClick: () => setPrompt({ kind: 'group-price-list', group: g }) },
-    { permissionCodes: ['CUSTOMER_GROUPS.UPDATE'], label: 'Gắn hạng tín dụng', icon: 'credit_score', onClick: () => setPrompt({ kind: 'group-tier', group: g }) },
+    { permissionCodes: ['CUSTOMER_GROUPS.UPDATE', 'PRICING.READ'], label: 'Gắn bảng giá', icon: 'price_change', onClick: () => setPrompt({ kind: 'group-price-list', group: g }) },
+    { permissionCodes: ['CUSTOMER_GROUPS.UPDATE', 'CREDIT_TIERS.READ'], label: 'Gắn hạng tín dụng', icon: 'credit_score', onClick: () => setPrompt({ kind: 'group-tier', group: g }) },
     { permissionCodes: ['CUSTOMER_GROUPS.READ'], label: 'Lịch sử bảng giá', icon: 'history', onClick: () => openHistory(g) },
     ...(!g.isDefault && g.isActive
       ? [{ permissionCodes: ["CUSTOMER_GROUPS.SET_DEFAULT"], label: 'Đặt làm nhóm mặc định', icon: 'star', onClick: () => run(() => customerGroupsApi.setDefault(g.id), `Đã đặt "${g.name}" làm nhóm mặc định`) }]
@@ -195,14 +223,12 @@ export default function CreditConfigPage() {
   ]
 
   // ── Prompt definitions ─────────────────────────────────────────────────────
-  const groupFields = (withCode: boolean): PromptField[] => [
-    ...(withCode ? [{ key: 'code', label: 'Mã nhóm (không đổi được sau khi tạo)', required: true, placeholder: 'VD: REGULAR' }] : []),
+  const groupFields: PromptField[] = [
     { key: 'name', label: 'Tên nhóm', required: true, placeholder: 'VD: Khách quen' },
     { key: 'priority', label: 'Thứ tự ưu tiên', type: 'number', required: true, min: '0' },
     { key: 'description', label: 'Mô tả', type: 'textarea' },
   ]
-  const tierFields = (withCode: boolean): PromptField[] => [
-    ...(withCode ? [{ key: 'code', label: 'Mã hạng (không đổi được sau khi tạo)', required: true, placeholder: 'VD: LOYAL' }] : []),
+  const tierFields: PromptField[] = [
     { key: 'name', label: 'Tên hạng', required: true },
     { key: 'defaultCreditLimit', label: 'Hạn mức mặc định (đ)', type: 'number', required: true, min: '0', step: '0.01', max: String(MAX_CREDIT_LIMIT), check: creditLimitProblem, preview: creditLimitPreview, hint: `Tối đa ${formatVnd(MAX_CREDIT_LIMIT)}.` },
     { key: 'defaultPaymentTermDays', label: 'Thời hạn nợ (ngày)', type: 'number', required: true, min: '0', max: String(MAX_TERM_DAYS), check: termDaysProblem, hint: 'Dùng cho đơn mua chịu không chọn cách trả; đơn có cách trả tính hạn theo cách đã chọn.' },
@@ -224,16 +250,16 @@ export default function CreditConfigPage() {
       case 'group-create':
         return {
           title: 'Thêm nhóm khách hàng',
-          fields: groupFields(true),
+          fields: groupFields,
           initialValues: { priority: String(nextGroupPriority) },
           submitLabel: 'Tạo nhóm',
           onSubmit: (v: Record<string, string>) =>
-            run(() => customerGroupsApi.createCustomerGroup({ code: v.code.trim(), name: v.name.trim(), priority: Number(v.priority), description: v.description || null }), 'Đã tạo nhóm khách'),
+            run(() => customerGroupsApi.createCustomerGroup({ name: v.name.trim(), priority: Number(v.priority), description: v.description || null }), 'Đã tạo nhóm khách'),
         }
       case 'group-edit':
         return {
           title: `Sửa nhóm ${prompt.group.code}`,
-          fields: groupFields(false),
+          fields: groupFields,
           initialValues: { name: prompt.group.name, priority: String(prompt.group.priority), description: prompt.group.description ?? '' },
           submitLabel: 'Lưu',
           onSubmit: (v: Record<string, string>) =>
@@ -245,7 +271,7 @@ export default function CreditConfigPage() {
           description: 'Mỗi nhóm có một bảng giá hiện hành; gắn bảng mới sẽ kết thúc liên kết cũ. Chỉ bảng giá Nháp hoặc Đang áp dụng.',
           fields: [
             { key: 'priceListId', label: 'Bảng giá', type: 'select', required: true, options: priceLists.map((p) => ({ value: p.id, label: `${p.code} — ${p.name}` })) },
-            { key: 'effectiveFrom', label: 'Áp dụng từ (bỏ trống = ngay)', type: 'date' },
+            { key: 'effectiveFrom', label: 'Áp dụng từ (bỏ trống = ngay)', type: 'date', min: todayVn() },
           ] as PromptField[],
           initialValues: { priceListId: prompt.group.currentPriceList?.id ?? '' },
           submitLabel: 'Gắn bảng giá',
@@ -272,14 +298,13 @@ export default function CreditConfigPage() {
       case 'tier-create':
         return {
           title: 'Thêm hạng tín dụng',
-          fields: tierFields(true),
+          fields: tierFields,
           initialValues: { defaultPaymentTermDays: '30', interestFreeMonths: '1' },
           submitLabel: 'Tạo hạng',
           onSubmit: (v: Record<string, string>) =>
             run(
               () =>
                 creditTiersApi.createCreditTier({
-                  code: v.code.trim(),
                   reason: v.reason.trim(),
                   restrictions: {
                     months: v.months?.trim() ? v.months.split(',').map(Number) : null,
@@ -300,7 +325,7 @@ export default function CreditConfigPage() {
         return {
           title: `Sửa hạng ${prompt.tier.code}`,
           description: 'Không thay đổi hạn mức của hồ sơ đã mở, cũng không đổi kỳ hạn của đơn đã xác nhận.',
-          fields: tierFields(false),
+          fields: tierFields,
           initialValues: {
             name: prompt.tier.name,
             defaultCreditLimit: String(prompt.tier.defaultCreditLimit),
@@ -336,21 +361,30 @@ export default function CreditConfigPage() {
     }
   })()
 
+  const limits = new Map(tierOptions.map(t => [t.id, t.defaultCreditLimit]))
   const th = 'p-3 text-sm font-semibold text-on-surface'
   const activeCount = activeTab === 'GROUPS' ? groupCount : tierCount
   const unitLabel = activeTab === 'GROUPS' ? 'nhóm khách' : 'hạng tín dụng'
 
   return (
-    <div className="max-w-[1200px] mx-auto flex flex-col gap-space-lg pb-10">
-      <BusinessReportCards kind="credit" />
-      <SectionTabs<Tab> label="Cấu hình tín dụng" active={activeTab}
-        items={[
-          ...(canReadGroups ? [{ id: 'GROUPS' as const, label: 'Nhóm khách hàng' }] : []),
-          ...(canReadTiers ? [{ id: 'TIERS' as const, label: 'Hạng tín dụng' }] : []),
-        ]}
-        onChange={next => { setActiveTab(next); setPage(1) }}
-      />
-
+    <div className="flex min-w-0 flex-col gap-space-lg pb-10">
+      {activeTab === 'GROUPS' ? (
+        <ListReportCards title="Tổng hợp nhóm khách hàng" totalLabel="Tổng nhóm khách hàng" unit="nhóm"
+          totalCount={groupCount} loading={loading} error={listError} metrics={[
+            { label: 'Nhóm đang hoạt động', value: groups.filter(g => g.isActive).length },
+            { label: 'Đã gắn bảng giá', value: groups.filter(g => g.currentPriceList).length },
+            { label: 'Đã gắn hạng tín dụng', value: groups.filter(g => g.defaultCreditTier).length },
+          ]} />
+      ) : has('REPORTS.READ') ? (
+        <BusinessReportCards kind="credit" searchResult={{ count: tierCount, unit: 'hạng tín dụng' }} />
+      ) : (
+        <ListReportCards title="Tổng hợp hạng tín dụng" totalLabel="Tổng hạng tín dụng" unit="hạng"
+          totalCount={tierCount} loading={loading} error={listError} metrics={[
+            { label: 'Hạng đang hoạt động', value: tiers.filter(t => t.isActive).length },
+            { label: 'Hạng ngừng hoạt động', value: tiers.filter(t => !t.isActive).length },
+            { label: 'Hồ sơ tín dụng', value: tiers.reduce((sum, t) => sum + t.profileCount, 0) },
+          ]} />
+      )}
       <ListToolbar search={{ value: search, onChange: value => { setSearch(value); setPage(1) }, placeholder: activeTab === 'GROUPS' ? 'Tìm mã hoặc tên nhóm khách...' : 'Tìm mã hoặc tên hạng tín dụng...' }} onClear={() => { setSearch(''); setActiveFilter(''); setPage(1) }} actions={<>{activeTab === 'GROUPS' ? (<PermissionAction codes={['CUSTOMER_GROUPS.CREATE']}><Button icon="add" onClick={() => setPrompt({ kind: 'group-create' })}>Thêm nhóm</Button></PermissionAction>) : (<PermissionAction codes={['CREDIT_TIERS.CREATE']}><Button icon="add" onClick={() => setPrompt({ kind: 'tier-create' })}>Thêm hạng</Button></PermissionAction>)}</>}>
         <FilterSelect label="Lọc trạng thái" value={activeFilter} onChange={value => { setActiveFilter(value); setPage(1) }} options={[{ value: '', label: 'Mọi trạng thái' }, { value: 'true', label: 'Đang hoạt động' }, { value: 'false', label: 'Ngừng hoạt động' }]} />
       </ListToolbar>
@@ -371,7 +405,7 @@ export default function CreditConfigPage() {
                   <th className={`${th} text-center`}>Ưu tiên</th>
                   <th className={`${th} text-center`}>Thành viên</th>
                   <th className={th}>Bảng giá</th>
-                  <th className={th}>Hạng tín dụng</th>
+                  <th className={th}>Hạng tín dụng{canReadTiers && ' / Hạn mức mặc định'}</th>
                   <th className={`${th} text-center`}>Trạng thái</th>
                   <th className="p-3 w-10"><span className="sr-only">Thao tác</span></th>
                 </tr>
@@ -394,7 +428,10 @@ export default function CreditConfigPage() {
                       <td className="p-3 text-sm text-center tabular-nums">{g.priority}</td>
                       <td className="p-3 text-sm text-center tabular-nums">{g.memberCount}</td>
                       <td className="p-3 text-sm">{g.currentPriceList?.name ?? <span className="text-on-surface-variant italic">Bảng giá khách lẻ</span>}</td>
-                      <td className="p-3 text-sm">{g.defaultCreditTier?.name ?? <span className="text-on-surface-variant italic">Chưa gắn</span>}</td>
+                      <td className="p-3 text-sm">{g.defaultCreditTier?.name ?? <span className="text-on-surface-variant italic">Chưa gắn</span>}
+                        {canReadTiers && g.defaultCreditTier && limits.has(g.defaultCreditTier.id) &&
+                          <div className="text-xs text-on-surface-variant">{formatVnd(limits.get(g.defaultCreditTier.id)!)}</div>}
+                      </td>
                       <td className="p-3 text-sm text-center">
                         <StatusBadge label={g.isActive ? 'Đang hoạt động' : 'Ngừng hoạt động'} />
                       </td>
@@ -494,4 +531,3 @@ export default function CreditConfigPage() {
     </div>
   )
 }
-import SectionTabs from '@/components/ui/SectionTabs'

@@ -1,3 +1,6 @@
+import { customerGroupsApi, type CustomerGroupResponse } from '@/api/customerGroupsApi'
+import { usePermission } from '@/context/PermissionContext'
+import { allOptions } from '@/utils/allOptions'
 import RowActionsMenu from '@/components/ui/RowActionsMenu'
 import ListToolbar from '@/components/ui/ListToolbar'
 import FilterSelect from '@/components/ui/FilterSelect'
@@ -5,7 +8,6 @@ import { LIST_PAGE_SIZE } from '@/utils/pagination';
 import PermissionAction from '@/components/auth/PermissionAction'
 import { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Plus } from 'lucide-react'
-import { usePageHeader } from '@/context/PageHeaderContext';
 import { useToast } from '@/context/ToastContext';
 import { priceListsApi, type PriceList, type PriceListPage, type PriceListStatus } from '@/api/priceListsApi';
 
@@ -36,13 +38,12 @@ type FormState = { list: PriceList | null } | null
 
 // FE_GUIDE_FLOW_1 §M12 — the store owner (and admin) maintain price lists; sales staff only look prices up.
 export default function PriceListsPage() {
+  const { has } = usePermission()
+  const canLink = has('CUSTOMER_GROUPS.READ') && has('CUSTOMER_GROUPS.UPDATE')
+  const [linkList, setLinkList] = useState<PriceList | null>(null)
   const canManage = useCanManage(["PRICING.CREATE", "PRICING.UPDATE", "PRICING.DELETE", "PRICING.ACTIVATE", "PRICING.DEACTIVATE"])
   const canEditPrices = useCanManage(['PRICING.UPDATE'])
   const canDeletePrices = useCanManage(['PRICING.DELETE'])
-  usePageHeader({
-    title: 'Bảng giá',
-    subtitle: canManage ? 'Tạo bảng giá, nhập giá theo quy cách và chọn bảng giá khách lẻ' : 'Tra cứu giá bán theo quy cách',
-  })
   const { showToast } = useToast()
 
   const [data, setData] = useState<PriceListPage | null>(null)
@@ -125,7 +126,7 @@ export default function PriceListsPage() {
         await priceListsApi.update(form.list.id, body)
         showToast('Đã cập nhật bảng giá', 'success')
       } else {
-        const created = await priceListsApi.create({ ...body, code: values.code.trim() })
+        const created = await priceListsApi.create(body)
         showToast('Đã tạo bảng giá nháp. Hãy nhập giá rồi kích hoạt.', 'success')
         setItemsOf(created)
       }
@@ -139,7 +140,6 @@ export default function PriceListsPage() {
   }
 
   const formFields: PromptField[] = [
-    ...(form?.list ? [] : [{ key: 'code', label: 'Mã bảng giá', required: true, placeholder: 'VD: BG-LE-2026', hint: 'Không đổi được sau khi tạo.' } as PromptField]),
     { key: 'name', label: 'Tên bảng giá', required: true, placeholder: 'VD: Giá bán lẻ vụ Đông Xuân' },
     { key: 'effectiveFrom', label: 'Áp dụng từ ngày', type: 'date', required: true },
     { key: 'effectiveTo', label: 'Đến ngày', type: 'date', hint: 'Để trống nếu không giới hạn.' },
@@ -149,7 +149,7 @@ export default function PriceListsPage() {
       type: 'select',
       required: true,
       options: [
-        { value: 'false', label: 'Không — dùng cho nhóm khách' },
+        { value: 'false', label: 'Không — gắn nhóm sau khi tạo' },
         { value: 'true', label: 'Có — bảng giá mặc định cho khách lẻ' },
       ],
       hint: 'Chỉ một bảng giá khách lẻ được áp dụng cùng lúc.',
@@ -160,7 +160,7 @@ export default function PriceListsPage() {
   const items = data?.items ?? []
 
   return (
-    <div className="max-w-[1600px] mx-auto flex flex-col gap-space-lg p-space-md">
+    <div className="flex min-w-0 flex-col gap-space-lg">
       <ListReportCards title="Tổng hợp bảng giá" totalLabel="Tổng bảng giá" totalCount={data?.totalCount ?? null} unit="bảng giá" loading={loading} error={listError} metrics={[
         { label: 'Bảng giá nháp', value: data?.summary?.draft ?? null, note: 'Toàn bộ kết quả theo bộ lọc' },
         { label: 'Đang áp dụng', value: data?.summary?.active ?? null, note: 'Toàn bộ kết quả theo bộ lọc' },
@@ -235,6 +235,9 @@ export default function PriceListsPage() {
                     </td>
                       <td className="py-3.5 px-4 text-right whitespace-nowrap"><RowActionsMenu triggerLabel={`Thao tác bảng giá ${list.code}`} actions={[
                           { label: 'Xem bảng giá', icon: 'visibility', onClick: () => setItemsOf(list) },
+                          ...(canLink && list.status !== 'INACTIVE' && list.effectiveStatus !== 'EXPIRED' ? [
+                            { label: 'Gắn nhóm khách hàng', icon: 'group_add', onClick: () => setLinkList(list) },
+                          ] : []),
                           { label: 'Sửa thông tin', icon: 'edit', permissionCodes: ['PRICING.UPDATE'], onClick: () => setForm({ list }) },
                           { label: list.status === 'ACTIVE' ? 'Ngưng áp dụng' : 'Kích hoạt', icon: list.status === 'ACTIVE' ? 'pause_circle' : 'play_circle', permissionCodes: [list.status === 'ACTIVE' ? 'PRICING.DEACTIVATE' : 'PRICING.ACTIVATE'], onClick: () => {
                             if (list.status === 'ACTIVE') {
@@ -280,8 +283,60 @@ export default function PriceListsPage() {
         onSubmit={submitForm}
       />
 
+      {canLink && linkList && <LinkGroupModal list={linkList} onClose={() => setLinkList(null)} onChanged={load} />}
       {itemsOf && <PriceListItemsModal key={itemsOf.id} list={itemsOf} canEdit={canEditPrices} canDelete={canDeletePrices}
         onClose={() => setItemsOf(null)} onChanged={load} />}
     </div>
   )
+}
+
+function LinkGroupModal({ list, onClose, onChanged }: { list: PriceList; onClose: () => void; onChanged: () => Promise<void> }) {
+  const { showToast } = useToast()
+  const [groups, setGroups] = useState<CustomerGroupResponse[] | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [failed, setFailed] = useState(false)
+
+  useEffect(() => {
+    let active = true
+    allOptions(page => customerGroupsApi.getCustomerGroups({ page, pageSize: 100, isActive: true }))
+      .then(rows => {
+        if (active) setGroups(rows.filter(g => g.isActive && !list.groups?.some(link => link.id === g.id)))
+      })
+      .catch(() => { if (active) setFailed(true) })
+    return () => { active = false }
+  }, [list])
+
+  const submit = async ({ groupId, effectiveFrom }: Record<string, string>) => {
+    const group = groups?.find(g => g.id === groupId)
+    if (!group || saving) return
+    setSaving(true)
+    try {
+      await customerGroupsApi.setGroupPriceList(group.id, list.id, effectiveFrom || undefined)
+      showToast('Đã gắn bảng giá cho ' + group.name, 'success')
+      onClose()
+      await onChanged()
+    } catch (error) {
+      showToast(describeApiError(error, 'Không gắn được bảng giá'), 'error')
+      setSaving(false)
+    }
+  }
+
+  return <PromptModal open title={'Gắn nhóm vào ' + list.name}
+    description={list.status === 'DRAFT'
+      ? 'Bảng giá nháp chưa dùng để bán hàng. Nếu thay bảng giá cũ trước khi kích hoạt, nhóm sẽ dùng giá khách lẻ nếu có.'
+      : 'Liên kết mới sẽ thay bảng giá cũ của nhóm từ ngày đã chọn. Hạng tín dụng của nhóm được giữ nguyên.'}
+    fields={[
+      { key: 'groupId', label: 'Nhóm khách hàng', type: 'select', required: true,
+        options: groups?.map(g => ({ value: g.id, label: g.code + ' — ' + g.name })),
+        hint: failed ? 'Không tải được nhóm. Đóng và mở lại để thử lại.' : !groups ? 'Đang tải nhóm…' : !groups.length ? 'Không còn nhóm hoạt động nào để gắn.' : undefined,
+        preview: id => {
+          const group = groups?.find(g => g.id === id)
+          return group && 'Bảng giá hiện tại: ' + (group.currentPriceList?.name ?? 'Khách lẻ') + ' · Hạng tín dụng: ' + (group.defaultCreditTier?.name ?? 'Chưa gắn')
+        },
+      },
+      { key: 'effectiveFrom', label: 'Ngày bắt đầu liên kết', type: 'date', min: todayVn(), max: list.effectiveTo?.slice(0, 10),
+        hint: 'Để trống hoặc chọn hôm nay để gắn ngay. Ngày tương lai bắt đầu lúc 07:00 giờ Việt Nam.' },
+    ]}
+    initialValues={{ effectiveFrom: list.effectiveStatus === 'SCHEDULED' ? list.effectiveFrom.slice(0, 10) : '' }}
+    submitLabel="Gắn nhóm" loading={saving} onSubmit={submit} onClose={onClose} />
 }

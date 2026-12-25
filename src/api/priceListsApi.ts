@@ -66,7 +66,7 @@ export const priceListsApi = {
   getPriceLists: (params: { status?: string; isWalkInDefault?: boolean; search?: string; page?: number; pageSize?: number } = {}, signal?: AbortSignal) =>
     api<PriceListPage>(`/api/price-lists${toQuery(params)}`, { signal }),
 
-  create: (data: PriceListWriteRequest & { code: string }) =>
+  create: (data: PriceListWriteRequest & { code?: string }) =>
     api<PriceList>('/api/price-lists', { method: 'POST', body: JSON.stringify(withUtcDays(data)) }),
 
   update: (id: Uuid, data: PriceListWriteRequest) =>

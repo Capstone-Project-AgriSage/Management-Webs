@@ -73,7 +73,6 @@ import CounterSalesPage from '@/features/sales/counter-sales/CounterSalesPage'
 import CustomersPage from '@/features/customers/CustomersPage'
 import DebtsPage from '@/features/debts/DebtsPage'
 import CustomerDebtPage from '@/features/debts/CustomerDebtPage'
-import PriceListsPage from '@/features/price-lists/PriceListsPage'
 import CropSeasonsPage from '@/features/crop-seasons/CropSeasonsPage'
 import SalesSettingsPage from '@/features/sales/settings/SettingsPage'
 
@@ -349,7 +348,7 @@ export const router = createBrowserRouter([
           },
           {
             path: 'agent/price-lists',
-            element: <RequireRole role={["agent", "sales_staff"]}><PriceListsPage /></RequireRole>,
+            element: <RequireRole role={["agent", "sales_staff"]}><Navigate replace to="/agent/credit-config?tab=PRICES" /></RequireRole>,
           },
           {
             path: 'agent/crop-seasons',
@@ -434,7 +433,7 @@ export const router = createBrowserRouter([
           },
           {
             path: 'sales/price-lists',
-            element: <RequireRole role="sales_staff"><PriceListsPage /></RequireRole>,
+            element: <RequireRole role="sales_staff"><Navigate replace to="/agent/credit-config?tab=PRICES" /></RequireRole>,
           },
           {
             path: 'sales/advisory-sessions',

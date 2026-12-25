@@ -38,7 +38,7 @@ export interface CreditTierInterestRates {
 export interface CreditTierRequest {
   restrictions?: TierRestrictions
   reason?: string
-  code: string
+  code?: string
   name: string
   description?: string
   defaultCreditLimit: number
