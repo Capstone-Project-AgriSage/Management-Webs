@@ -16,6 +16,10 @@ import { DISPOSAL_REASONS } from './disposalLabels'
 
 const field = 'w-full rounded-lg border border-outline-variant bg-surface px-3 py-2 text-sm text-on-surface disabled:opacity-50'
 
+// Not the available* counts: those are what can be sold, so they are 0 for an expired or blocked lot.
+const unreservedPackages = (p: StockLot['packaging']) => p ? Math.max(0, (p.wholePackageCount ?? 0) - p.wholeReservedBaseQuantity / p.conversionToBase) : 0
+const unreservedLoose = (p: StockLot['packaging']) => p ? Math.max(0, (p.looseBaseQuantity ?? 0) - p.looseReservedBaseQuantity) : 0
+
 export default function DisposalCreateModal({ target, onClose, onDone }: {
   target: AdjustmentTarget; onClose: () => void; onDone: () => void
 }) {
@@ -39,15 +43,15 @@ export default function DisposalCreateModal({ target, onClose, onDone }: {
       setLot(current); setLoadError(null)
       const free = Math.max(0, current.quantityOnHand - current.quantityReserved)
       setQuantity(free ? String(free) : '')
-      setWhole(String(current.packaging?.availableWholePackageCount ?? 0))
-      setLoose(String(current.packaging?.availableLooseBaseQuantity ?? 0))
+      setWhole(String(unreservedPackages(current.packaging)))
+      setLoose(String(unreservedLoose(current.packaging)))
       setReason(current.isExpired ? 'EXPIRED' : 'DAMAGED')
     }).catch(err => { if (active) setLoadError(describeError(err, 'Không tải được số dư lô hàng.')) })
     return () => { active = false }
   }, [target.lotId, retry])
   // A counted lot: name the sealed packages and the loose units, so its counts stay right after the disposal.
   const pack = lot?.packaging?.confirmed ? lot.packaging : null
-  const freeWhole = pack?.availableWholePackageCount ?? 0
+  const freeWhole = unreservedPackages(pack)
   const isCount = (value: string) => value.trim() !== '' && Number.isSafeInteger(Number(value)) && Number(value) >= 0
   const entered = pack ? whole.trim() !== '' && loose.trim() !== '' : quantity !== ''
   const qty = pack ? isCount(whole) && isCount(loose) ? Number(whole) * pack.conversionToBase + Number(loose) : NaN : Number(quantity)

@@ -6,10 +6,10 @@ const base = process.env.UI_TEST_URL || 'http://127.0.0.1:5175'
 const paged = items => ({ items, totalCount: items.length, totalPages: 1, page: 1, pageSize: 10 })
 let disposal
 let activePage
-// 5 boxes of 20 and 13 loose packets; one box and three packets are reserved for an order.
+// 5 boxes of 20 and 13 loose packets; one box and three packets are reserved for an order. The API reports nothing available to sell in an expired lot.
 const lot = { id: 'boxed', storeProductId: 'acrobat', sku: 'ACRO-100', productName: 'Acrobat MZ', baseUnit: 'PACK', lotNumber: 'ACRO-HH', expiryDate: '2026-12-01', status: 'EXPIRED', isExpired: true,
   quantityOnHand: 113, quantityReserved: 23, quantityAvailable: 90, averageUnitCost: 1000, totalCostValue: 113000,
-  packaging: { confirmed: true, packagingId: 'box', unitCode: 'BOX', baseUnit: 'PACK', conversionToBase: 20, wholePackageCount: 5, looseBaseQuantity: 13, availableWholePackageCount: 4, availableLooseBaseQuantity: 10, wholeReservedBaseQuantity: 20, looseReservedBaseQuantity: 3, version: 1, costPerPackage: 20000, costPerBaseUnit: 1000 } }
+  packaging: { confirmed: true, packagingId: 'box', unitCode: 'BOX', baseUnit: 'PACK', conversionToBase: 20, wholePackageCount: 5, looseBaseQuantity: 13, availableWholePackageCount: 0, availableLooseBaseQuantity: 0, wholeReservedBaseQuantity: 20, looseReservedBaseQuantity: 3, version: 1, costPerPackage: 20000, costPerBaseUnit: 1000 } }
 try {
   const context = await browser.newContext({ viewport: { width: 1366, height: 900 } })
   await context.addInitScript(() => localStorage.setItem('agrisage_token', 'disposal-packages-test'))
