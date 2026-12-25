@@ -63,7 +63,7 @@ export default function FinancialExport({ kind, fromDate, toDate, compact = fals
       </button>
       {!compact && <span className="grow text-xs text-slate-500">{debt ? 'Theo kỳ thu nợ. Hạn mức, dự báo, vụ và tuổi nợ lấy tại ngày xuất.' : 'Toàn cửa hàng theo kỳ đang chọn.'}</span>}
       <button type="button" className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 disabled:opacity-50"
-        disabled={disabled} onClick={() => void run(true)}><Download size={16} />{pending ? 'Đang tải…' : 'Xuất Excel ' + label}</button>
+        disabled={disabled} onClick={() => void run(true)}><Download size={16} />{pending ? 'Đang tải…' : compact && debt ? 'Xuất Excel tổng hợp' : 'Xuất Excel ' + label}</button>
     </div>
     {compact && <p className="mt-2 text-xs text-slate-500 lg:text-right">Tệp công nợ tổng hợp, kỳ thu nợ {fromDate.split('-').reverse().join('/')} – {toDate.split('-').reverse().join('/')}. Đổi kỳ trong Thu hồi nợ. Tuổi nợ và vụ mùa lấy tại ngày xuất.</p>}
     {error && <p role="alert" className="mt-2 text-rose-700">{error}</p>}

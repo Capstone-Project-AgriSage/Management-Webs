@@ -154,9 +154,7 @@ export default function CropSeasonFormModal({ open, season, suggestedStart, next
           }
         >
           <h3 className="sm:col-span-2 border-b border-slate-200 pb-2 text-sm font-semibold">Thông tin chung</h3>
-          {season
-            ? field('code', 'Mã vụ', <p className="h-10 flex items-center font-mono text-sm text-slate-700">{season.code}</p>)
-            : field('code', 'Mã vụ', <input id="season-code" className={input} value="Tự động sinh khi tạo vụ" readOnly />, 'Mã duy nhất do hệ thống cấp, không đổi sau khi tạo.')}
+          {season && field('code', 'Mã vụ', <p className="h-10 flex items-center font-mono text-sm text-slate-700">{season.code}</p>)}
           {field('name', 'Tên vụ *', <input {...textProps('name')} placeholder="VD: Đông Xuân 2026–2027" maxLength={150} />, 'Nông dân thấy tên này khi mua chịu.')}
           <label className="space-y-1 text-sm font-medium text-slate-700">Cây trồng *<input id="season-cropType" className={input} value={season?.cropType === 'RICE' || !season ? 'Lúa' : season.cropType} readOnly /></label>
           {field('region', 'Khu vực áp dụng', <input {...textProps('region')} maxLength={150} placeholder="VD: Đồng bằng sông Cửu Long" />)}

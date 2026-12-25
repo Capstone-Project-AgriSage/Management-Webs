@@ -1,30 +1,105 @@
-.debt-report-workspace { min-width: 0; }
-.debt-report-workspace .agrisage-list-toolbar {
+.debt-report-workspace { min-width: 0; font-size: 14px; }
+.dr-categories {
   display: flex;
   flex-wrap: wrap;
-  align-items: end;
-  gap: 12px;
-  padding: 12px;
-  box-shadow: none;
+  gap: 4px clamp(16px, 3vw, 36px);
+  margin-top: 12px;
+  border-bottom: 1px solid #dce3eb;
 }
-.debt-report-workspace .agrisage-list-toolbar > .agrisage-list-filters {
-  display: flex;
-  flex: 1;
-  flex-wrap: wrap;
-  align-items: end;
-  gap: 12px;
-}
-.debt-report-workspace .agrisage-list-filters > * {
-  flex: 1 1 160px;
-  width: auto;
-}
-.debt-report-workspace .agrisage-list-toolbar > .agrisage-list-actions {
-  align-self: end;
-}
-.debt-report-workspace .agrisage-list-toolbar .agrisage-date-input {
+.dr-categories button {
   min-height: 44px;
+  padding: 10px 2px;
+  border-bottom: 3px solid transparent;
+  font-weight: 500;
+  color: #475569;
 }
-.debt-report-workspace th, .debt-report-workspace td { padding-block: 10px; }
-@media (max-width: 639px) {
-  .debt-report-workspace .agrisage-list-toolbar > .agrisage-list-filters { flex-basis: 100%; }
+.dr-categories button:hover { color: #16804b; }
+.dr-categories button[aria-pressed=true] {
+  color: #116c40;
+  border-color: #16804b;
+  font-weight: 700;
+}
+@media (max-width: 520px) {
+  .dr-categories { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dr-categories button { font-size: 13px; }
+}
+.dr-tools, .dr-panel {
+  background: white;
+  border-radius: 14px;
+  padding: clamp(14px, 2vw, 24px);
+  box-shadow: 0 2px 10px #0f172a08;
+  min-width: 0;
+}
+.dr-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px 24px;
+  align-items: end;
+  padding-block: 18px;
+}
+.dr-fields {
+  display: grid;
+  flex: 1 1 560px;
+  min-width: 0;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+.dr-fields > :is(label, .agrisage-filter) {
+  display: grid;
+  min-width: 0;
+  gap: 7px;
+  color: #475569;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+}
+.dr-fields .agrisage-select-label { margin: 0; color: inherit; }
+.dr-fields :is(input[type=search], .agrisage-date-input, select.agrisage-select) {
+  width: 100%;
+  min-width: 0;
+  height: 44px;
+  min-height: 44px;
+  padding-inline-start: 14px;
+  border: 1px solid #d5e1dc;
+  border-radius: 10px;
+  background: white;
+  color: #203d30;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 22px;
+}
+.dr-fields input[type=search] { padding-inline-end: 12px; }
+.dr-fields input:focus-visible {
+  outline: none;
+  border-color: #56ae75;
+  box-shadow: 0 0 0 3px rgb(45 161 81 / .12);
+}
+.dr-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-left: auto; }
+.dr-actions button { min-height: 44px; }
+.dr-panel { display:grid; gap:16px; grid-template-columns:minmax(0,1fr); font-variant-numeric:tabular-nums; }
+.dr-panel h3 { font-size:16px; font-weight:700; }
+.dr-panel table { width:100%; white-space:nowrap; text-align:right; }
+.dr-panel :is(th,td) { padding:12px 10px; border-bottom:1px solid #eef2f7; }
+.dr-panel :is(th,td):first-child { text-align:left; }
+.dr-panel th, .dr-panel tfoot { background:#f8fafc; font-size:13px; font-weight:600; }
+.dr-panel small { display:block; color:#64748b; font-size:12px; }
+.dr-panel td[colspan] { background:#f7faf9; white-space:normal; }
+.dr-panel tr.cursor-pointer:hover, .dr-panel button[aria-expanded=true] { color:#16804b; background:#ecfdf5; }
+.dr-ring { width:188px; aspect-ratio:1; border-radius:50%; display:grid; place-items:center; }
+.dr-ring > div { display:grid; align-content:center; text-align:center; background:white; width:70%; aspect-ratio:1; border-radius:50%; color:#64748b; }
+.dr-ring strong { font-size:20px; color:#0f172a; }
+.dr-legend { display:flex; width:100%; align-items:center; gap:9px; border-radius:8px; padding:9px; text-align:left; }
+.dr-legend strong { margin-left:auto; text-align:right; }
+.dr-legend:hover, .dr-legend[aria-pressed=true] { background:#ecfdf5; color:#166534; }
+.dr-panel i { display:inline-block; flex:none; width:10px; height:10px; border-radius:50%; }
+.dr-track { display:flex; height:18px; border-radius:6px; overflow:hidden; background:#f1f5f9; }
+.dr-track > span { display:grid; place-items:center; overflow:hidden; font-size:12px; font-weight:700; }
+@media (max-width:639px) {
+  .dr-tools { gap:10px; }
+  .dr-fields { grid-auto-flow: row; grid-template-columns: minmax(0,1fr); gap: 12px; }
+  .dr-panel { font-size:13px; }
+  .debt-report-workspace .agrisage-summary-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+  .debt-report-workspace .agrisage-kpi-card { padding:12px; }
+  .debt-report-workspace .agrisage-kpi-value span { font-size:clamp(15px,4vw,20px); }
 }

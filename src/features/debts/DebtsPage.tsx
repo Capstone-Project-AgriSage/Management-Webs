@@ -79,7 +79,6 @@ const errorText = (err: unknown, fallback: string) => (err instanceof Error && e
 export default function DebtsPage() {
   const compact = useSyncExternalStore(subscribeToWidth, () => window.matchMedia(narrowScreen).matches, () => false)
   const { has } = usePermission()
-  usePageHeader({ title: 'Công nợ', subtitle: 'Sổ nợ khách hàng, khoản nợ và thu hồi công nợ' })
   const { showToast } = useToast()
   const navigate = useNavigate()
   const canManage = useCanManage(["DEBT.ADJUST", "DEBT.CANCEL", "BANK_PAYMENTS.CONFIRM", "BANK_PAYMENTS.REJECT"])
@@ -94,6 +93,7 @@ export default function DebtsPage() {
   const listTabs = availableTabs.filter(item => item.id !== 'policy')
   const requestedTab = canOpenReports && searchParams.get('reports') === 'open' ? 'reports' : searchParams.get('tab')
   const tab: Tab = listTabs.length === 0 ? 'policy' : listTabs.find(item => item.id === requestedTab)?.id ?? listTabs[0].id
+  usePageHeader({ title: 'Công nợ', subtitle: 'Sổ nợ khách hàng, khoản nợ và thu hồi công nợ' })
   const sections = debtSections.filter(section => listTabs.some(item => item.id === section.id))
   const section = sections.find(group => group.views.some(view => view === tab))
   const active = section?.id ?? 'policy'

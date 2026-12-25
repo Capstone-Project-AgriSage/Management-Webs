@@ -98,7 +98,20 @@ export interface DebtCollectionRow {
   collectedAmount: number
 }
 
+export interface Receipt {
+  paymentNumber: string
+  day: string
+  farmerProfileId: string
+  fullName: string
+  customerGroup: { id: string; name: string } | null
+  method: string
+  staffId: string | null
+  staffName: string
+  amount: number
+}
+
 export interface DebtCollectionReport {
+  receipts?: Receipt[]
   fromDate: string
   toDate: string
   groupBy: string
@@ -109,6 +122,14 @@ export interface DebtCollectionReport {
 export interface DebtByGroupReport {
   rows: {
     customerGroup: { id: string; code: string | null; name: string | null } | null
+    members?: {
+      farmerProfileId: string
+      fullName: string
+      creditTier: { id: string; name: string } | null
+      outstanding: number
+      overdueAmount: number
+      creditLimit: number
+    }[]
     customersWithDebt: number
     outstanding: number
     overdueAmount: number

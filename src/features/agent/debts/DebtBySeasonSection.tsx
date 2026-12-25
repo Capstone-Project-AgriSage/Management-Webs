@@ -1,6 +1,5 @@
-import { useCallback, useState, type ReactNode } from 'react'
-import { RefreshCw } from 'lucide-react'
-import FilterSelect from '@/components/ui/FilterSelect'
+import { useCallback, useState, Fragment } from 'react'
+import { Choice, Panel, ReportTools } from './ReportTools'
 import StatusBadge from '@/components/ui/StatusBadge'
 import { reportsApi, type DebtBySeasonItem } from '@/api/reportsApi'
 import { useReportData } from '@/features/agent/reports/useReportData'
@@ -53,7 +52,9 @@ function SeasonCard({ item }: { item: DebtBySeasonItem }) {
         <section>
           <h5 className="mb-1 text-xs font-bold uppercase tracking-wider text-slate-500">Theo vụ đang thu</h5>
           <dl>
-            <Line label="Nợ chuyển đến từ vụ khác" value={collection.carriedInAmount} />
+            <Line label="Nợ còn lại theo vụ phát sinh" value={origin.outstandingAmount} />
+            <Line label="Chuyển sang vụ sau" value={origin.carriedOverAmount} sign="−" />
+            <Line label="Nợ chuyển đến từ vụ khác" value={collection.carriedInAmount} sign="+" />
             <Line label="Còn phải thu trong vụ" value={collection.toCollectAmount} strong />
           </dl>
           <p className="mt-1 text-xs text-slate-500">{collection.openEntryCount} khoản đang thu</p>
@@ -64,8 +65,10 @@ function SeasonCard({ item }: { item: DebtBySeasonItem }) {
   )
 }
 
-export default function DebtBySeasonSection({ revision = 0, navigation }: { revision?: number; navigation?: ReactNode }) {
-  const thisYear = Number(todayVn().slice(0, 4))
+export default function DebtBySeasonSection({ revision = 0 }: { revision?: number }) {
+  const [status, setStatus] = useState('')
+  const [season, setSeason] = useState('')
+  const [expanded, setExpanded] = useState('')
   const [year, setYear] = useState('')
   const load = useCallback(async (signal: AbortSignal) => {
     void revision
@@ -81,38 +84,60 @@ export default function DebtBySeasonSection({ revision = 0, navigation }: { revi
     return { allItems, total: aging.totals.total }
   }, [revision])
   const { data, loading, error, refresh } = useReportData(load)
-  const items = data ? data.allItems.filter(item => !year || item.harvestStart.slice(0, 4) === year) : null
-  const liveAmount = (item: DebtBySeasonItem) => item.isFrozen ? 0 : item.collection.toCollectAmount
-  const topSeasons = [...(items ?? [])].filter(item => liveAmount(item) > 0).sort((a, b) => liveAmount(b) - liveAmount(a) || a.paymentDueDate.localeCompare(b.paymentDueDate)).slice(0, 2)
-  const outside = data ? Math.max(0, data.total - data.allItems.reduce((sum, item) => sum + liveAmount(item), 0)) : 0
-  const total = year ? (items ?? []).reduce((sum, item) => sum + liveAmount(item), 0) : data?.total ?? 0
-  const scope = year ? `Vụ thu hoạch năm ${year} · không gồm ngoài vụ` : 'Tất cả các vụ và nợ ngoài vụ · hiện tại'
-
-  return (
-    <div className="space-y-3">
-      <DebtReportSummary loading={loading} unavailable={!!error} metrics={[
-        { title: 'Tổng còn phải thu', value: formatVnd(total), subtitle: scope },
-        { title: topSeasons[0]?.season.name ?? 'Vụ có dư nợ cao nhất', value: formatVnd(topSeasons[0] ? liveAmount(topSeasons[0]) : 0), subtitle: year ? `Trong năm thu hoạch ${year}` : 'Vụ đang thu có dư nợ cao nhất' },
-        { title: topSeasons[1]?.season.name ?? 'Vụ có dư nợ tiếp theo', value: formatVnd(topSeasons[1] ? liveAmount(topSeasons[1]) : 0), subtitle: year ? `Trong năm thu hoạch ${year}` : 'Vụ đang thu có dư nợ cao thứ hai' },
-        { title: 'Ngoài vụ', value: formatVnd(outside), subtitle: 'Toàn cửa hàng · không phân theo năm vụ' },
-      ]} />
-      {navigation}
-    <section className="bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-4" aria-busy={loading}>
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h3 className="text-base font-bold text-slate-900">Nợ theo vụ mùa</h3>
-          <p className="text-xs text-slate-500">Nợ phát sinh trong từng vụ và nợ đang được thu trong vụ. Phát sinh + lãi − đã thu − trả hàng − giảm − xóa = còn nợ.</p>
-        </div>
-        <div className="flex items-end gap-2">
-          <FilterSelect label="Năm thu hoạch" value={year} onChange={setYear} options={[{ value: '', label: 'Tất cả các năm' }, ...[thisYear + 1, thisYear, thisYear - 1, thisYear - 2].map(y => ({ value: String(y), label: String(y) }))]} />
-          <button type="button" disabled={loading} onClick={refresh} className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-slate-200 px-3 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50"><RefreshCw size={14} className={loading ? 'animate-spin' : ''} />Làm mới</button>
-        </div>
-      </div>
-      {error && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</p>}
-      {!error && loading && !items && <p role="status" className="py-6 text-center text-sm text-slate-500">Đang tải…</p>}
-      {!error && items && items.length === 0 && <p className="py-6 text-center text-sm text-slate-500">Chưa có vụ nào trong khoảng này.</p>}
-      {items && items.length > 0 && <div className="divide-y divide-slate-200">{items.map(item => <SeasonCard key={item.season.id} item={item} />)}</div>}
-    </section>
-    </div>
-  )
+  const all = data?.allItems ?? []
+  const years = [...new Set(all.map(i => i.harvestStart.slice(0,4)))].sort().reverse()
+  const items = all.filter(i => (!year || i.harvestStart.startsWith(year)) && (!status || i.status === status) && (!season || i.season.id === season))
+  const amount = (i: DebtBySeasonItem) => i.isFrozen ? 0 : i.collection.toCollectAmount
+  const live = items.filter(i => amount(i)>0).sort((a,b) => amount(b)-amount(a))
+  const outside = Math.max(0,(data?.total ?? 0) - all.reduce((s,i) => s+amount(i),0))
+  const includeOutside = !year && !status && !season
+  const total = live.reduce((s,i) => s+amount(i),0) + (includeOutside ? outside : 0)
+  const colors = ['#16804b','#3b82f6','#eab308','#0f766e','#6366f1','#f97316']
+  const parts = live.map((i,n) => ({name:i.season.name,value:amount(i),color:colors[n%colors.length]}))
+  if (includeOutside && outside) parts.push({name:'Ngoài vụ', value:outside, color:'#94a3b8'})
+  const headers = ['Vụ mùa','Trạng thái','Nợ phát sinh','Đã thu','Còn phải thu','Lãi đã cộng','Trả hàng','Đã giảm','Đã xóa','Còn nợ gốc vụ và lãi','Chuyển đi','Chuyển đến','Số liệu']
+  return <>
+    <ReportTools loading={loading} name={'Công nợ theo vụ '+todayVn()} refresh={refresh}
+      reset={()=>{setYear('');setStatus('');setSeason('');setExpanded('')}}
+      rows={[headers,...items.map(({season,status,origin:o,collection:c,isFrozen})=>[season.name,SEASON_STATUS[status]?.label ?? status,
+        o.originatedAmount,o.collectedAmount,c.toCollectAmount,o.interestAmount??0,o.returnedAmount,o.reducedAmount,o.cancelledAmount,
+        o.outstandingAmount,o.carriedOverAmount,c.carriedInAmount,isFrozen?'Đã chốt':'Hiện tại']),
+        ...(data && includeOutside ? [['Ngoài vụ','','','',outside]]:[])]}>
+      <Choice title="Năm thu hoạch" value={year} change={setYear} options={[['','Tất cả các năm'],...years.map((y):[string,string]=>[y,y])]}/>
+      <Choice title="Vụ mùa" value={season} change={setSeason} options={[['','Tất cả vụ mùa'],...all.map((i):[string,string]=>[i.season.id,i.season.name])]}/>
+      <Choice title="Trạng thái" value={status} change={setStatus} options={[['','Tất cả trạng thái'],...Object.entries(SEASON_STATUS).map(([id,s]):[string,string]=>[id,s.label])]}/>
+    </ReportTools>
+    {error && <p role="alert" className="text-red-700">{error}</p>}
+    {loading && <p role="status">Đang tải báo cáo…</p>}
+    {data && <>
+      <DebtReportSummary loading={false} metrics={[
+        {title:'Tổng còn phải thu',value:formatVnd(total),subtitle:includeOutside?'Hiện tại, gồm nợ ngoài vụ':'Theo bộ lọc, loại trừ số đã chốt'},
+        ...[0,1].map(n=>({title:live[n]?.season.name ?? ('Vụ thứ '+(n+1)),value:live[n]?formatVnd(amount(live[n])):'—',subtitle:'Xếp theo số còn phải thu'})),
+        {title:'Nợ ngoài vụ',value:includeOutside?formatVnd(outside):'—',subtitle:includeOutside?'Chưa phân bổ vào vụ':'Ngoài phạm vi bộ lọc'}
+      ]}/>
+      <Panel title="Phân bổ nợ phải thu theo vụ mùa">
+        {total>0 ? <>
+          <div className="dr-track h-9!">{parts.map((p,i)=><span key={i} style={{background:p.color,width:p.value/total*100+'%',color:'#fff'}} title={p.name+' · '+formatVnd(p.value)}>
+            {p.value/total>=.14 && (p.value/total).toLocaleString('vi-VN',{style:'percent',maximumFractionDigits:1})}</span>)}</div>
+          <div className="flex flex-wrap gap-4">{parts.map((p,i)=><span className="flex items-center gap-2" key={i}><i style={{background:p.color}}/>{p.name} · {(p.value/total).toLocaleString('vi-VN',{style:'percent',maximumFractionDigits:1})}</span>)}</div>
+        </> : <p>Không có khoản đang thu trong phạm vi này.</p>}
+      </Panel>
+      <Panel title="Tổng hợp công nợ theo vụ">
+        <p className="text-sm text-slate-500">Nợ phát sinh và đã thu tính theo vụ gốc. Còn phải thu tính theo vụ đang thu sau chuyển vụ. Số đã chốt chỉ dùng để đối chiếu.</p>
+        <div className="overflow-x-auto"><table><thead><tr><th>Vụ mùa</th><th>Nợ phát sinh</th><th>Đã thu</th><th>Còn phải thu</th></tr></thead>
+          <tbody>{items.map(i=><Fragment key={i.season.id}>
+            <tr className="cursor-pointer" onClick={()=>setExpanded(expanded===i.season.id?'':i.season.id)}>
+              <td><button aria-expanded={expanded===i.season.id}>{expanded===i.season.id?'▾':'▸'} {i.season.name}</button>
+                <small>{SEASON_STATUS[i.status]?.label ?? i.status}{i.isFrozen?' · Số đã chốt':''}</small></td>
+              <td>{formatVnd(i.origin.originatedAmount)}</td><td>{formatVnd(i.origin.collectedAmount)}</td>
+              <td className={i.isFrozen?'text-slate-500':'font-semibold text-emerald-700'}>{formatVnd(i.collection.toCollectAmount)}</td>
+            </tr>
+            {expanded===i.season.id && <tr><td colSpan={4}><SeasonCard item={i}/></td></tr>}
+          </Fragment>)}
+          {includeOutside && <tr><td>Ngoài vụ</td><td>—</td><td>—</td><td>{formatVnd(outside)}</td></tr>}</tbody>
+        </table></div>
+        {!items.length && <p>Không có vụ mùa phù hợp.</p>}
+      </Panel>
+    </>}
+  </>
 }
