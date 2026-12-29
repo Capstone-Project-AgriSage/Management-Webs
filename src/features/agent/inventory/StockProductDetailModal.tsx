@@ -11,6 +11,7 @@ import ServerPagination from '@/components/ui/ServerPagination'
 import { useBusinessDataRefresh } from '@/hooks/useBusinessDataRefresh'
 import { formatVnd, formatUnitCost } from '@/utils/money'
 import LotPackagingModal from './LotPackagingModal'
+import LotTraceModal from './LotTraceModal'
 import StockAdjustmentRequests from './StockAdjustmentRequests'
 import { formatDate, formatDateTime, formatQtyUnit, monthStartInput, todayInput, unitLabel } from '@/utils/units'
 import { formatStockQuantity, stockPhysical } from './stockDisplay'
@@ -47,6 +48,7 @@ const secondaryAction = 'agrisage-button inline-flex min-h-9 items-center rounde
 export default function StockProductDetailModal({ item, lots, pageSize, onClose, onLotPage, onAdjustment, onLotStatus, onConfigure, onPackagingChanged }: Props) {
   const [tab, setTab] = useState<DetailTab>('lots')
   const navigate = useNavigate()
+  const [tracedLot, setTracedLot] = useState<StockLot | null>(null)
   const [requestsLot, setRequestsLot] = useState<StockLot | null>(null)
   const [packagingAction, setPackagingAction] = useState<{ lot: StockLot; mode: 'confirm' | 'open' } | null>(null)
   const tabId = useId()
@@ -124,6 +126,7 @@ export default function StockProductDetailModal({ item, lots, pageSize, onClose,
                   <td className="px-3 py-3 text-right align-top">
                       <RowActionsMenu triggerLabel={`Thao tác lô ${lot.lotNumber ?? item.productName}`} actions={[
                         { label: 'Xem lịch sử lô', icon: 'history', onClick: () => { onClose(); navigate(`/agent/inventory?section=history&tab=card&storeProductId=${item.storeProductId}&inventoryLotId=${lot.id}`) } },
+                        { label: 'Truy xuất lô', icon: 'travel_explore', permissionCodes: ['INVENTORY.READ', 'ORDERS.READ'], onClick: () => setTracedLot(lot) },
                         ...(lot.packaging ? [{ label: 'Xác nhận đóng gói thực tế', icon: 'fact_check', permissionCodes: ['INVENTORY.CONFIRM_PACKAGING'], onClick: () => setPackagingAction({ lot, mode: 'confirm' }) }] : []),
                         ...(lot.quantityOnHand > 0 ? [{ label: 'Điều chỉnh kho', icon: 'inventory_2', permissionCodes: ['STOCK_ADJUSTMENTS.CREATE'], onClick: () => onAdjustment(lot) }] : []),
                         { label: 'Yêu cầu điều chỉnh', icon: 'fact_check', permissionCodes: ['INVENTORY.READ'], onClick: () => setRequestsLot(lot) },
@@ -161,6 +164,7 @@ export default function StockProductDetailModal({ item, lots, pageSize, onClose,
       </ModalLayout>
       {packagingAction && <LotPackagingModal lot={packagingAction.lot} mode={packagingAction.mode}
         onClose={() => { setPackagingAction(null); onPackagingChanged?.() }} onSaved={() => { setPackagingAction(null); onPackagingChanged?.() }} />}
+      {tracedLot && <LotTraceModal lot={tracedLot} onClose={() => setTracedLot(null)} onLeave={onClose} />}
       {requestsLot && <DetailModal open title={`Yêu cầu điều chỉnh — ${requestsLot.lotNumber ?? item.productName}`} onClose={() => setRequestsLot(null)}>
         <ModalLayout header={<h3 className="font-bold">Yêu cầu điều chỉnh — {requestsLot.lotNumber ?? item.productName}</h3>}>
           <StockAdjustmentRequests key={requestsLot.id} lotId={requestsLot.id} onChanged={onPackagingChanged} />
