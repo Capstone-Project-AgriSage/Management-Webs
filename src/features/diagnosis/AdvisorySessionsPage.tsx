@@ -18,10 +18,10 @@ import type { GrowthStage } from '@/api/advisoryApi'
 
 const PAGE_SIZE = 10
 
-/** 1 công = 1.000 m², the unit a rice Farmer quotes. */
+/** Hectares and square metres only: công and sào differ between regions. */
 function areaText(sqm: number | null): string {
   if (sqm === null) return 'Không nhập'
-  return sqm >= 1000 ? `${(sqm / 1000).toLocaleString('vi-VN', { maximumFractionDigits: 2 })} công (${sqm.toLocaleString('vi-VN')} m²)` : `${sqm.toLocaleString('vi-VN')} m²`
+  return sqm >= 10_000 ? `${(sqm / 10_000).toLocaleString('vi-VN', { maximumFractionDigits: 2 })} ha (${sqm.toLocaleString('vi-VN')} m²)` : `${sqm.toLocaleString('vi-VN')} m²`
 }
 
 /**

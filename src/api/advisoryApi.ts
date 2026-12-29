@@ -1,5 +1,6 @@
 import { api } from './client'
 import { buildQuery } from './stockApi'
+import type { ProblemType, TreatmentKind } from './diagnosisApi'
 import type { Paged, Uuid } from './types'
 
 /**
@@ -92,4 +93,61 @@ export interface AdvisorySession {
 export const advisorySessionsApi = {
   list: (params: { from?: string; to?: string; diseaseId?: Uuid; page?: number; pageSize?: number }) =>
     api<Paged<AdvisorySession>>(`/api/advisory/sessions${buildQuery(params)}`),
+}
+
+/** Advice at the counter (ADVISORY.md section 7b): the Farmer app's answer for the customer of the counter sale. */
+export interface AdvisoryProblem {
+  id: Uuid
+  code: string
+  name: string
+  problemType: ProblemType
+  summary: string | null
+  cropType: string
+}
+
+export interface AdvisoryPlanLine {
+  productPackagingId: Uuid
+  packagingName: string
+  quantity: number
+  unitPrice: number
+  lineAmount: number
+}
+
+export interface AdvisedProduct {
+  storeProductId: Uuid
+  name: string
+  sku: string
+  imageUrl: string | null
+  group: RecommendationGroup
+  rankOrder: number
+  reason: string
+  registrationSource: string | null
+  doseText: string
+  applications: number
+  preHarvestDays: number | null
+  stockStatus: 'ENOUGH' | 'NOT_ENOUGH' | 'OUT_OF_STOCK'
+  /** null: no area, no dose per hectare or no priced packaging, so the quantity is not worked out. */
+  plan: { baseQuantity: number; totalAmount: number; lines: AdvisoryPlanLine[] } | null
+}
+
+export interface CounterAdvice {
+  /** null for a walk-in customer: nothing is logged. */
+  sessionId: Uuid | null
+  problem: { id: Uuid; code: string; name: string; symptoms: string | null; cropType: string }
+  careGuidance: { id: Uuid; type: TreatmentKind; title: string; instructions: string; precautions: string | null; rankOrder: number }[]
+  protection: AdvisedProduct[]
+  nutrition: AdvisedProduct[]
+  emptyReason: string | null
+  safetyNote: string
+}
+
+/** The largest field the server accepts, in m² (100 ha). */
+export const MAX_AREA_SQM = 1_000_000
+
+export const counterAdvisoryApi = {
+  problems: (params: { search?: string; cropType?: string; page?: number; pageSize?: number }, signal?: AbortSignal) =>
+    api<Paged<AdvisoryProblem>>(`/api/advisory/problems${buildQuery(params)}`, { signal }),
+
+  recommend: (data: { diseaseId: Uuid; areaSqm?: number; growthStage?: GrowthStage; farmerProfileId?: Uuid; queryText?: string }, signal?: AbortSignal) =>
+    api<CounterAdvice>('/api/advisory/recommendations', { method: 'POST', body: JSON.stringify(data), signal }),
 }
