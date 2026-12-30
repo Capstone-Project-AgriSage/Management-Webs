@@ -1,7 +1,7 @@
 import PermissionAction from '@/components/auth/PermissionAction'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ShoppingCart, Trash2 } from 'lucide-react'
+import { ShoppingCart, Sprout, Trash2 } from 'lucide-react'
 import { usePageHeader } from '@/context/PageHeaderContext'
 import { useToast } from '@/context/ToastContext'
 import { counterSalesApi } from '@/api/counterSalesApi'
@@ -12,6 +12,7 @@ import { formatVnd } from '@/utils/money'
 import { describeApiError, rowErrors } from '@/utils/apiError'
 import { useRoleBase } from '@/utils/creditLabels'
 import ProductSearchPanel from './ProductSearchPanel'
+import CounterAdvisoryModal from './CounterAdvisoryModal'
 import CustomerSection from './CustomerSection'
 import CounterSalesReportCards from './CounterSalesReportCards'
 import CartLines from './CartLines'
@@ -39,6 +40,7 @@ export default function CounterSalesPage() {
   const [lineErrors, setLineErrors] = useState<Record<number, string>>({})
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const [adding, setAdding] = useState(false)
+  const [advising, setAdvising] = useState(false)
   const [busy, setBusy] = useState(false)
   const [result, setResult] = useState<OrderResponse | null>(null)
   const [delivery, setDelivery] = useState<DeliveryResponse | null>(null)
@@ -159,10 +161,16 @@ export default function CounterSalesPage() {
         </div>
   return <div className="min-h-0 flex flex-col gap-5"><CounterSalesReportCards />
     <div className="agrisage-counter-sales min-h-0 flex flex-col xl:flex-row bg-surface-container-lowest rounded-xl border border-outline-variant shadow-sm">
-      <div className="flex-1 min-w-0 min-h-0 border-b xl:border-r border-outline-variant"><div inert={busy || !!result || !!review}><ProductSearchPanel onPendingChange={setAdding} onAddToCart={addItem} /></div></div>
+      <div className="flex-1 min-w-0 min-h-0 border-b xl:border-r border-outline-variant"><div inert={busy || !!result || !!review}>
+        <PermissionAction codes={['COUNTER_SALES.PREVIEW']}><div className="flex flex-wrap items-center justify-between gap-3 px-4 pt-4">
+          <p className="text-sm text-on-surface-variant">Khách hỏi về sâu bệnh? Chọn vấn đề và diện tích để có sản phẩm, số lượng cần mua.</p>
+          <button type="button" disabled={adding} onClick={() => setAdvising(true)} className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-primary px-4 py-2 text-sm font-bold text-primary hover:bg-primary/5 disabled:opacity-50"><Sprout size={18} aria-hidden="true" /> Tư vấn vật tư</button>
+        </div></PermissionAction>
+        <ProductSearchPanel onPendingChange={setAdding} onAddToCart={addItem} /></div></div>
       <div inert={busy} aria-busy={busy} className="w-full xl:w-[460px] 2xl:w-[520px] min-w-0 shrink-0 flex flex-col">{right}
       </div>
     </div>
+    {advising && <CounterAdvisoryModal customer={draft.customer} onClose={() => setAdvising(false)} onAddToCart={addItem} />}
     <PreparationModal order={preparing ? result : null} delivery={delivery} onClose={() => setPreparing(false)}
       onCancelled={() => { setPreparing(false); navigate(`${base}/orders?open=${result!.id}`) }}
       onAssigned={setDelivery} />
