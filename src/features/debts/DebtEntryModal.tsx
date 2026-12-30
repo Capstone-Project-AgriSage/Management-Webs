@@ -394,7 +394,7 @@ export default function DebtEntryModal({ entryId, onClose, onChanged }: DebtEntr
                   {entry.transactions.map((t) => (
                     <li key={t.id} className="px-3 py-2 flex justify-between gap-3">
                       <div>
-                        <div className="font-medium">{label(DEBT_TRANSACTION_LABEL, t.transactionType)}</div>
+                        <div className="font-medium">{label(DEBT_TRANSACTION_LABEL, t.transactionType)}{t.status === 'REVERSED' && t.transactionType !== 'REVERSAL' && ' (đã hủy ghi nhận)'}</div>
                         <div className="text-xs text-slate-500">{formatDayTime(t.occurredAt)}{t.note ? ` · ${t.note}` : ''}</div>
                       </div>
                       <div className="text-right tabular-nums">

@@ -78,6 +78,13 @@ const EXACT: Record<string, string> = {
   'Payment must be positive and within current outstanding debt.': 'Số tiền trả phải lớn hơn 0 và không vượt quá dư nợ hiện tại.',
   'Rejection requires a reason.': 'Từ chối cần có lý do.',
   'Only bank debt receipts use manual confirmation or rejection.': 'Chỉ biên nhận trả nợ bằng chuyển khoản mới cần xác nhận hoặc từ chối thủ công.',
+  'Only a debt repayment can be reversed.': 'Chỉ hủy ghi nhận được khoản trả công nợ.',
+  'A payOS repayment was really received; it cannot be reversed.': 'Tiền payOS đã thật sự vào tài khoản nên không hủy ghi nhận được.',
+  'Only a confirmed repayment without a refund can be reversed.': 'Chỉ hủy ghi nhận được khoản đã thu và chưa hoàn tiền.',
+  'A debt of this repayment was written off afterwards; the repayment cannot be reversed.': 'Khoản nợ mà phiếu này trả đã được xóa sau đó nên không hủy ghi nhận được.',
+  'Goods of this debt were returned or exchanged after the repayment; it cannot be reversed.': 'Đơn của khoản nợ này đã trả hoặc đổi hàng sau khi thu tiền nên không hủy ghi nhận được.',
+  "The customer's debt changed at the same time; try again.": 'Công nợ của khách vừa thay đổi. Vui lòng thử lại.',
+  'The statement cannot start in the future.': 'Ngày bắt đầu không được sau hôm nay.',
   'Only pending payments can be reviewed.': 'Chỉ duyệt được các khoản thanh toán đang chờ.',
   // Exchanges in one trip (EXCHANGES.md, 2026-12-07)
   'A one-trip exchange is collected by the driver who delivers the new goods.': 'Đổi tại nhà một chuyến: tài xế giao hàng mới nhận luôn hàng cũ, không phân công lấy hàng riêng.',

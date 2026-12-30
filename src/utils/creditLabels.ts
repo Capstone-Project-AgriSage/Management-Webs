@@ -45,7 +45,7 @@ export const DEBT_TRANSACTION_LABEL: Record<string, string> = {
   RETURN: 'Trả hàng',
   INTEREST: 'Lãi trong kỳ',
   OVERDUE_INTEREST: 'Lãi trả trễ',
-  REVERSAL: 'Đảo giao dịch',
+  REVERSAL: 'Hủy ghi nhận khoản thu',
 }
 
 export const DEBT_ACTION_LABEL: Record<string, string> = {

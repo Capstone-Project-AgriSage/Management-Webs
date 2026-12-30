@@ -142,6 +142,24 @@ export interface DebtAction {
   actorRole?: string | null
 }
 
+export interface DebtStatementBalance { principal: number; interest: number; overdueInterest: number; total: number }
+export type DebtStatementKind = 'PURCHASE' | 'MANUAL_DEBT' | 'INTEREST' | 'OVERDUE_INTEREST' | 'PAYMENT' | 'RETURN' | 'REDUCTION'
+/** Opening balance, movements and closing balance of one customer over a period (F3.25). */
+export interface DebtStatement {
+  farmerProfileId: string
+  fromDate: string
+  toDate: string
+  generatedAt: string
+  store: { name: string; phoneNumber: string | null; address: string | null }
+  customer: { name: string; phoneNumber: string | null; address: string | null }
+  opening: DebtStatementBalance
+  lines: { date: string; kind: DebtStatementKind; reference: string | null; detail: string | null; increase: number; decrease: number; balance: number }[]
+  totals: { purchases: number; interest: number; overdueInterest: number; payments: number; returns: number; reductions: number }
+  closing: DebtStatementBalance
+  openEntries: { debtEntryId: string; entryNumber: string; orderNumber: string | null; incurredOn: string; dueDate: string; overdueDays: number; principal: number; interest: number; overdueInterest: number; total: number }[]
+  overdueAmount: number
+}
+
 export interface DebtTransaction {
   id: string
   debtEntryId: string | null
@@ -374,6 +392,9 @@ export const debtApi = {
     api<PagedResult<DebtTransaction>>(
       `/api/customers/${farmerProfileId}/debt/transactions${toQuery({ FromDate: q.fromDate, ToDate: q.toDate, Page: q.page, PageSize: q.pageSize })}`,
     ),
+
+  getStatement: (farmerProfileId: string, fromDate: string, toDate: string, signal?: AbortSignal) =>
+    api<DebtStatement>(`/api/customers/${farmerProfileId}/debt/statement${toQuery({ FromDate: fromDate, ToDate: toDate })}`, { signal }),
 
   getEntries: (q: DebtEntryQuery = {}) =>
     api<PagedResult<DebtEntryListItem>>(

@@ -6,4 +6,5 @@
   body > .cash-receipt-print { display: block !important; padding: 12mm; color: #000; background: #fff; }
   .cash-receipt-print .cash-receipt-document { max-width: 180mm; margin: 0 auto; }
   .cash-receipt-print tr { break-inside: avoid; }
+  .cash-receipt-print .debt-statement-signatures { break-inside: avoid; }
 }

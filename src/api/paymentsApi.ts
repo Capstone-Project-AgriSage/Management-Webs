@@ -121,6 +121,10 @@ export const paymentsApi = {
   /** Manage: allocates oldest due first; confirming twice returns the same PAID receipt. */
   confirmPayment: (id: Uuid, bankTransactionCode?: string) => api<PaymentResponse>(`/api/payments/${id}/confirm${toQuery({ bankTransactionCode })}`, { method: 'POST' }),
 
+  /** Owner: takes back a cash or bank debt repayment recorded by mistake; the debts it paid open again. */
+  reverseDebtPayment: (id: Uuid, reason: string) =>
+    api<PaymentResponse>(`/api/payments/${id}/reverse`, { method: 'POST', body: JSON.stringify({ reason }) }),
+
   /** Manage: maps to FAILED; a reason is required. */
   rejectPayment: (id: Uuid, reason: string) =>
     api<PaymentResponse>(`/api/payments/${id}/reject`, { method: 'POST', body: JSON.stringify({ reason }) }),

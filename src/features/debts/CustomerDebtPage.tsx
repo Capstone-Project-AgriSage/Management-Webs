@@ -6,7 +6,7 @@ import PermissionAction from '@/components/auth/PermissionAction'
 import { useEffect, useState } from 'react';
 import { cropSeasonsApi, type CropSeason } from '@/api/cropSeasonsApi';
 import { useParams, useSearchParams } from 'react-router-dom';
-import { Banknote, Landmark, FilePlus2, MessageSquarePlus } from 'lucide-react';
+import { Banknote, FileText, Landmark, FilePlus2, MessageSquarePlus } from 'lucide-react';
 import { usePageHeader } from '@/context/PageHeaderContext';
 import { useToast } from '@/context/ToastContext';
 import { usePermission } from '@/context/PermissionContext';
@@ -29,6 +29,7 @@ import { DebtFollowUpList, DebtFollowUpModal } from './DebtFollowUps'
 import SectionTabs from '@/components/ui/SectionTabs'
 import StatusBadge from '@/components/ui/StatusBadge'
 import { CustomerDebtSummary } from './DebtSummary'
+import DebtStatementModal from './DebtStatementModal'
 import DebtRolloverHistory from './DebtRolloverHistory'
 import PaymentsLedger from '@/features/payments/PaymentsLedger'
 import PaymentDetailModal from '@/features/payments/PaymentDetailModal'
@@ -70,6 +71,7 @@ export default function CustomerDebtPage() {
   const [loading, setLoading] = useState(true)
   const [selectedEntryId, setSelectedEntryId] = useState<string | null>(null)
   const [modal, setModal] = useState<'cash' | 'bank' | 'manual' | 'followUp' | null>(null)
+  const [statementOpen, setStatementOpen] = useState(false)
 
   // Dashboard shortcuts open the existing workflows only after this customer's balance is loaded.
   const requestedAction = query.get('action')
@@ -227,7 +229,10 @@ export default function CustomerDebtPage() {
           </p>
           </div>
         </div>
-
+        {!noAccount && account && <button type="button" onClick={() => setStatementOpen(true)}
+          className="flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 hover:bg-slate-50">
+          <FileText size={16} /> Đối chiếu công nợ
+        </button>}
       </div>
 
       {pending.count > 0 && (
@@ -308,7 +313,7 @@ export default function CustomerDebtPage() {
                     ledger.items.map((t) => (
                       <tr key={t.id}>
                         <td className="py-2.5 px-4 whitespace-nowrap">{formatDayTime(t.occurredAt)}</td>
-                        <td className="py-2.5 px-3">{label(DEBT_TRANSACTION_LABEL, t.transactionType)}</td>
+                        <td className="py-2.5 px-3">{label(DEBT_TRANSACTION_LABEL, t.transactionType)}{t.status === 'REVERSED' && t.transactionType !== 'REVERSAL' && <span className="ml-1.5 rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium text-amber-900">Đã hủy ghi nhận</span>}</td>
                         <td className="py-2.5 px-3 text-slate-600">{t.note ?? '--'}</td>
                         <td className={`py-2.5 px-3 text-right tabular-nums font-semibold ${t.amountDelta < 0 ? 'text-emerald-700' : 'text-rose-600'}`}>
                           {t.amountDelta > 0 ? '+' : ''}
@@ -369,6 +374,7 @@ export default function CustomerDebtPage() {
         </div>
       )}
 
+      {statementOpen && <DebtStatementModal farmerProfileId={id} onClose={() => setStatementOpen(false)} />}
       <DebtEntryModal entryId={selectedEntryId} onClose={() => setSelectedEntryId(null)} onChanged={refreshAll} />
       {paymentId && canReadPayments && <PaymentDetailModal key={paymentId} paymentId={paymentId} onClose={() => setPaymentId(null)} onChanged={refreshAll} />}
 
