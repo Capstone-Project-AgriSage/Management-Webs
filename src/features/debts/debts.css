@@ -159,11 +159,108 @@
   .debt-workspace .debt-ledger-controls .agrisage-list-filters > .agrisage-filter { flex: 1 1 150px; width: auto; }
 }
 
-.debt-overview-page .debt-alert-panel { height: auto; }
-.debt-overview-page .debt-alert-body { max-height: 360px; }
+.debt-overview-page .debt-alert-panel { height: auto; max-height: 320px; }
+.debt-overview-page .debt-alert-body { max-height: 235px; }
 .debt-overview-page :is(.text-xs, [class*="text-[11px]"], .agrisage-kpi-note),
 .debt-overview-page .debt-decision-context > p,
 .agrisage-glass-app .debt-overview-page .agrisage-flat-table th {
   font-size: 13px;
   line-height: 1.5;
+}
+
+.debt-nav > .ml-auto button.debt-collect-primary { width: auto; padding-inline: 14px; }
+.debt-nav [role=tablist], .debt-policy [role=tablist] { flex-wrap: wrap; }
+.debt-queue-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.debt-queue-actions button {
+  min-height: 38px;
+  padding: 7px 13px;
+  border: 1px solid #d6e1de;
+  background: white;
+  color: #334155;
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.debt-queue-actions button:hover, .debt-queue-actions [aria-pressed=true] {
+  background: #ecfdf5;
+  border-color: #6ee7b7;
+  color: #065f46;
+}
+.debt-policy-block {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+}
+.debt-policy-block > h3 { font-size: 14px; font-weight: 650; color: #0f172a; grid-column: 1 / -1; }
+.debt-policy-block > p { font-size: 13px; line-height: 1.55; color: #475569; align-self: center; }
+.debt-policy-block > fieldset ~ p { grid-column: 1 / -1; }
+@media (min-width: 680px) {
+  .debt-policy-block { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 22px; }
+}
+.debt-alert-panel { container-type: inline-size; }
+@container (min-width: 500px) {
+  .debt-decision-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; }
+  .debt-decision-row > :not(:last-child) { grid-column: 1; }
+  .debt-decision-row > :last-child { grid-column: 2; grid-row: 1 / 4; align-self: center; margin: 0; }
+}
+@container (max-width: 980px) {
+  .debt-workspace table.debt-responsive { display: block; min-width: 0; width: 100%; }
+  .debt-responsive thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .debt-responsive tbody, .debt-responsive tfoot { display: block; }
+  .debt-workspace .debt-responsive :is(tbody, tfoot) tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 12px;
+    gap: 10px;
+    height: auto;
+    border-bottom: 1px solid #e2e8f0;
+  }
+  .debt-workspace .debt-responsive tr > td {
+    display: block;
+    width: auto;
+    padding: 0;
+    text-align: left;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    height: auto;
+  }
+  .debt-responsive tbody td:first-child, .debt-responsive td[colspan] { grid-column: 1 / -1; }
+  .debt-responsive tbody tr:has(td:not([colspan])) { position: relative; }
+  .debt-responsive tbody td:first-child:not([colspan]) { padding-right: 42px !important; }
+  .debt-responsive tbody td:last-child:not([colspan]) { position: absolute; right: 12px; top: 12px; }
+  .debt-responsive td::before { display: block; font-size: 12px; color: #64748b; font-weight: 400; }
+  .debt-accounts tfoot th { grid-column: 1 / -1; padding: 0; }
+  .debt-accounts tfoot td:nth-child(2)::before { content: "Tổng còn phải thu"; }
+  .debt-accounts tfoot td:nth-child(3)::before { content: "Nợ quá hạn"; }
+  .debt-accounts tbody td:nth-child(2)::before { content: "Nợ gốc"; }
+  .debt-accounts tbody td:nth-child(3)::before { content: "Lãi còn nợ"; }
+  .debt-accounts tbody td:nth-child(4)::before { content: "Tổng còn phải thu"; }
+  .debt-accounts tbody td:nth-child(5)::before { content: "Nợ quá hạn"; }
+  .debt-accounts tbody td:nth-child(6)::before { content: "Hạn gần nhất"; }
+  :is(.debt-transfers, .debt-history) td:nth-child(2)::before { content: "Khách hàng"; }
+  .debt-history td:nth-child(3)::before { content: "Người xác nhận"; }
+  .debt-history td:nth-child(4)::before { content: "Phương thức"; }
+  .debt-history td:nth-child(5)::before, .debt-transfers td:nth-child(3)::before { content: "Số tiền"; }
+  .debt-transfers td:nth-child(4)::before { content: "Thời điểm"; }
+  .debt-transfers td:nth-child(5)::before, .debt-history td:nth-child(6)::before { content: "Trạng thái"; }
+}
+
+@media (max-width: 1279px) {
+  .debt-overview > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
+@container (max-width: 410px) {
+  .debt-nav [role=tablist] { width: 100%; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
+  .debt-nav [role=tab] { grid-column: span 2; justify-content: center; font-size: 12px; padding-inline: 2px; }
+  .debt-nav [role=tab]:nth-child(n+4) { grid-column: span 3; }
+}
+
+@container (max-width: 1100px) {
+  .debt-workspace table.debt-entry-breakdown :is(td,th) { padding-inline: 6px; }
+}
+@container (max-width: 365px) {
+  .debt-workspace table.debt-season-table :is(td,th) { padding-inline: 3px; font-size: 12px; }
+  .debt-workspace table.debt-season-table :is(td,th):first-child { white-space: normal; overflow-wrap: anywhere; }
+  .debt-workspace table.debt-season-table button { text-align: left; white-space: normal; }
 }

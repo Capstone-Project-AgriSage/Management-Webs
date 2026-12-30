@@ -126,6 +126,8 @@ export interface DebtByGroupReport {
       farmerProfileId: string
       fullName: string
       creditTier: { id: string; name: string } | null
+      usedCredit?: number
+      availableCredit?: number
       outstanding: number
       overdueAmount: number
       creditLimit: number
@@ -134,7 +136,7 @@ export interface DebtByGroupReport {
     outstanding: number
     overdueAmount: number
     totalCreditLimit: number
-    /** outstanding ÷ total limit; null when the limit total is 0. */
+    /** used credit ÷ total limit; null when the limit total is 0. */
     utilization: number | null
   }[]
 }

@@ -102,17 +102,17 @@ export default function DebtEntriesTable({ entries, loading, showCustomer = true
   const cols = showCustomer ? 11 : 10
   return (
     <div className="overflow-x-auto">
-      <table className="agrisage-flat-table w-full text-left border-collapse min-w-[1120px]">
+      <table className="agrisage-flat-table w-full text-left border-collapse min-w-[1024px] debt-entry-breakdown">
         <thead>
           <tr className="border-b border-slate-100 text-slate-900 text-[13px] font-bold">
             <th className="py-3 px-4" scope="col" aria-sort={sortOrder('CreatedAt')}>{sortHeading('CreatedAt', 'Khoản nợ')}</th>
             {showCustomer && <th className="py-3 px-3" scope="col">Khách hàng</th>}
             <th className="py-3 px-3" scope="col">Vụ</th>
             <th className="py-3 px-3 text-right" scope="col">Tiền hàng</th>
-            <th className="py-3 px-3 text-right" scope="col" title="Lãi trong kỳ và lãi trả trễ đã cộng">Lãi</th>
+            <th className="py-3 px-3 text-right" scope="col" title="Lãi trong kỳ và lãi trả trễ đã cộng">Lãi đã tính</th>
             <th className="py-3 px-3 text-right" scope="col">Đã trả</th>
             <th className="py-3 px-3 text-right" scope="col" title="Trả hàng, giảm nợ hoặc xóa nợ">Đã giảm</th>
-            <th className="py-3 px-3 text-right" scope="col" title="Số tiền còn nợ" aria-sort={sortOrder('OutstandingAmount')}>{sortHeading('OutstandingAmount', sort ? 'Số tiền' : 'Còn nợ')}</th>
+            <th className="py-3 px-3 text-right" scope="col" title="Số tiền còn nợ" aria-sort={sortOrder('OutstandingAmount')}>{sortHeading('OutstandingAmount', 'Còn phải thu')}</th>
             <th className="py-3 px-3" scope="col" aria-sort={sortOrder('DueDate')}>{sortHeading('DueDate', 'Hạn trả')}</th>
             <th className="py-3 px-3 text-center" scope="col">Trạng thái</th>
             <th className="py-3 px-3 text-right" scope="col">Thao tác</th>

@@ -4,6 +4,7 @@ import type { PaymentResponse, Money, Uuid, RefundResponse, PagedResult } from '
 import type { PaymentListItem } from './customersApi'
 
 export interface CashPaymentRequest {
+  expectedVersion?: number
   paymentContext: 'ORDER_PAYMENT' | 'DEBT_REPAYMENT'
   amount: Money
   /** ORDER_PAYMENT only. */
@@ -16,6 +17,7 @@ export interface CashPaymentRequest {
 }
 
 export interface BankDebtPaymentRequest {
+  expectedVersion: number
   proofFileUrl?: string | null;
   farmerProfileId: Uuid
   amount: Money
@@ -87,7 +89,19 @@ const paymentQuery = (q: PaymentListQuery) => ({
   Search: q.search,
 })
 
+export interface DebtReversalPreview {
+  paymentId: string
+  accountVersion: number
+  before: number
+  after: number
+  lines: { entryNumber: string; principal: number; interest: number; overdueInterest: number }[]
+  blockedReason: string | null
+}
+
 export const paymentsApi = {
+  previewReversal: (id: Uuid) => api<DebtReversalPreview>('/api/payments/' + id + '/debt-reversal-preview'),
+  reverseReceipt: (id: Uuid, reason: string, accountVersion: number) =>
+    financialWrite<PaymentResponse>('/api/payments/' + id + '/debt-reversals', { reason, accountVersion }),
   uploadBankProof: (file: File) => {
     const body = new FormData()
     body.append('file', file)
@@ -119,7 +133,7 @@ export const paymentsApi = {
     financialWrite<PaymentResponse>('/api/payments/bank-transfer', { ...data, bankTransactionCode: data.bankTransactionCode?.trim().toUpperCase() }),
 
   /** Manage: allocates oldest due first; confirming twice returns the same PAID receipt. */
-  confirmPayment: (id: Uuid, bankTransactionCode?: string) => api<PaymentResponse>(`/api/payments/${id}/confirm${toQuery({ bankTransactionCode })}`, { method: 'POST' }),
+  confirmPayment: (id: Uuid, bankTransactionCode?: string, expectedVersion?: number) => api<PaymentResponse>(`/api/payments/${id}/confirm${toQuery({ bankTransactionCode, expectedVersion })}`, { method: 'POST' }),
 
   /** Manage: maps to FAILED; a reason is required. */
   rejectPayment: (id: Uuid, reason: string) =>

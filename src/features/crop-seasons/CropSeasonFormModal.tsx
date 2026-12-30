@@ -4,7 +4,9 @@ import DateInput from '@/components/ui/DateInput'
 import Modal from '@/components/ui/Modal'
 import ModalLayout from '@/components/ui/ModalLayout'
 import type { CropSeason, CropSeasonCreateRequest, CropSeasonUpdateRequest } from '@/api/cropSeasonsApi'
-import type { DebtReasonCode } from '@/api/debtApi'
+import ExtensionReview from '@/features/debts/ExtensionReview'
+import { cropSeasonsApi } from '@/api/cropSeasonsApi'
+import type { DebtExtensionQuote, DebtReasonCode } from '@/api/debtApi'
 import { DEBT_REASON_CODE_LABEL, DEBT_REASON_CODES, formatDay } from '@/utils/creditLabels'
 import { DEFAULT_GRACE_DAYS, addDays, seasonDueDate, validateSeasonDates, type SeasonDates } from './seasonRules'
 
@@ -50,6 +52,9 @@ const initialValues = (season: CropSeason | null, suggestedStart: string | null)
 
 export default function CropSeasonFormModal({ open, season, suggestedStart, nextSeason, saving, onClose, onSubmit }: Props) {
   const [values, setValues] = useState<Values>(() => initialValues(season, suggestedStart))
+  const [policy, setPolicy] = useState('')
+  const [review, setReview] = useState<DebtExtensionQuote>()
+  const [reviewFailed, setReviewFailed] = useState(false)
   const [touched, setTouched] = useState(false)
   // Only the very first season has a typed-in order window; every later one follows the previous harvest start.
   const windowLocked = !!season || suggestedStart !== null
@@ -57,6 +62,8 @@ export default function CropSeasonFormModal({ open, season, suggestedStart, next
   useEffect(() => {
     if (!open) return
     setValues(initialValues(season, suggestedStart))
+    setPolicy('')
+    setReview(undefined)
     setTouched(false)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
@@ -77,6 +84,14 @@ export default function CropSeasonFormModal({ open, season, suggestedStart, next
   const dueMovesLater = !!season && !!dueDate && !!previousDue && dueDate > previousDue
   const collectingCount = season?.collecting.openEntryCount ?? 0
   const offerExtension = dueMovesLater && collectingCount > 0
+  useEffect(() => {
+    if (!open || !season || !offerExtension || !values.applyNewDueDate || !dueDate || !policy) return
+    let active = true
+    cropSeasonsApi.previewExtension(season.id, dueDate, policy === 'charge')
+      .then(quote => { if (active) setReview(quote) })
+      .catch(() => { if (active) setReviewFailed(true) })
+    return () => { active = false }
+  }, [season, open, dueDate, offerExtension, values.applyNewDueDate, policy])
   const harvestStartMoved = !!season && !!nextSeason && values.harvestStart !== season.harvestStart.slice(0, 10)
 
   const errors = useMemo(() => {
@@ -92,7 +107,14 @@ export default function CropSeasonFormModal({ open, season, suggestedStart, next
     return found
   }, [values, offerExtension])
 
-  const set = (key: keyof Values, value: string | boolean) => setValues((prev) => ({ ...prev, [key]: value }))
+  const set = (key: keyof Values, value: string | boolean) => {
+    if (['applyNewDueDate', 'harvestEnd', 'graceDays'].includes(key)) {
+      setReview(undefined)
+      setReviewFailed(false)
+      if (key === 'applyNewDueDate') setPolicy('')
+    }
+    setValues((prev) => ({ ...prev, [key]: value }))
+  }
 
   const submit = () => {
     setTouched(true)
@@ -106,7 +128,8 @@ export default function CropSeasonFormModal({ open, season, suggestedStart, next
     }
     if (season) {
       const apply = offerExtension && values.applyNewDueDate
-      onSubmit({ mode: 'edit', body: { ...common, version: season.version, ...(apply && values.reasonCode ? { applyNewDueDateToCollectingDebts: true, reason: values.reason.trim(), reasonCode: values.reasonCode } : {}) } })
+      if (apply && (!review || review.newDueDate !== dueDate)) return
+      onSubmit({ mode: 'edit', body: { ...common, version: season.version, ...(apply && values.reasonCode ? { applyNewDueDateToCollectingDebts: true, chargeInterest: policy === 'charge', review, reason: values.reason.trim(), reasonCode: values.reasonCode } : {}) } })
     } else {
       onSubmit({ mode: 'create', body: { ...common, cropType: 'RICE', orderWindowStart: values.orderWindowStart } })
     }
@@ -198,6 +221,18 @@ export default function CropSeasonFormModal({ open, season, suggestedStart, next
                   <span className="block text-xs text-amber-800 mt-0.5">Khoản đang khiếu nại giữ hạn cũ và cần Chủ quyết riêng. Không chọn thì các khoản đã ghi giữ hạn cũ.</span>
                 </span>
               </label>
+              {values.applyNewDueDate && <>
+                <label className="block text-sm">Lãi khi gia hạn *
+                  <select className={input} value={policy} onChange={e => { setPolicy(e.target.value); setReview(undefined); setReviewFailed(false) }}>
+                    <option value="">Chọn cách tính lãi</option>
+                    <option value="free">Không tính lãi phần kéo dài</option>
+                    <option value="charge">Tiếp tục tính lãi theo thỏa thuận</option>
+                  </select>
+                </label>
+                {review ? <ExtensionReview quote={review} /> : <p role="status" className="text-sm text-amber-700">
+                  {!policy ? 'Chọn cách tính lãi để xem dự kiến trước khi lưu.' : reviewFailed ? 'Không tải được dự kiến. Vui lòng chọn lại chính sách.' : 'Đang tính dự kiến…'}
+                </p>}
+              </>}
               {values.applyNewDueDate && field('reasonCode', 'Mã lý do',
                 <select
                   id="season-reasonCode"

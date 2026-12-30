@@ -44,7 +44,7 @@ export default function CustomerSection({ value, onChange }: CustomerSectionProp
     }
   }
 
-  const [collection, setCollection] = useState<{ id: string; entries: DebtEntryListItem[]; balance: number }>()
+  const [collection, setCollection] = useState<{ id: string; entries: DebtEntryListItem[]; balance: number; version: number }>()
   const collect = async (id: string) => {
     setLoading(true)
     setError('')
@@ -53,7 +53,7 @@ export default function CustomerSection({ value, onChange }: CustomerSectionProp
         debtApi.getCustomerDebt(id),
         debtApi.getOpenEntries(id),
       ])
-      setCollection({ id, entries: page, balance: account.currentBalance })
+      setCollection({ id, entries: page, balance: account.currentBalance, version: account.version })
     } catch (err) {
       setError(describeApiError(err, 'Không tải được công nợ'))
     } finally {
@@ -125,7 +125,7 @@ export default function CustomerSection({ value, onChange }: CustomerSectionProp
                     <button type="button" disabled={loading} className="font-semibold text-emerald-800 underline"
                       onClick={() => value.customer && void collect(value.customer.id)}>Thu nợ · {formatVnd(value.credit.outstandingReceivable)}</button>
                     {collection && collection.id === value.customer.id && (
-                      <CollectCashModal open farmerProfileId={collection.id} customerName={value.customer.fullName}
+                      <CollectCashModal open expectedVersion={collection.version} farmerProfileId={collection.id} customerName={value.customer.fullName}
                         outstanding={collection.balance} openEntries={collection.entries}
                         onClose={() => setCollection(undefined)}
                         onCollected={() => { setCollection(undefined); if (value.customer) void pick(value.customer) }} />

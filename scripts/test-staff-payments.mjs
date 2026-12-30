@@ -54,6 +54,13 @@ async function session(permissions) {
     }
     if (path === '/api/orders') return json({ items: [order], page: 1, pageSize: 10, totalCount: 1, totalPages: 1 })
     if (path === '/api/orders/order-1/payments') return json({ orderId: order.id, orderTotal: 100000, paidAmount: 0, availablePrepayment: 0, consumedPrepayment: 0, remainingToPay: 100000, payments: state.payments.filter(item => item.paymentContext === 'ORDER_PAYMENT'), refunds: [] })
+    if (path === '/api/customers/customer-1/debt/allocation-preview') {
+      const amount = Number(query.amount)
+      return json({ accountVersion: 4, amount, unallocatedAmount: 0, principalBefore: 200000, interestBefore: 0,
+        overdueInterestBefore: 0, toOverdueInterest: 0, toInterest: 0, toPrincipal: amount,
+        allocations: [{ debtEntryId: 'entry-1', entryNumber: 'DE-1', outstandingAmount: 200000,
+          allocatedAmount: state.failAllocation ? amount - 1 : amount }] })
+    }
     if (path === '/api/payments' && method === 'GET') {
       const items = state.payments.filter(item => (!query.search || item.paymentNumber.toLowerCase().includes(query.search.toLowerCase())) && (!query.status || item.status === query.status) && (!query.paymentmethod || item.paymentMethod === query.paymentmethod) && (!query.paymentcontext || item.paymentContext === query.paymentcontext))
       return json({ items, page: 1, pageSize: 10, totalCount: items.length, totalPages: 1 })
@@ -232,6 +239,11 @@ try {
   await ledger.page.getByRole('dialog').getByRole('button', { name: 'Đóng', exact: true }).last().click()
 
   await openPayment(ledger.page, 'confirm-1')
+  ledger.state.failAllocation = true
+  await ledger.page.getByRole('dialog').getByRole('button', { name: 'Xác nhận chuyển khoản', exact: true }).click()
+  await ledger.page.getByText(/Chưa xác minh được phân bổ/).waitFor()
+  assert.equal(ledger.state.requests.some(r => r.path === '/api/payments/confirm-1/confirm'), false)
+  ledger.state.failAllocation = false
   await ledger.page.getByRole('dialog').getByRole('button', { name: 'Xác nhận chuyển khoản', exact: true }).click()
   const bankReview = ledger.page.getByRole('dialog', { name: 'Xác nhận chuyển khoản trả công nợ' })
   const confirmBank = bankReview.getByRole('button', { name: 'Xác nhận đã nhận tiền', exact: true })

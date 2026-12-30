@@ -66,7 +66,7 @@ export interface PaymentResponse {
   failedAt: string | null; cancelledAt: string | null; note: string | null; unallocatedAmount: Money
   allocations: { id: Uuid; allocationType: 'ORDER' | 'DEBT'; orderId: Uuid | null; orderNumber: string | null
                  debtEntryId: Uuid | null; entryNumber: string | null; allocatedAmount: Money
-                 prepaymentConsumedAmount: Money; status: 'ACTIVE' | 'REVERSED'; allocatedAt: string }[]
+                 prepaymentConsumedAmount: Money; status: 'ACTIVE' | 'REVERSED'; allocatedAt: string; reversalReason?: string | null }[]
 }
 
 /** A refund owed to the customer (refunds[] of GET /api/orders/{id}/payments). PENDING until staff pay it back (flow 4). */

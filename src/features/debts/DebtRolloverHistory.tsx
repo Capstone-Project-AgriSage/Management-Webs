@@ -16,7 +16,7 @@ export default function DebtRolloverHistory({ farmerProfileId, revision, onOpen 
   const data = loading ? null : snapshot.data
   useEffect(() => {
     let active = true
-    debtApi.getEntries({ farmerProfileId, rolledOverOnly: true, sortBy: 'CreatedAt', descending: true, page, pageSize: LIST_PAGE_SIZE })
+    debtApi.getEntries({ farmerProfileId, extendedOnly: true, sortBy: 'CreatedAt', descending: true, page, pageSize: LIST_PAGE_SIZE })
       .then(data => {
         if (!active) return
         if (page > Math.max(1, data.totalPages)) setPage(Math.max(1, data.totalPages))
@@ -26,7 +26,7 @@ export default function DebtRolloverHistory({ farmerProfileId, revision, onOpen 
   }, [farmerProfileId, page, key])
   return <section aria-label="Lịch sử gia hạn" className="space-y-3">
     <div className="px-4 pt-4"><h3 className="text-sm font-semibold text-slate-900">Các khoản nợ đã gia hạn</h3>
-      <p className="mt-1 text-xs text-slate-500">{data ? `${data.totalCount} khoản · ` : ''}Gồm cả khoản đã tất toán. Mở khoản nợ để xem từng lần gia hạn, lý do và người thực hiện.</p></div>
+      <p className="mt-1 text-xs text-slate-500">{data ? `${data.totalCount} khoản · ` : ''}Gồm đổi hạn, giãn lịch trả góp và chuyển vụ, kể cả khoản đã tất toán. Mở khoản nợ để xem từng lần gia hạn, lý do và người thực hiện.</p></div>
     {!loading && snapshot?.error ? <p role="alert" className="mx-4 rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{snapshot.error} <button type="button" onClick={() => setRetry(value => value + 1)} className="font-semibold underline">Thử lại</button></p>
       : <DebtEntriesTable compact entries={data?.items ?? []} loading={loading} showCustomer={false} onOpen={entry => onOpen(entry.id)} />}
     {data && <ServerPagination page={page} pageSize={LIST_PAGE_SIZE} totalCount={data.totalCount} totalPages={data.totalPages} unitLabel="khoản đã gia hạn" onPageChange={setPage} />}

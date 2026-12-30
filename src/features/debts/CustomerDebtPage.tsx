@@ -3,7 +3,7 @@ import { useAutoRefresh } from '@/hooks/useAutoRefresh'
 
 import { LIST_PAGE_SIZE } from '@/utils/pagination';
 import PermissionAction from '@/components/auth/PermissionAction'
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import { cropSeasonsApi, type CropSeason } from '@/api/cropSeasonsApi';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { Banknote, Landmark, FilePlus2, MessageSquarePlus } from 'lucide-react';
@@ -70,15 +70,23 @@ export default function CustomerDebtPage() {
   const [loading, setLoading] = useState(true)
   const [selectedEntryId, setSelectedEntryId] = useState<string | null>(null)
   const [modal, setModal] = useState<'cash' | 'bank' | 'manual' | 'followUp' | null>(null)
+  const [submittedVersion, setSubmittedVersion] = useState<number>()
+  const openReceipt = (kind: 'cash' | 'bank') => {
+    setSubmittedVersion(account?.version)
+    setModal(kind)
+  }
 
   // Dashboard shortcuts open the existing workflows only after this customer's balance is loaded.
   const requestedAction = query.get('action')
   useEffect(() => {
     if (loading || (!account && !noAccount) || !requestedAction || !['cash', 'bank', 'followUp'].includes(requestedAction)) return
     const permission = requestedAction === 'cash' ? 'PAYMENTS.RECEIVE_CASH' : requestedAction === 'bank' ? 'BANK_PAYMENTS.RECORD' : 'DEBT.FOLLOW_UP'
-    if (account && account.currentBalance > 0 && has(permission)) setModal(requestedAction as 'cash' | 'bank' | 'followUp')
+    if (account?.farmerProfileId === id && account.currentBalance > 0 && has(permission)) {
+      setSubmittedVersion(account.version)
+      setModal(requestedAction as 'cash' | 'bank' | 'followUp')
+    }
     setQuery(previous => { const next = new URLSearchParams(previous); next.delete('action'); return next }, { replace: true })
-  }, [loading, account, noAccount, requestedAction, has, setQuery])
+  }, [loading, account, noAccount, requestedAction, has, setQuery, id])
   // Bank transfers recorded but not yet confirmed: they have not reduced the balance, so they are easy to record twice.
   const [pending, setPending] = useState<{ count: number; total: number }>({ count: 0, total: 0 })
   const canReadPayments = has('PAYMENTS.READ')
@@ -90,18 +98,41 @@ export default function CustomerDebtPage() {
     return () => controller.abort()
   }, [has])
 
-  // silent = a background reload: keep what is on screen and say nothing if it fails.
-  const loadPending = async (silent = false) => {
-    if (!canReadPayments) return setPending({ count: 0, total: 0 })
+  // Never allow a new transfer while the previous count is being refreshed.
+  const pendingSequence = useRef(0)
+  const [verifiedFor, setVerifiedFor] = useState<string | null>()
+  const pendingReady = canReadPayments && verifiedFor === id && account?.farmerProfileId === id
+  const loadPending = async () => {
+    const seq = ++pendingSequence.current
+    setVerifiedFor(undefined)
+    if (!canReadPayments) return setVerifiedFor(null)
     try {
       let total = 0
+      const seen = new Set<string>()
+      let expected: number | undefined
       for (let page = 1; ; page++) {
         const result = await paymentsApi.getPayments({ paymentContext: 'DEBT_REPAYMENT', paymentMethod: 'BANK_TRANSFER', status: 'PENDING', farmerProfileId: id, page, pageSize: 100 })
-        total += result.items.reduce((sum, payment) => sum + payment.amount, 0)
-        if (page >= result.totalPages) { setPending({ count: result.totalCount, total }); break }
+        if (seq !== pendingSequence.current) return
+        expected ??= result.totalCount
+        if (result.page !== page || expected !== result.totalCount || !Number.isSafeInteger(expected)
+          || !Number.isSafeInteger(result.totalPages) || result.totalPages < 0
+          || (page < result.totalPages && !result.items.length)) throw new Error('Invalid payment page')
+        for (const payment of result.items) {
+          if (!payment.id || seen.has(payment.id) || !Number.isSafeInteger(payment.amount) || payment.amount <= 0)
+            throw new Error('Invalid pending transfer')
+          seen.add(payment.id)
+          total += payment.amount
+        }
+        if (seen.size > expected || !Number.isSafeInteger(total)) throw new Error('Invalid payment total')
+        if (page >= result.totalPages) {
+          if (seen.size !== expected) throw new Error('Incomplete payment list')
+          setPending({ count: expected, total })
+          setVerifiedFor(id)
+          break
+        }
       }
     } catch {
-      if (!silent) setPending({ count: 0, total: 0 })
+      if (seq === pendingSequence.current) setVerifiedFor(null)
     }
   }
 
@@ -118,7 +149,7 @@ export default function CustomerDebtPage() {
   useEffect(() => {
     if (modal !== 'manual') return
     let active = true
-    cropSeasonsApi.getSeasons({ pageSize: 100 }).then((r) => { if (active) setSeasons(r.items.filter((s) => s.status !== 'CLOSED')) }).catch(() => { if (active) setSeasons([]) })
+    cropSeasonsApi.getAllSeasons().then((r) => { if (active) setSeasons(r.filter((s) => s.status !== 'CLOSED')) }).catch(() => { if (active) setSeasons([]) })
     return () => { active = false }
   }, [modal])
 
@@ -180,7 +211,7 @@ export default function CustomerDebtPage() {
     if (!silent) setHistoryRevision(value => value + 1)
     return Promise.all([
       loadHeader(silent),
-      loadPending(silent),
+      loadPending(),
       loadEntries(silent),
       tab === 'ledger' ? loadLedger(silent) : undefined,
       tab === 'followUps' ? loadFollowUps(silent) : undefined,
@@ -230,7 +261,12 @@ export default function CustomerDebtPage() {
 
       </div>
 
-      {pending.count > 0 && (
+      {canReadPayments && verifiedFor === undefined && <p role="status">Đang kiểm tra phiếu chuyển khoản chờ xác nhận…</p>}
+      {(!canReadPayments || verifiedFor === null) && has('BANK_PAYMENTS.RECORD') && <div role="alert" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+        Chưa xác minh được phiếu chờ. Tạm khóa ghi chuyển khoản.
+        {canReadPayments ? <button className="ml-2 underline" onClick={() => void loadPending()}>Thử lại</button> : ' Cần quyền xem phiếu thanh toán.'}
+      </div>}
+      {pendingReady && pending.count > 0 && (
         <p role="status" className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
           Có <strong>{pending.count} phiếu chuyển khoản chờ xác nhận</strong>, tổng <strong>{formatVnd(pending.total)}</strong>. Các phiếu này chưa trừ vào dư nợ.
           {pending.total > balance && ' Tổng đang lớn hơn dư nợ: kiểm tra phiếu ghi trùng.'}
@@ -335,15 +371,15 @@ export default function CustomerDebtPage() {
             type="button"
             disabled={noAccount || balance <= 0}
             className="h-9 px-4 rounded-lg bg-emerald-600 text-white text-sm font-medium hover:bg-emerald-700 disabled:opacity-50 flex items-center gap-1.5"
-            onClick={() => setModal('cash')}
+            onClick={() => openReceipt('cash')}
           >
             <Banknote size={16} /> Thu tiền mặt
           </button></PermissionAction>
           <PermissionAction codes={["BANK_PAYMENTS.RECORD"]}><button
             type="button"
-            disabled={noAccount || balance <= 0}
+            disabled={!pendingReady || noAccount || balance <= 0}
             className="h-9 px-4 rounded-lg border border-slate-200 bg-white text-sm font-medium hover:bg-slate-50 disabled:opacity-50 flex items-center gap-1.5"
-            onClick={() => setModal('bank')}
+            onClick={() => openReceipt('bank')}
           >
             <Landmark size={16} /> Ghi nhận chuyển khoản
           </button></PermissionAction>
@@ -389,7 +425,8 @@ export default function CustomerDebtPage() {
       /></PermissionAction>
 
       <PermissionAction codes={["PAYMENTS.RECEIVE_CASH"]}><CollectCashModal
-        open={modal === 'cash'}
+        open={modal === 'cash' && account?.farmerProfileId === id}
+        expectedVersion={submittedVersion === account?.version ? submittedVersion : undefined}
         farmerProfileId={id}
         customerName={name}
         outstanding={balance}
@@ -400,8 +437,9 @@ export default function CustomerDebtPage() {
         }}
       /></PermissionAction>
 
-      {modal === 'bank' && <PermissionAction codes={['BANK_PAYMENTS.RECORD']}>
-        <BankDebtPaymentModal farmerProfileId={id} customerName={name} outstanding={balance} pending={pending}
+      {modal === 'bank' && pendingReady && account && <PermissionAction codes={['BANK_PAYMENTS.RECORD']}>
+        <BankDebtPaymentModal expectedVersion={submittedVersion === account.version ? account.version : undefined} farmerProfileId={id} customerName={name} outstanding={balance} pending={pending}
+          onConflict={message => { setModal(null); showToast(message, 'error'); refreshAll() }}
           onClose={() => setModal(null)} onRecorded={() => { setModal(null); showToast('Đã gửi chuyển khoản chờ chủ cửa hàng xác nhận', 'success'); refreshAll() }} />
       </PermissionAction>}
 

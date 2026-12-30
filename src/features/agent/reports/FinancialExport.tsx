@@ -67,7 +67,7 @@ export default function FinancialExport({ kind, fromDate, toDate, compact = fals
     </div>
     {compact && <p className="mt-2 text-xs text-slate-500 lg:text-right">Tệp công nợ tổng hợp, kỳ thu nợ {fromDate.split('-').reverse().join('/')} – {toDate.split('-').reverse().join('/')}. Đổi kỳ trong Thu hồi nợ. Tuổi nợ và vụ mùa lấy tại ngày xuất.</p>}
     {error && <p role="alert" className="mt-2 text-rose-700">{error}</p>}
-    {data && <dl className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+    {data && <dl className={`mt-4 grid gap-3 sm:grid-cols-2 ${compact ? 'rounded-xl border border-slate-200 bg-white p-3' : 'lg:grid-cols-4'}`}>
       {metrics.map(([name, amount]) => <div key={name}><dt className="text-xs text-slate-500">{name}</dt>
         <dd className="font-medium tabular-nums">{formatVnd(amount)}</dd></div>)}
     </dl>}

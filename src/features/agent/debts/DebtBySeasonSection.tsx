@@ -1,6 +1,7 @@
 import { useCallback, useState, Fragment } from 'react'
 import { Choice, Panel, ReportTools } from './ReportTools'
 import StatusBadge from '@/components/ui/StatusBadge'
+import { debtApi } from '@/api/debtApi'
 import { reportsApi, type DebtBySeasonItem } from '@/api/reportsApi'
 import { useReportData } from '@/features/agent/reports/useReportData'
 import DebtReportSummary from './DebtReportSummary'
@@ -72,16 +73,31 @@ export default function DebtBySeasonSection({ revision = 0 }: { revision?: numbe
   const [year, setYear] = useState('')
   const load = useCallback(async (signal: AbortSignal) => {
     void revision
-    const [first, aging] = await Promise.all([
+    const [first, dashboard] = await Promise.all([
       reportsApi.getDebtBySeason({ page: 1, pageSize: 100 }, signal),
-      reportsApi.getDebtAging({ asOf: todayVn() }, signal),
+      debtApi.getDashboard(signal),
     ])
     const allItems = [...first.items]
     for (let page = 2; page <= Math.ceil(first.totalCount / first.pageSize); page++) {
       const next = await reportsApi.getDebtBySeason({ page, pageSize: first.pageSize }, signal)
       allItems.push(...next.items)
     }
-    return { allItems, total: aging.totals.total }
+    const balances = dashboard.seasonBalances
+    const rows = new Map(balances?.map(b => [b.seasonId, b]))
+    const ids = new Set(allItems.map(i => i.season.id))
+    if (ids.size !== allItems.length || ids.size < first.totalCount ||
+        balances?.some(b => b.seasonId && !ids.has(b.seasonId)))
+      throw new Error('Dữ liệu vụ mùa đã thay đổi. Vui lòng tải lại báo cáo.')
+    const items = allItems.map(i => {
+      const row = rows.get(i.season.id)
+      if (!balances || i.isFrozen) return i
+      return { ...i, collection: { ...i.collection, toCollectAmount: row?.amount ?? 0, openEntryCount: row?.entryCount ?? 0 } }
+    })
+    const outside = balances ? rows.get(null)?.amount ?? 0 : dashboard.totalOutstandingDebt -
+      items.reduce((s, i) => s + (i.isFrozen ? 0 : i.collection.toCollectAmount), 0)
+    if (outside < 0 || outside + items.reduce((s, i) => s + (i.isFrozen ? 0 : i.collection.toCollectAmount), 0) !== dashboard.totalOutstandingDebt)
+      throw new Error('Tổng nợ theo vụ chưa khớp. Vui lòng tải lại báo cáo.')
+    return { allItems: items, outside }
   }, [revision])
   const { data, loading, error, refresh } = useReportData(load)
   const all = data?.allItems ?? []
@@ -89,7 +105,7 @@ export default function DebtBySeasonSection({ revision = 0 }: { revision?: numbe
   const items = all.filter(i => (!year || i.harvestStart.startsWith(year)) && (!status || i.status === status) && (!season || i.season.id === season))
   const amount = (i: DebtBySeasonItem) => i.isFrozen ? 0 : i.collection.toCollectAmount
   const live = items.filter(i => amount(i)>0).sort((a,b) => amount(b)-amount(a))
-  const outside = Math.max(0,(data?.total ?? 0) - all.reduce((s,i) => s+amount(i),0))
+  const outside = data?.outside ?? 0
   const includeOutside = !year && !status && !season
   const total = live.reduce((s,i) => s+amount(i),0) + (includeOutside ? outside : 0)
   const colors = ['#16804b','#3b82f6','#eab308','#0f766e','#6366f1','#f97316']
