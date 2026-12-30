@@ -16,7 +16,11 @@ import type { PaymentResponse } from '@/api/types'
 import CashReceiptModal from './CashReceiptModal'
 import './collectCash.css'
 
+import { completePreview } from './allocationReview'
+import AllocationBreakdown from './AllocationBreakdown'
+
 interface CollectCashModalProps {
+  expectedVersion: number | undefined
   open: boolean
   farmerProfileId: string
   customerName: string
@@ -30,7 +34,7 @@ interface CollectCashModalProps {
 const inputClassName = 'w-full h-10 px-3 rounded-lg border border-slate-200 text-sm focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500'
 
 // FLOW_3 §7 + B-D6: cash enters through POST /api/payments/cash (DEBT_REPAYMENT); null allocations = oldest due first.
-export default function CollectCashModal({ open, farmerProfileId, customerName, outstanding, openEntries, onClose, onCollected }: CollectCashModalProps) {
+export default function CollectCashModal({ open, expectedVersion, farmerProfileId, customerName, outstanding, openEntries, onClose, onCollected }: CollectCashModalProps) {
   const { showToast } = useToast()
   const [mode, setMode] = useState<'auto' | 'manual'>('auto')
   const [amount, setAmount] = useState('')
@@ -60,7 +64,8 @@ export default function CollectCashModal({ open, farmerProfileId, customerName, 
     .map(([debtEntryId, v]) => ({ debtEntryId, amount: Number(v) }))
     .filter((a) => a.amount > 0), [manual])
   const manualTotal = manualAllocations.reduce((sum, allocation) => sum + allocation.amount, 0)
-  const manualInvalid = Object.entries(manual).some(([id, value]) => value.trim() !== '' && Number(value) !== 0 && debtAmountProblem(value, openEntries.find(entry => entry.id === id)?.outstandingAmount ?? 0) !== null)
+  const limits = useMemo(() => new Map(openEntries.map(e => [e.id, e.outstandingAmount])), [openEntries])
+  const manualInvalid = Object.entries(manual).some(([id, value]) => value.trim() !== '' && Number(value) !== 0 && debtAmountProblem(value, limits.get(id) ?? 0) !== null)
 
   const total = mode === 'auto' ? Number(amount) || 0 : manualTotal
   // A payment can never be more than what the customer owes; say so while typing instead of after the server refuses it.
@@ -68,19 +73,16 @@ export default function CollectCashModal({ open, farmerProfileId, customerName, 
     : outstanding <= 0 ? 'Khách hiện không còn nợ.'
     : Number(amount) > outstanding ? `Không thu quá dư nợ hiện tại (${formatVnd(outstanding)}).`
     : debtAmountProblem(amount, outstanding)
-  const previewKey = JSON.stringify([farmerProfileId, outstanding, mode, total, manualAllocations])
+  const previewKey = JSON.stringify([farmerProfileId, expectedVersion, outstanding, mode, total, manualAllocations])
   const current = result?.key === previewKey ? result : null
   const preview = current?.data
-  const needsPreview = mode === 'auto' || manualAllocations.length > 1
-  const reconciled = !needsPreview || (!!preview && preview.amount === total && preview.unallocatedAmount === 0 &&
-    preview.allocations.every(a => Number.isSafeInteger(a.allocatedAmount) && a.allocatedAmount > 0 && a.allocatedAmount <= a.outstandingAmount) &&
-    preview.allocations.reduce((sum, a) => sum + a.allocatedAmount, 0) === total &&
-    new Set(preview.allocations.map(a => a.debtEntryId)).size === preview.allocations.length &&
-    (mode === 'auto' || (preview.allocations.length === manualAllocations.length && manualAllocations.every(part =>
-      preview.allocations.some(a => a.debtEntryId === part.debtEntryId && a.allocatedAmount === part.amount)))))
+  const needsPreview = mode === 'auto' || manualAllocations.length > 0
+  const reconciled = completePreview(preview, total) && preview.accountVersion === expectedVersion &&
+    (mode === 'auto' || (preview.allocations.length === manualAllocations.length &&
+      preview.allocations.every(a => Number(manual[a.debtEntryId]) === a.allocatedAmount)))
   useEffect(() => {
     setResult(null)
-    if (!open || receipt || total <= 0 || total > outstanding || amountProblem || (mode === 'manual' && (manualInvalid || manualAllocations.length < 2))) return
+    if (!open || receipt || total <= 0 || total > outstanding || amountProblem || (mode === 'manual' && (manualInvalid || manualAllocations.length < 1))) return
     let active = true
     const timer = setTimeout(() => {
       debtApi.getAllocationPreview(farmerProfileId, total, mode === 'manual' ? manualAllocations : undefined)
@@ -94,13 +96,14 @@ export default function CollectCashModal({ open, farmerProfileId, customerName, 
     !(mode === 'manual' && manualInvalid) && reconciled && !saving
 
   const submit = async () => {
-    if (!canSubmit || submitting.current) return
+    if (!canSubmit || !preview || submitting.current) return
     submitting.current = true
     setSaving(true)
     try {
       const payment = await paymentsApi.createCashPayment({
         paymentContext: 'DEBT_REPAYMENT',
         amount: total,
+        expectedVersion,
         farmerProfileId,
         debtAllocations: mode === 'manual' ? manualAllocations : null,
         note: note.trim() || undefined,
@@ -109,6 +112,7 @@ export default function CollectCashModal({ open, farmerProfileId, customerName, 
       setReceipt(payment)
       onCollected()
     } catch (err) {
+      if ((err as { status?: number })?.status === 409) { onClose(); onCollected() }
       showToast(describeError(err, 'Thu tiền thất bại'), 'error')
     } finally {
       submitting.current = false
@@ -117,8 +121,6 @@ export default function CollectCashModal({ open, farmerProfileId, customerName, 
   }
 
   if (open && receipt) return <CashReceiptModal payment={receipt} farmerProfileId={farmerProfileId} customerName={customerName} onClose={onClose} />
-
-  const remaining = <p aria-live="polite" className="text-sm text-slate-600">Còn nợ sau thu: <strong className="text-emerald-800 tabular-nums">{total <= outstanding && !manualInvalid && !amountProblem ? formatVnd(outstanding - total) : 'Chưa xác định — kiểm tra số tiền thu'}</strong></p>
 
   return (
     <Modal open={open} busy={saving} onClose={() => { if (!submitting.current) onClose() }} title={`Thu nợ tiền mặt — ${customerName}`} widthClassName="max-w-xl">
@@ -136,12 +138,6 @@ export default function CollectCashModal({ open, farmerProfileId, customerName, 
           </button></PermissionAction>
         </div>
       </div>} bodyClassName="space-y-4">
-        {needsPreview && total > 0 && total <= outstanding && !amountProblem && !manualInvalid && !reconciled && (
-          <p role={current ? 'alert' : 'status'} className="text-sm text-amber-800">
-            {current ? 'Chưa đối soát được phân bổ tiền thu. ' : 'Đang đối soát phân bổ tiền thu…'}
-            {current && <button type="button" className="underline" onClick={() => setRetry(n => n + 1)}>Thử lại</button>}
-          </p>
-        )}
         <p className="text-sm text-slate-600">
           Dư nợ hiện tại: <strong className="text-slate-900">{formatVnd(outstanding)}</strong>
         </p><SectionTabs<'auto' | 'manual'> label="Cách phân bổ tiền thu" active={mode} onChange={setMode}
@@ -156,11 +152,10 @@ export default function CollectCashModal({ open, farmerProfileId, customerName, 
                 </div>
                 <button type="button" disabled={outstanding <= 0} className="rounded-lg border border-emerald-200 px-3 py-2 text-sm font-medium text-emerald-800 disabled:opacity-50" onClick={() => setAmount(String(outstanding))}>Trả hết {formatVnd(outstanding)}</button>
               </div>
-              {remaining}
               {amountProblem && <p id="cash-amount-error" aria-live="polite" className="text-xs text-rose-600">{amountProblem}</p>}
             </div>
             {preview && reconciled && !amountProblem && (
-              <div className="overflow-x-auto rounded-lg border border-slate-200 text-sm">
+              <div className="max-h-56 overflow-auto rounded-lg border border-slate-200 text-sm">
                 <table className="cash-allocation-preview w-full text-left text-xs sm:text-sm">
                   <caption className="px-3 py-2 text-left text-sm font-semibold text-slate-700">Xem trước phân bổ</caption>
                   <thead className="bg-slate-50 text-xs text-slate-500"><tr><th className="p-1 sm:p-2">Khoản nợ</th><th className="p-1 sm:p-2">Hạn trả</th><th className="p-1 sm:p-2 text-right">Trừ</th><th className="p-1 sm:p-2 text-right">Còn lại</th></tr></thead>
@@ -175,7 +170,6 @@ export default function CollectCashModal({ open, farmerProfileId, customerName, 
         ) : (
           <div className="space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2 text-sm"><span>Tổng tiền thu: <strong>{formatVnd(total)}</strong></span><button type="button" disabled={outstanding <= 0} className="rounded-lg border border-emerald-200 px-3 py-2 font-medium text-emerald-800 disabled:opacity-50" onClick={() => setManual(Object.fromEntries(sortedEntries.map(e => [e.id, String(e.outstandingAmount)])))}>Trả hết {formatVnd(outstanding)}</button></div>
-            {remaining}
             {total > outstanding && <p role="alert" className="text-xs text-rose-600">Không thu quá dư nợ hiện tại ({formatVnd(outstanding)}).</p>}
           <div className="rounded-lg border border-slate-200 text-sm max-h-72 overflow-y-auto">
             {openEntries.length === 0 ? (
@@ -228,17 +222,16 @@ export default function CollectCashModal({ open, farmerProfileId, customerName, 
           </div>
           </div>
         )}
-        {preview && preview.allocations.length > 1 && preview.toPrincipal != null && preview.toInterest != null && preview.interestSaved != null && (
-          <p aria-live="polite" className="text-sm">
-            Trừ gốc {formatVnd(preview.toPrincipal)}, trả lãi {formatVnd(preview.toInterest)}.
-            {' '}Lãi dự kiến tiết kiệm {formatVnd(preview.interestSaved)}.
+        {preview && reconciled && <AllocationBreakdown data={preview} />}
+        {preview && preview.accountVersion !== expectedVersion && <button type="button" className="text-red-700 underline" onClick={() => { onClose(); onCollected() }}>Sổ nợ đã thay đổi. Tải lại và xác nhận lại số tiền</button>}
+        {(!preview || preview.accountVersion === expectedVersion) && needsPreview && total > 0 && total <= outstanding && !amountProblem && !manualInvalid && !reconciled && (
+          <p role={current ? 'alert' : 'status'} className="text-sm text-amber-800">
+            {current ? 'Chưa đối soát được phân bổ tiền thu. ' : 'Đang đối soát phân bổ tiền thu…'}
+            {current && <button type="button" className="underline" onClick={() => setRetry(n => n + 1)}>Thử lại</button>}
           </p>
         )}
-        {mode === 'manual' && !manualInvalid && manualAllocations.length === 1 && (
-          <SinglePreview key={manualAllocations[0].debtEntryId + ':' + total} id={manualAllocations[0].debtEntryId} amount={total} />
-        )}
-        {mode === 'auto' && preview?.amount === total && preview.allocations.length === 1 && !preview.unallocatedAmount && (
-          <SinglePreview key={preview.allocations[0].debtEntryId + ':' + total} id={preview.allocations[0].debtEntryId} amount={total} />
+        {preview && reconciled && (preview.interestSaved ?? 0) > 0 && (
+          <p className="text-sm text-emerald-800">Lãi dự kiến tiết kiệm {formatVnd(preview.interestSaved!)}.</p>
         )}
         <label className="block space-y-1">
           <span className="text-sm font-medium text-slate-700">Ghi chú</span>
@@ -247,22 +240,4 @@ export default function CollectCashModal({ open, farmerProfileId, customerName, 
       </ModalLayout>
     </Modal>
   )
-}
-function SinglePreview({ id, amount }: { id: string; amount: number }) {
-  const [data, setData] = useState<Awaited<ReturnType<typeof debtApi.prepayPreview>>>()
-  const [failed, setFailed] = useState(false)
-  useEffect(() => {
-    let active = true
-    const timer = setTimeout(() => {
-      debtApi.prepayPreview(id, amount).then((result) => { if (active) setData(result) })
-        .catch(() => { if (active) setFailed(true) })
-    }, 250)
-    return () => { active = false; clearTimeout(timer) }
-  }, [id, amount])
-  if (!data) return <p role="status">{failed ? 'Chưa xem được phân bổ. Kiểm tra lại dư nợ trước khi thu.' : 'Đang tính phân bổ…'}</p>
-  return <div role="status" className="rounded-lg bg-emerald-50 p-3 text-sm tabular-nums text-emerald-950">
-    <p>Thu lãi {formatVnd(data.toInterest)} · Thu gốc {formatVnd(data.toPrincipal)}</p>
-    <p>Kỳ này còn {formatVnd(data.remainingTotal)} (gốc {formatVnd(data.remainingPrincipal)}, lãi {formatVnd(data.remainingInterest)})</p>
-    <p>Cả khoản mua còn lãi dự kiến {formatVnd(data.upcomingInterestAfter)} · Tiết kiệm dự kiến <strong>{formatVnd(data.interestSaved)}</strong></p>
-  </div>
 }

@@ -45,7 +45,7 @@ export const DEBT_TRANSACTION_LABEL: Record<string, string> = {
   RETURN: 'Trả hàng',
   INTEREST: 'Lãi trong kỳ',
   OVERDUE_INTEREST: 'Lãi trả trễ',
-  REVERSAL: 'Hủy ghi nhận khoản thu',
+  REVERSAL: 'Đảo giao dịch',
 }
 
 export const DEBT_ACTION_LABEL: Record<string, string> = {
@@ -56,7 +56,7 @@ export const DEBT_ACTION_LABEL: Record<string, string> = {
   CANCEL: 'Hủy khoản nợ',
   WAIVE_INTEREST: 'Miễn giảm lãi',
   RESCHEDULE: 'Giãn lịch trả góp',
-  ROLLOVER: 'Gia hạn',
+  ROLLOVER: 'Chuyển vụ',
 }
 
 /** Reason codes of debt actions (FE_GUIDE_FLOW_3 §5); the server sends the code, the label is ours. */
@@ -78,6 +78,7 @@ export const ROLLOVER_REASON_CODES = ['MAT_MUA', 'THIEN_TAI', 'KHO_KHAN', 'KHAC'
 
 export const ROLLOVER_SKIP_LABEL: Record<string, string> = {
   NOT_FOUND: 'Không tìm thấy khoản nợ',
+  NOT_SEASON_PLAN: 'Không thuộc kế hoạch trả cuối vụ',
   NOT_IN_SEASON: 'Không còn thu trong vụ này (đã chuyển)',
   NOTHING_OWED: 'Đã trả hết',
   DISPUTED: 'Đang khiếu nại, cần Chủ quyết riêng',

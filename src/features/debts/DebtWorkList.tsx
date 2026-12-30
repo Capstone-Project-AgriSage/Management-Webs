@@ -1,3 +1,4 @@
+import { usePermission } from '@/context/PermissionContext'
 import { useEffect, useState } from 'react'
 import { debtApi, type DebtEntryListItem, type DebtEntryQuery, type DebtExtensionRequest } from '@/api/debtApi'
 import { DebtListReport } from './DebtListReports'
@@ -37,36 +38,14 @@ type Item = {
   balance: number
   overdue?: number
   date: string
+  paidSinceContact?: number
+  remainingPromise?: number
   contact?: DebtEntryListItem['lastFollowUp']
 }
 type Result = { rows: Item[]; total: number; amount?: number; overdue?: number }
 const size = LIST_PAGE_SIZE
 const slicePage = (items: Item[], page: number) => ({ rows: items.slice((page - 1) * size, page * size), total: items.length, amount: items.reduce((sum, row) => sum + row.balance, 0), overdue: items.reduce((sum, row) => sum + (row.overdue ?? 0), 0) })
-const byDate = (a: Item, b: Item) => a.date.localeCompare(b.date)
 const isPromise = (view: View) => view === 'promised' || view === 'broken' || view === 'waiting'
-
-// A promise belongs to the customer. Aggregate all open entries once, even across page boundaries.
-async function promises(cancelled: () => boolean) {
-  const customers = new Map<string, Item>()
-  const seen = new Set<string>()
-  for (let page = 1; ; page++) {
-    const result = await debtApi.getEntries({ hasOutstanding: true, page, pageSize: 100, sortBy: 'DueDate' })
-    if (cancelled()) return []
-    for (const e of result.items) {
-      if (!e.lastFollowUp?.promisedDate || seen.has(e.id)) continue
-      seen.add(e.id)
-      const previous = customers.get(e.farmerProfileId)
-      customers.set(e.farmerProfileId, {
-        customer: e.farmerProfileId, name: e.fullName ?? '—', phone: e.phoneNumber,
-        overdue: (previous?.overdue ?? 0) + (e.isOverdue ? e.outstandingAmount : 0),
-        contact: e.lastFollowUp, date: e.lastFollowUp.promisedDate, balance: (previous?.balance ?? 0) + e.outstandingAmount,
-      })
-    }
-    if (page >= result.totalPages) break
-    if (!result.items.length) throw new Error('Không tải đủ lịch hẹn.')
-  }
-  return [...customers.values()].sort(byDate)
-}
 
 async function loadEntries(view: View, day: string, page: number, search: string): Promise<Result> {
   const query: DebtEntryQuery = { page, pageSize: size, sortBy: 'DueDate', descending: false, search: search || undefined }
@@ -95,10 +74,11 @@ interface Props {
   schedule: boolean
   revision: number
   onOpen: (id: string) => void
-  onCustomer: (id: string, history: boolean) => void
+  onCustomer: (id: string, history: boolean, action?: 'cash' | 'bank' | 'followUp') => void
 }
 
 export default function DebtWorkList({ schedule, revision, onOpen, onCustomer }: Props) {
+  const { has } = usePermission()
   const today = todayIsoVn()
   const [params, setParams] = useSearchParams()
   const view = (schedule ? agenda : queues).find(item => item.id === params.get('work'))?.id ?? (schedule ? 'week' : 'decision')
@@ -108,8 +88,8 @@ export default function DebtWorkList({ schedule, revision, onOpen, onCustomer }:
   const [page, setPage] = useState(1)
   const [retry, setRetry] = useState(0)
   const promise = isPromise(view)
-  const local = promise || view === 'extension'
-  const source = promise ? 'promises' : view
+  const local = view === 'extension'
+  const source = view
   const term = local ? '' : keyword
   const serverPage = local ? 1 : page
   const key = JSON.stringify([source, term, serverPage, day, today, revision, retry])
@@ -117,9 +97,16 @@ export default function DebtWorkList({ schedule, revision, onOpen, onCustomer }:
   useEffect(() => {
     let cancelled = false
     async function load(): Promise<Result> {
-      if (source === 'promises') {
-        const rows = await promises(() => cancelled)
-        return { rows, total: rows.length }
+      if (isPromise(source)) {
+        const data = await debtApi.getPromises(source, serverPage, size, term || undefined)
+        return {
+          rows: data.items.map(customer => ({
+            customer: customer.farmerProfileId, name: customer.fullName ?? '—', phone: customer.phoneNumber,
+            balance: customer.currentBalance, overdue: customer.overdueAmount, contact: customer.lastFollowUp,
+            date: customer.lastFollowUp.promisedDate!, paidSinceContact: customer.paidSinceContact, remainingPromise: customer.remainingPromise,
+          })),
+          total: data.totalCount, amount: data.currentBalance, overdue: data.overdueAmount,
+        }
       }
       if (source === 'extension') {
         const requests = await debtApi.getExtensionRequests({ status: 'PENDING' })
@@ -145,8 +132,6 @@ export default function DebtWorkList({ schedule, revision, onOpen, onCustomer }:
 
   const data = snapshot?.key === key ? snapshot : null
   const result = local && data?.result ? slicePage(data.result.rows.filter(row => {
-    if (promise && (view === 'broken' ? row.contact?.promiseStatus !== 'BROKEN'
-      : row.contact?.promiseStatus !== 'WAITING' || (view === 'promised' ? row.date !== today : row.date <= today))) return false
     return [row.name, row.phone, row.request?.entryNumber].some(value => value?.toLowerCase().includes(keyword.toLowerCase()))
   }), page) : data?.result
   const reset = () => { setSearch(''); setPage(1); setDay(today) }
@@ -163,6 +148,14 @@ export default function DebtWorkList({ schedule, revision, onOpen, onCustomer }:
   return <section className="space-y-3" aria-label={schedule ? 'Lịch thu nợ' : 'Công nợ cần xử lý'}>
     <DebtListReport title={schedule ? 'Tổng hợp lịch thu nợ' : 'Tổng hợp công nợ cần xử lý'} unit={unit}
       loading={!data || keyword !== search.trim()} error={!!data?.error} count={result?.total} amount={result?.amount} overdue={result?.overdue} />
+    <div className="debt-queue-actions" role="group" aria-label="Việc thường làm">
+      {[
+        { id: 'day', label: 'Đến hạn hôm nay' }, { id: 'week', label: 'Sắp đến hạn' },
+        { id: 'overdue', label: 'Quá hạn' }, { id: 'promised', label: 'Hẹn hôm nay' },
+        { id: 'broken', label: 'Quá hẹn' }, { id: 'extension', label: 'Xin gia hạn' },
+      ].map(item => <button key={item.id} type="button" aria-pressed={item.id === view && (view !== 'day' || day === today)}
+        onClick={() => choose(item.id)}>{item.label}</button>)}
+    </div>
     <ListToolbar layout="compact" search={{ value: search, onChange: v => { setSearch(v.slice(0, 100)); setPage(1) },
       placeholder: promise ? 'Tìm tên hoặc số điện thoại...' : view === 'extension' ? 'Tìm tên hoặc mã khoản nợ...' : 'Tìm tên, SĐT, mã khoản nợ...' }}
       onClear={reset}
@@ -171,7 +164,7 @@ export default function DebtWorkList({ schedule, revision, onOpen, onCustomer }:
         {view === 'week' && <span>Từ {vnDate(today)} đến {vnDate(new Date(Date.parse(today) + 7 * 86400000).toISOString().slice(0, 10))}</span>}
       </div>}>
       <FilterSelect label="Việc cần theo dõi" value={view} onChange={choose}
-        options={[...queues, ...agenda].map(item => ({ value: item.id, label: item.id === 'week' ? 'Đến hạn trong 7 ngày tới' : item.id === 'day' ? 'Đến hạn theo ngày' : item.label }))} />
+        options={[...queues, ...agenda].map(item => ({ value: item.id, label: item.id === 'week' ? 'Hôm nay và 7 ngày tới' : item.id === 'day' ? 'Đến hạn theo ngày' : item.label }))} />
       {view === 'day' && <DateFilter label="Ngày đến hạn" value={day} onChange={e => { setDay(e.target.value || today); setPage(1) }} />}
     </ListToolbar>
     {data?.error && <p role="alert" className="text-sm text-rose-700">{data.error} <button type="button" className="underline" onClick={() => setRetry(retry + 1)}>Thử lại</button></p>}
@@ -186,7 +179,7 @@ export default function DebtWorkList({ schedule, revision, onOpen, onCustomer }:
         const entryId = row.request?.debtEntryId ?? row.entry?.id
         const number = row.request?.entryNumber ?? row.entry?.entryNumber
         return <li key={entryId ?? row.customer} className="debt-work-row grid grid-cols-[1fr_auto] text-sm hover:bg-slate-50">
-          <div><div className="font-semibold">{row.name}</div><p className="text-xs text-slate-500">{[row.phone, number].filter(Boolean).join(' · ')}</p></div>
+          <div><button type="button" className="text-left font-semibold text-emerald-800 hover:underline" onClick={() => onCustomer(row.customer, false)}>{row.name}</button><p className="text-xs text-slate-500">{[row.phone, number].filter(Boolean).join(' · ')}</p></div>
           <div><span className="lg:hidden">{promise ? 'Hẹn ' : 'Hạn '}</span>{vnDate(row.date)}
             {row.entry?.isOverdue && <p className="text-xs text-rose-600">Quá hạn {row.entry.overdueDays} ngày</p>}
             {row.entry && row.entry.rolloverCount > 0 && <p className="text-xs text-amber-700">Đã gia hạn {row.entry.rolloverCount} lần</p>}
@@ -195,10 +188,14 @@ export default function DebtWorkList({ schedule, revision, onOpen, onCustomer }:
           <strong className="text-right tabular-nums max-lg:col-start-2 max-lg:row-start-1">{formatVnd(row.balance)}</strong>
           <div className="break-words text-xs text-slate-600 max-lg:col-span-2">
             {row.request ? <><p>{label(DEBT_REASON_CODE_LABEL, row.request.reasonCode)} · {vnDateTime(row.request.requestedAt)}</p><p>{row.request.note}</p></>
-              : <><LastFollowUp summary={row.contact ?? null} compact />{row.contact?.byName && <p className="mt-1">{row.contact.byName}</p>}</>}
+              : <><LastFollowUp summary={row.contact ?? null} compact />
+                {row.remainingPromise != null && <p className="mt-1 text-xs">Đã thu từ lần hẹn {formatVnd(row.paidSinceContact ?? 0)} · Còn theo hẹn {formatVnd(row.remainingPromise)}</p>}{row.contact?.byName && <p className="mt-1">{row.contact.byName}</p>}</>}
           </div>
           <div className="text-right max-lg:col-start-2 max-lg:row-start-2"><RowActionsMenu triggerLabel={`Thao tác ${number ?? row.name}`} actions={[
             ...(entryId ? [{ label: 'Xem chi tiết và xử lý', icon: 'visibility', onClick: () => onOpen(entryId) }] : []),
+            ...(has('DEBT.FOLLOW_UP') && row.entry?.status !== 'DISPUTED' ? [{ label: 'Ghi liên hệ hoặc hẹn trả', icon: 'call', onClick: () => onCustomer(row.customer, true, 'followUp') }] : []),
+            ...(has('PAYMENTS.RECEIVE_CASH') ? [{ label: 'Thu tiền mặt', icon: 'payments', onClick: () => onCustomer(row.customer, false, 'cash') }] : []),
+            ...(has('BANK_PAYMENTS.RECORD') ? [{ label: 'Ghi nhận chuyển khoản', icon: 'account_balance', onClick: () => onCustomer(row.customer, false, 'bank') }] : []),
             { label: 'Xem công nợ khách hàng', icon: 'person', onClick: () => onCustomer(row.customer, false) },
             { label: 'Lịch sử nhắc nợ', icon: 'history', onClick: () => onCustomer(row.customer, true) },
           ]} /></div>

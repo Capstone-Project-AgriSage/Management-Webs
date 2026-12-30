@@ -3,11 +3,11 @@ import { mkdir, readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 
-// Taking back a repayment recorded by mistake, printing its receipt again, and the customer's debt statement, on the built UI
+// Printing the receipt of a repayment again, and the customer's debt statement, on the built UI
 // against isolated fixtures. No real debt is read or changed.
 const { chromium } = await import(process.env.UI_PLAYWRIGHT_MODULE ? pathToFileURL(process.env.UI_PLAYWRIGHT_MODULE).href : 'playwright')
 const browser = await chromium.launch({ headless: true, channel: process.env.UI_BROWSER_CHANNEL })
-const base = 'https://debt-corrections.test'
+const base = 'https://debt-statement.test'
 const dist = path.resolve(process.env.UI_TEST_DIST || 'dist')
 const shots = process.env.UI_SCREENSHOT_DIR
 const farmer = '11111111-1111-4111-8111-111111111111'
@@ -28,10 +28,10 @@ const statement = (from, to) => ({
   closing: { principal: 2000000, interest: 0, overdueInterest: 15000, total: 2015000 },
   openEntries: [{ debtEntryId: 'e1', entryNumber: 'DE-001', orderNumber: 'OD-1', incurredOn: from, dueDate: from, overdueDays: 10, principal: 2000000, interest: 0, overdueInterest: 15000, total: 2015000 }], overdueAmount: 2015000 })
 
-async function open({ codes = owner, role = 'STORE_OWNER', payment = paid, refuse = false, width = 1440 } = {}) {
+async function open({ codes = owner, role = 'STORE_OWNER', payment = paid, width = 1440 } = {}) {
   const context = await browser.newContext({ viewport: { width, height: 1000 } })
-  await context.addInitScript(() => { localStorage.setItem('agrisage_token', 'debt-corrections-test'); window.printed = 0; window.print = () => { window.printed++ } })
-  const state = { payment: structuredClone(payment), writes: [], statements: [], errors: [], refuse }
+  await context.addInitScript(() => { localStorage.setItem('agrisage_token', 'debt-statement-test'); window.printed = 0; window.print = () => { window.printed++ } })
+  const state = { payment: structuredClone(payment), statements: [], errors: [] }
   await context.route(`${base}/**`, async r => {
     const pathname = new URL(r.request().url()).pathname
     const file = pathname.startsWith('/assets/') ? pathname.slice(1) : 'index.html'
@@ -41,21 +41,12 @@ async function open({ codes = owner, role = 'STORE_OWNER', payment = paid, refus
     const req = r.request(), url = new URL(req.url()), endpoint = url.pathname
     if (endpoint.includes('/realtime/')) return r.abort()
     const json = (data, status = 200) => r.fulfill({ status, contentType: 'application/json', body: JSON.stringify(data) })
-    if (endpoint.endsWith('/reverse')) {
-      state.writes.push({ endpoint, body: req.postDataJSON() })
-      if (state.refuse) return json({ detail: 'Goods of this debt were returned or exchanged after the repayment; it cannot be reversed.' }, 422)
-      state.payment = { ...state.payment, status: 'CANCELLED', cancelledAt: at, reversedAt: at, reversedBy: 'Chủ cửa hàng', reversalReason: req.postDataJSON().reason, allocations: state.payment.allocations.map(a => ({ ...a, status: 'REVERSED' })) }
-      return json(state.payment)
-    }
     if (endpoint === '/api/auth/me') return json({ id: 'staff', fullName: 'Kiểm thử', role, status: 'ACTIVE' })
     if (endpoint === '/api/me/permissions') return json({ permissions: codes })
     if (endpoint.endsWith('/unread-count')) return json({ count: 0 })
     if (endpoint === `/api/customers/${farmer}`) return json({ id: farmer, fullName: 'Nguyễn Văn An', phoneNumber: '0901234567', customerCode: 'KH-001', status: 'ACTIVE', creditLimit: 20000000, reservedCredit: 0, availableCredit: 9000000 })
     if (endpoint === `/api/customers/${farmer}/debt`) return json({ id: 'account', farmerProfileId: farmer, currentBalance: 2015000, overdueAmount: 0, openEntryCount: 1, oldestDueDate: null, lastTransactionAt: at, groups: [] })
     if (endpoint === `/api/customers/${farmer}/debt/statement`) { state.statements.push([url.searchParams.get('FromDate'), url.searchParams.get('ToDate')]); return json(statement(...state.statements.at(-1))) }
-    if (endpoint === `/api/customers/${farmer}/debt/transactions`) return json(paged([
-      { id: 't2', transactionType: 'REVERSAL', status: 'REVERSED', amountDelta: 5000000, balanceAfter: 6200000, occurredAt: at, note: 'Nhập nhầm' },
-      { id: 't1', transactionType: 'PAYMENT', status: 'REVERSED', amountDelta: -5000000, balanceAfter: 1200000, occurredAt: at, note: null }]))
     if (endpoint === '/api/payments/summary') return json({ count: 1, amount: 5000000 })
     if (endpoint === '/api/payments') return json(paged([state.payment]))
     if (endpoint === `/api/payments/${paymentId}`) return json(state.payment)
@@ -76,48 +67,22 @@ async function openPayment(page) {
 }
 
 const tests = {
-  async 'the owner takes back a wrong repayment with a reason and sees what happened'() {
-    const { context, page, state, shot } = await open()
-    await openPayment(page)
-    await page.getByRole('button', { name: 'Hủy ghi nhận khoản thu' }).click()
-    const confirm = page.getByRole('button', { name: 'Hủy ghi nhận', exact: true })
-    assert.equal(await confirm.isDisabled(), true, 'a reason is required')
-    await page.getByLabel('Lý do hủy ghi nhận *').fill('  Nhập nhầm 500.000 thành 5.000.000  ')
-    await shot('reverse-confirm')
-    await confirm.click()
-    await page.getByText('Đã hủy ghi nhận khoản thu. Số tiền đã được cộng lại vào công nợ của khách.').waitFor()
-    assert.deepEqual(state.writes, [{ endpoint: `/api/payments/${paymentId}/reverse`, body: { reason: 'Nhập nhầm 500.000 thành 5.000.000' } }])
-    await page.getByText(/Đã hủy ghi nhận lúc .* bởi Chủ cửa hàng\. Lý do: Nhập nhầm/).waitFor()
-    assert.equal(await page.getByRole('button', { name: 'Hủy ghi nhận khoản thu' }).count(), 0)
-    assert.equal(await page.getByRole('button', { name: 'In biên nhận' }).count(), 0)
-    await shot('reverse-done')
-    assert.deepEqual(state.errors, [])
-    await context.close()
-  },
-  async 'a refusal is explained in Vietnamese and the payment stays'() {
-    const { context, page } = await open({ refuse: true })
-    await openPayment(page)
-    await page.getByRole('button', { name: 'Hủy ghi nhận khoản thu' }).click()
-    await page.getByLabel('Lý do hủy ghi nhận *').fill('Nhầm')
-    await page.getByRole('button', { name: 'Hủy ghi nhận', exact: true }).click()
-    await page.getByText('Đơn của khoản nợ này đã trả hoặc đổi hàng sau khi thu tiền nên không hủy ghi nhận được.').last().waitFor()
-    await context.close()
-  },
-  async 'sales staff and payOS receipts have no reversal, but the receipt can be printed'() {
+  async 'a paid receipt can be printed again with the figure of that day; a cancelled one cannot'() {
     const staff = await open({ role: 'SALES_STAFF', codes: owner.filter(code => code !== 'DEBT.ADJUST') })
     await openPayment(staff.page)
-    assert.equal(await staff.page.getByRole('button', { name: 'Hủy ghi nhận khoản thu' }).count(), 0)
     await staff.page.getByRole('button', { name: 'In biên nhận' }).click()
     await staff.page.getByRole('heading', { name: 'Biên nhận thu nợ', exact: true }).waitFor()
     // The figure of that day, not today's debt of 2,015,000.
     assert.match(await staff.page.locator('.cash-receipt-print').textContent(), /Còn nợ sau thu: 1\.200\.000/)
     await staff.page.getByRole('button', { name: 'In biên nhận' }).last().click()
     assert.equal(await staff.page.evaluate(() => window.printed), 1)
+    assert.deepEqual(staff.state.errors, [])
     await staff.context.close()
-    const online = await open({ payment: { ...paid, paymentMethod: 'PAYOS' } })
-    await openPayment(online.page)
-    assert.equal(await online.page.getByRole('button', { name: 'Hủy ghi nhận khoản thu' }).count(), 0)
-    await online.context.close()
+    const cancelled = await open({ payment: { ...paid, status: 'CANCELLED', cancelledAt: at, allocations: paid.allocations.map(a => ({ ...a, status: 'REVERSED', reversalReason: 'Nhập nhầm' })) } })
+    await openPayment(cancelled.page)
+    await cancelled.page.getByText(/Đã hủy lúc .* Nhập nhầm/).waitFor()
+    assert.equal(await cancelled.page.getByRole('button', { name: 'In biên nhận' }).count(), 0)
+    await cancelled.context.close()
   },
   async 'the statement shows the period, adds up and prints'() {
     const { context, page, state, shot } = await open()
@@ -142,11 +107,8 @@ const tests = {
     assert.deepEqual(state.errors, [])
     await context.close()
   },
-  async 'the ledger marks a repayment that was taken back, and the page fits a phone'() {
+  async 'the statement fits a phone'() {
     const { context, page } = await open({ width: 390 })
-    await page.getByRole('tab', { name: 'Sổ cái' }).click()
-    await page.getByText('Hủy ghi nhận khoản thu', { exact: true }).waitFor()
-    assert.equal(await page.getByText('Đã hủy ghi nhận', { exact: true }).count(), 1)
     await page.getByRole('button', { name: 'Đối chiếu công nợ' }).click()
     await page.locator('.debt-statement-document').first().waitFor()
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))

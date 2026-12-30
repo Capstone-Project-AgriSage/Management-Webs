@@ -61,8 +61,6 @@ export interface PaymentResponse {
   amount: Money; status: 'PENDING' | 'PAID' | 'FAILED' | 'CANCELLED' | 'PARTIALLY_REFUNDED' | 'REFUNDED'
   payerName: string | null; confirmedAt: string | null; initiatedAt: string
   reference?: string | null; bankTransactionCode?: string | null; proofFileUrl?: string | null
-  /** A debt repayment the owner took back (F3.24). */
-  reversedAt?: string | null; reversalReason?: string | null; reversedBy?: string | null
   /** What the customer still owed right after this repayment, from the ledger. */
   debtBalanceAfter?: Money | null
   currency: string; payerFarmerProfileId: Uuid | null; confirmationSource: 'STAFF' | 'PAYOS_WEBHOOK' | null
@@ -70,7 +68,7 @@ export interface PaymentResponse {
   failedAt: string | null; cancelledAt: string | null; note: string | null; unallocatedAmount: Money
   allocations: { id: Uuid; allocationType: 'ORDER' | 'DEBT'; orderId: Uuid | null; orderNumber: string | null
                  debtEntryId: Uuid | null; entryNumber: string | null; allocatedAmount: Money
-                 prepaymentConsumedAmount: Money; status: 'ACTIVE' | 'REVERSED'; allocatedAt: string }[]
+                 prepaymentConsumedAmount: Money; status: 'ACTIVE' | 'REVERSED'; allocatedAt: string; reversalReason?: string | null }[]
 }
 
 /** A refund owed to the customer (refunds[] of GET /api/orders/{id}/payments). PENDING until staff pay it back (flow 4). */

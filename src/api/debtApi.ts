@@ -35,6 +35,10 @@ export interface DebtEntrySeasonFields {
 }
 
 export interface DebtAccountListItem {
+  principalOutstanding?: number
+  interestOutstanding?: number
+  overdueInterestOutstanding?: number
+  customerCode?: string | null
   id: string
   farmerProfileId: string
   fullName: string | null
@@ -46,6 +50,7 @@ export interface DebtAccountListItem {
 }
 
 export interface DebtAccount {
+  capacity?: { usedCredit: number; purchasableCredit: number; blockReason?: string | null }
   id: string
   farmerProfileId: string
   status: string
@@ -114,7 +119,22 @@ export type DebtReasonCode = 'MAT_MUA' | 'THIEN_TAI' | 'KHO_KHAN' | 'TRI_AN' | '
 /** Rollover accepts only the four hardship codes; the other three are for reduce, write-off and due-date changes. */
 export type RolloverReasonCode = 'MAT_MUA' | 'THIEN_TAI' | 'KHO_KHAN' | 'KHAC'
 
+export interface DebtExtensionQuote {
+  asOf: string
+  oldDueDate: string
+  newDueDate: string
+  outstanding: number
+  accruedInterest: number
+  upcomingBefore: number
+  upcomingAfter: number
+  changedCount: number
+  chargeInterest: boolean
+  targetCropSeasonId?: string | null
+}
+
 export interface RolloverRequest {
+  chargeInterest: boolean
+  review: DebtExtensionQuote
   reasonCode: RolloverReasonCode
   /** Required. */
   note: string
@@ -209,6 +229,11 @@ export interface DebtEntry extends DebtEntrySeasonFields {
 }
 
 export interface AllocationPreview {
+  accountVersion: number
+  principalBefore: number
+  interestBefore: number
+  overdueInterestBefore: number
+  toOverdueInterest: number
   toPrincipal?: number
   toInterest?: number
   interestSaved?: number
@@ -261,6 +286,8 @@ export interface DebtFollowUpRequest {
 export interface DebtFollowUpDashboard { windowDays: number; overdueCustomerCount: number; notContactedCount: number; brokenPromiseCount: number; duePromises?: { farmerProfileId: string; fullName: string | null; phoneNumber: string | null; promisedDate: string; promisedAmount: number; currentBalance: number }[] }
 
 export interface DebtDashboard {
+  asOf?: string
+  seasonBalances?: { seasonId: string | null; name: string; dueDate: string | null; entryCount: number; amount: number; overdue: number }[]
   /** The parts of totalOutstandingDebt. */
   principalOutstanding?: number
   interestOutstanding?: number
@@ -278,6 +305,8 @@ export interface DebtDashboard {
   currentSeason?: SeasonRef | null
   currentSeasonOutstanding?: number
   dueSoonAmount?: number
+  dueTodayAmount?: number
+  dueTodayCount?: number
   needsDecisionCount?: number
   needsDecision?: DebtEntryListItem[]
   creditLimitAlertCount?: number
@@ -299,6 +328,8 @@ export interface CreditLimitAlert {
 export type DebtEntrySortBy = 'CreatedAt' | 'DueDate' | 'OutstandingAmount' | 'DaysOverdue'
 
 export interface DebtEntryQuery {
+  planType?: string
+  customerGroupId?: string
   farmerProfileId?: string
   orderId?: string
   status?: string
@@ -307,6 +338,7 @@ export interface DebtEntryQuery {
   originSeasonId?: string
   collectionSeasonId?: string
   dueState?: DueState
+  extendedOnly?: boolean
   rolledOverOnly?: boolean
   needsDecision?: boolean
   /** Only entries with money still owed. */
@@ -321,7 +353,7 @@ export interface DebtEntryQuery {
   pageSize?: number
 }
 
-export type DebtAccountQuery = { search?: string; hasOutstanding?: boolean; overdueOnly?: boolean; page?: number; pageSize?: number }
+export type DebtAccountQuery = { sortBy?: 'DueDate' | 'OutstandingAmount'; descending?: boolean; customerGroupId?: string; search?: string; hasOutstanding?: boolean; overdueOnly?: boolean; page?: number; pageSize?: number }
 
 /** Totals of every entry the filters select (paging ignored): originalAmount = totalPaid + reducedAmount + outstandingAmount. */
 export interface DebtEntryListSummary {
@@ -341,6 +373,8 @@ export interface DebtEntryListSummary {
 export interface DebtAccountListSummary { count: number; currentBalance: number; overdueAmount: number }
 
 const entryQuery = (q: DebtEntryQuery) => ({
+  PlanType: q.planType,
+  CustomerGroupId: q.customerGroupId,
   FarmerProfileId: q.farmerProfileId,
   OrderId: q.orderId,
   Status: q.status,
@@ -349,6 +383,7 @@ const entryQuery = (q: DebtEntryQuery) => ({
   OriginSeasonId: q.originSeasonId,
   CollectionSeasonId: q.collectionSeasonId,
   DueState: q.dueState,
+  ExtendedOnly: q.extendedOnly,
   RolledOverOnly: q.rolledOverOnly,
   NeedsDecision: q.needsDecision,
   HasOutstanding: q.hasOutstanding,
@@ -356,7 +391,7 @@ const entryQuery = (q: DebtEntryQuery) => ({
   DueFrom: q.dueFrom,
   DueTo: q.dueTo,
 })
-const accountQuery = (q: DebtAccountQuery) => ({ Search: q.search, HasOutstanding: q.hasOutstanding, OverdueOnly: q.overdueOnly })
+const accountQuery = (q: DebtAccountQuery) => ({ SortBy: q.sortBy, Descending: q.descending, CustomerGroupId: q.customerGroupId, Search: q.search, HasOutstanding: q.hasOutstanding, OverdueOnly: q.overdueOnly })
 
 /** A farmer's request to extend one debt entry. Answering yes is the rollover (or a new due date) itself; no is rejectExtension. */
 export interface DebtExtensionRequest {
@@ -380,6 +415,11 @@ const entry = (id: string) => `/api/debt-entries/${id}`
 const post = <T>(path: string, body: unknown) => api<T>(path, { method: 'POST', body: JSON.stringify(body) })
 
 export const debtApi = {
+  getPromises: (view: string, page: number, pageSize: number, search?: string) =>
+    api<{ items: (Pick<DebtAccountListItem, 'farmerProfileId' | 'fullName' | 'phoneNumber' | 'currentBalance' | 'overdueAmount'> & { lastFollowUp: DebtFollowUpSummary; paidSinceContact?: number; remainingPromise?: number })[]
+      totalCount: number; currentBalance: number; overdueAmount: number }>(
+      `/api/debt-accounts/promises${toQuery({ view, page, pageSize, search })}`),
+
   getDebtAccounts: (q: DebtAccountQuery = {}) =>
     api<PagedResult<DebtAccountListItem>>(`/api/debt-accounts${toQuery({ ...accountQuery(q), Page: q.page, PageSize: q.pageSize })}`),
   /** Totals of the whole filtered customer list ("Tổng theo bộ lọc"). */
@@ -439,8 +479,10 @@ export const debtApi = {
   keep: (id: string, reason: string) => post<DebtEntry>(`${entry(id)}/keep`, { reason }),
   /** The new date cannot be in the past. */
   /** reasonCode is required (one of the 7 codes), as for adjust and cancel. */
-  changeDueDate: (id: string, newDueDate: string, reason: string, reasonCode: DebtReasonCode) =>
-    post<DebtEntry>(`${entry(id)}/change-due-date`, { newDueDate, reason, reasonCode }),
+  previewExtension: (id: string, data: { newDueDate?: string; months?: number; chargeInterest: boolean; rollover?: boolean; targetCropSeasonId?: string }) =>
+    post<DebtExtensionQuote>(`${entry(id)}/extension-preview`, data),
+  changeDueDate: (id: string, newDueDate: string, reason: string, reasonCode: DebtReasonCode, review: DebtExtensionQuote) =>
+    post<DebtEntry>(`${entry(id)}/change-due-date`, { newDueDate, reason, reasonCode, chargeInterest: review.chargeInterest, review }),
   /** Staff once (DEBT.ROLLOVER), the owner without limit. 403 = staff out of rollovers, 422 = rule broken (e.g. total extension). */
   rollover: (id: string, data: RolloverRequest) => post<DebtEntry>(`${entry(id)}/rollover`, data),
 
@@ -459,7 +501,7 @@ export const debtApi = {
     financialWrite<DebtEntry>(`${entry(id)}/waive-interest`, { amount, reason, reasonCode }),
   /** Owner: moves every unpaid payment of an instalment purchase 1–3 months later; hardship reason codes only.
    * chargeInterest false = no monthly interest for the added months. */
-  reschedule: (id: string, data: { months: number; chargeInterest: boolean; reason: string; reasonCode: DebtReasonCode }) =>
+  reschedule: (id: string, data: { months: number; chargeInterest: boolean; reason: string; reasonCode: DebtReasonCode; review: DebtExtensionQuote }) =>
     financialWrite<DebtEntry>(`${entry(id)}/reschedule`, data),
   /** What paying `amount` on this debt today does: interest first, then principal, and the upcoming interest it saves. */
   getPrepayPreview: (id: string, amount: number) => api<DebtPrepayPreview>(`${entry(id)}/prepay-preview${toQuery({ amount })}`),

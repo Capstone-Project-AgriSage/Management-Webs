@@ -106,6 +106,7 @@ export interface CustomerOrder {
 }
 
 export interface PaymentListItem {
+  confirmedByName?: string | null
   id: string
   paymentNumber: string
   paymentContext: 'ORDER_PAYMENT' | 'DEBT_REPAYMENT' | string

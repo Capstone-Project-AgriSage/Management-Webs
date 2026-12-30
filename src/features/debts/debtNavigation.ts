@@ -18,7 +18,7 @@ export const canViewDebtTab = (tab: typeof debtTabs[number], has: (code: string)
 export const debtSections = [
   { id: 'overview', label: 'Tổng quan', views: ['overview'] },
   { id: 'accounts', label: 'Sổ nợ', views: ['accounts', 'entries'] },
-  { id: 'review', label: 'Theo dõi', views: ['review', 'schedule'] },
+  { id: 'review', label: 'Theo dõi nợ', views: ['review', 'schedule'] },
   { id: 'transfers', label: 'Thu nợ', views: ['transfers', 'history'] },
   { id: 'reports', label: 'Báo cáo', views: ['reports'] },
 ] as const satisfies readonly { id: DebtTab; label: string; views: readonly DebtTab[] }[]

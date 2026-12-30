@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Sprout } from 'lucide-react'
 import FilterSelect from '@/components/ui/FilterSelect'
 import StatusBadge from '@/components/ui/StatusBadge'
+import type { DebtDashboard } from '@/api/debtApi'
 import { reportsApi, type DebtBySeasonItem } from '@/api/reportsApi'
 import { describeApiError } from '@/utils/apiError'
 import { formatDay } from '@/utils/creditLabels'
@@ -15,12 +16,12 @@ interface Props {
   /** Everything the store is owed (dashboard). What no season accounts for is debt with a term in days. */
   totalOutstanding: number
   /** Changes whenever the dashboard is read again, so both sets of figures stay of the same moment. */
-  revision: unknown
+  revision: DebtDashboard
   /** Opens the entries collected in that season; 'none' = the entries outside any season. */
   onShowEntries?: (seasonId: string) => void
 }
 
-interface Row { id: string; name: string; dueDate: string | null; status: DebtBySeasonItem['status'] | null; entryCount: number | null; amount: number }
+interface Row { id: string; name: string; dueDate: string | null; status: DebtBySeasonItem['status'] | null; entryCount: number | null; amount: number; overdue?: number }
 
 /** Splits the total debt over the seasons it is being COLLECTED in (a rolled-over debt counts in the later season), so the rows add up to "Tổng dư nợ". */
 export default function DebtSeasonTotals({ totalOutstanding, revision, onShowEntries }: Props) {
@@ -30,8 +31,15 @@ export default function DebtSeasonTotals({ totalOutstanding, revision, onShowEnt
 
   const load = useCallback(async (signal?: AbortSignal) => {
     try {
-      const result = await reportsApi.getDebtBySeason({ pageSize: 100 }, signal)
-      if (!signal?.aborted) { setItems(result.items); setError('') }
+      const result = await reportsApi.getDebtBySeason({ page: 1, pageSize: 100 }, signal)
+      const all = [...result.items]
+      for (let page = 2; page <= Math.ceil(result.totalCount / result.pageSize); page++) {
+        const next = await reportsApi.getDebtBySeason({ page, pageSize: result.pageSize }, signal)
+        all.push(...next.items)
+      }
+      if (new Set(all.map(item => item.season.id)).size !== all.length || all.length < result.totalCount)
+        throw new Error('Danh sách vụ đã thay đổi. Vui lòng tải lại.')
+      if (!signal?.aborted) { setItems(all); setError('') }
     } catch (err) {
       if (!signal?.aborted) { setItems(null); setError(describeApiError(err, 'Không tải được nợ theo vụ mùa.')) }
     }
@@ -52,7 +60,13 @@ export default function DebtSeasonTotals({ totalOutstanding, revision, onShowEnt
       amount: item.isFrozen ? 0 : item.collection.toCollectAmount,
     }))
   const outside = Math.max(0, totalOutstanding - seasonRows.reduce((sum, row) => sum + row.amount, 0))
-  const rows: Row[] = [...seasonRows, { id: NO_SEASON, name: 'Ngoài vụ mùa', dueDate: null, status: null, entryCount: null, amount: outside }]
+  const balances = revision.seasonBalances
+  const byId = new Map(balances?.map(row => [row.seasonId ?? NO_SEASON, row]))
+  const rows: Row[] = balances ? seasonRows.map(row => {
+    const live = byId.get(row.id)
+    byId.delete(row.id)
+    return { ...row, amount: live?.amount ?? 0, entryCount: live?.entryCount ?? 0, overdue: live?.overdue ?? 0 }
+  }).concat(Array.from(byId.values(), row => ({ ...row, id: row.seasonId ?? NO_SEASON, status: null }))) : [...seasonRows, { id: NO_SEASON, name: 'Ngoài vụ mùa', dueDate: null, status: null, entryCount: null, amount: outside }]
   const current = rows.find(row => row.id === selected)
   const origin = items?.find(item => item.season.id === selected)?.origin
   const shown = current ? [current] : rows.filter(row => row.amount > 0)
@@ -77,16 +91,17 @@ export default function DebtSeasonTotals({ totalOutstanding, revision, onShowEnt
         </div>}
 
         {shown.length > 0 && <div className="mt-3 overflow-x-auto">
-          <table aria-label="Nợ còn phải thu theo vụ" className="agrisage-flat-table w-full sm:min-w-[560px] border-collapse text-left text-sm">
+          <table aria-label="Nợ còn phải thu theo vụ" className="agrisage-flat-table debt-season-table w-full sm:min-w-[560px] border-collapse text-left text-sm">
             <thead><tr className="border-b border-slate-100 text-[13px] font-bold text-slate-900">
               <th scope="col" className="py-2 pr-3">Vụ mùa</th><th scope="col" className="hidden px-3 py-2 sm:table-cell">Hạn trả</th><th scope="col" className="hidden px-3 py-2 text-right sm:table-cell">Số khoản</th>
-              <th scope="col" className="px-3 py-2 text-right">Còn phải thu</th><th scope="col" className="py-2 pl-3 text-right">Tỷ lệ</th>
+              <th scope="col" className="hidden px-3 py-2 text-right md:table-cell">Quá hạn</th><th scope="col" className="px-3 py-2 text-right">Còn phải thu</th><th scope="col" className="py-2 pl-3 text-right">Tỷ lệ</th>
             </tr></thead>
             <tbody className="divide-y divide-slate-50">{shown.map(row => (
               <tr key={row.id}>
                 <td className="py-2.5 pr-3">{onShowEntries ? <button type="button" onClick={() => onShowEntries(row.id)} title="Xem các khoản nợ" className="font-medium text-slate-900 hover:text-emerald-800 hover:underline">{row.name}</button> : <span className="font-medium text-slate-900">{row.name}</span>}{row.status && <StatusBadge label={SEASON_STATUS[row.status]?.label ?? row.status} className={`sm:ml-2 ${SEASON_STATUS[row.status]?.className ?? ''}`} />}</td>
                 <td className="hidden px-3 py-2.5 text-slate-700 sm:table-cell">{row.dueDate ? formatDay(row.dueDate) : 'Theo từng khoản'}</td>
                 <td className="hidden px-3 py-2.5 text-right tabular-nums text-slate-700 sm:table-cell">{row.entryCount ?? '—'}</td>
+                <td className="hidden px-3 text-right tabular-nums md:table-cell">{row.overdue == null ? '—' : formatVnd(row.overdue)}</td>
                 <td className="whitespace-nowrap px-3 py-2.5 text-right font-semibold tabular-nums text-slate-900">{formatVnd(row.amount)}</td>
                 <td className="py-2.5 pl-3 text-right tabular-nums text-slate-500">{totalOutstanding > 0 ? `${(row.amount / totalOutstanding * 100).toLocaleString('vi-VN', { maximumFractionDigits: 1 })}%` : '—'}</td>
               </tr>))}</tbody>

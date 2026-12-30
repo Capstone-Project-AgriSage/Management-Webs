@@ -1,6 +1,6 @@
 import { api, toQuery } from './client'
 import type { Uuid, Paged } from './types'
-import type { DebtReasonCode, RolloverReasonCode } from './debtApi'
+import type { DebtExtensionQuote, DebtReasonCode, RolloverReasonCode } from './debtApi'
 
 // Debt by crop season (FE_GUIDE_FLOW_3 §4.1, §10). Dates are Vietnam days (yyyy-MM-dd); instants are UTC.
 
@@ -69,6 +69,8 @@ export interface CropSeasonUpdateRequest {
   version: number
   /** Owner only. Moves collecting entries that still follow the old due date; `reason` and `reasonCode` are then required. */
   applyNewDueDateToCollectingDebts?: boolean
+  chargeInterest?: boolean
+  review?: DebtExtensionQuote
   reason?: string
   reasonCode?: DebtReasonCode
 }
@@ -95,9 +97,11 @@ export interface LimitSuggestions {
   items: { farmerProfileId: Uuid; fullName: string; phoneNumber: string | null; creditLimit: number; creditStatus: string; paidAmount: number; lastPaidOn: string }[]
 }
 
-export type RolloverSkipReason = 'NOT_FOUND' | 'NOT_IN_SEASON' | 'NOTHING_OWED' | 'DISPUTED' | 'NOT_LATER' | 'NEEDS_OWNER' | 'EXCEEDS_TOTAL_EXTENSION' | 'EXCEEDS_ROLLOVER_EXTENSION'
+export type RolloverSkipReason = 'NOT_FOUND' | 'NOT_IN_SEASON' | 'NOT_SEASON_PLAN' | 'NOTHING_OWED' | 'DISPUTED' | 'NOT_LATER' | 'NEEDS_OWNER' | 'EXCEEDS_TOTAL_EXTENSION' | 'EXCEEDS_ROLLOVER_EXTENSION'
 
 export interface SeasonRolloverRequest {
+  chargeInterest: boolean
+  reviews?: Record<string, DebtExtensionQuote>
   reasonCode: RolloverReasonCode
   note: string
   targetCropSeasonId?: string
@@ -113,14 +117,25 @@ export interface SeasonRolloverResponse {
   targetSeason: { id: Uuid; code: string; name: string }
   newDueDate: string
   dryRun: boolean
-  rolledOver: { entryId: Uuid; entryNumber: string; farmerProfileId: Uuid; oldDueDate: string; newDueDate: string; outstandingAmount: number }[]
+  rolledOver: { entryId: Uuid; entryNumber: string; farmerProfileId: Uuid; oldDueDate: string; newDueDate: string; outstandingAmount: number; review: DebtExtensionQuote; rolloverCount: number }[]
   skipped: { entryId: Uuid; entryNumber: string | null; reason: RolloverSkipReason }[]
 }
 
 export const cropSeasonsApi = {
-  // The server caps pageSize at 100; a store has a handful of seasons a year.
+  async getAllSeasons(): Promise<CropSeason[]> {
+    const items: CropSeason[] = []
+    for (let page = 1; ; page++) {
+      const result = await cropSeasonsApi.getSeasons({ page, pageSize: 100 })
+      items.push(...result.items)
+      if (page >= result.totalPages || items.length >= result.totalCount) return items
+      if (!result.items.length) throw new Error('Chưa tải đủ danh sách vụ mùa')
+    }
+  },
   getSeasons: (params: { status?: string; year?: number; page?: number; pageSize?: number } = {}) =>
     api<Paged<CropSeason>>(`/api/crop-seasons${toQuery(params)}`),
+
+  previewExtension: (id: Uuid, due: string, charge: boolean) =>
+    api<DebtExtensionQuote>(`/api/crop-seasons/${id}/debt/extension-preview${toQuery({ due, charge })}`),
 
   getSeason: (id: Uuid) => api<CropSeason>(`/api/crop-seasons/${id}`),
 

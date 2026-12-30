@@ -192,8 +192,8 @@ export function DebtReports({ embedded = false, revision = 0 }: { embedded?: boo
     const balance = members?.reduce((s,m) => s+m.outstanding,0) ?? g.outstanding
     const late = members?.reduce((s,m) => s+m.overdueAmount,0) ?? g.overdueAmount
     const limit = members?.reduce((s,m) => s+m.creditLimit,0) ?? g.totalCreditLimit
-    const used = members?.reduce((s,m) => s+(credit.get(m.farmerProfileId)?.exposure ?? 0),0) ?? balance
-    const available = members?.reduce((s,m) => s+(credit.get(m.farmerProfileId)?.availableCredit ?? 0),0)
+    const used = members?.reduce((s,m) => s+(m.usedCredit ?? credit.get(m.farmerProfileId)?.exposure ?? 0),0) ?? balance
+    const available = members?.reduce((s,m) => s+(m.availableCredit ?? credit.get(m.farmerProfileId)?.availableCredit ?? 0),0)
     const near = members?.filter(m => {
       const c = credit.get(m.farmerProfileId)
       return c && c.status === 'ACTIVE' && c.creditLimit > 0 && c.exposure >= c.creditLimit * .9
@@ -217,7 +217,11 @@ export function DebtReports({ embedded = false, revision = 0 }: { embedded?: boo
       <div className="flex flex-wrap items-start justify-between gap-3">
         {embedded && <header>
           <h2 className="text-xl font-bold text-slate-900">Báo cáo công nợ</h2>
-          <p className="mt-1 text-sm text-slate-500">Phân tích và theo dõi tình hình công nợ khách hàng</p>
+          <p className="mt-1 text-sm text-slate-500">{report === 'aging' ? 'Dư nợ từng khách theo hạn trả tại ngày ' + formatDay(asOf)
+            : report === 'collections' ? 'Phiếu đã thu từ ' + formatDay(fromDate) + ' đến ' + formatDay(toDate)
+            : report === 'groups' ? 'Hạn mức và dư nợ theo nhóm ngày ' + formatDay(todayVn())
+            : 'Theo vụ phát sinh và vụ đang thu. Vụ đã chốt giữ số liệu tại ngày chốt.'}</p>
+          <p className="mt-1 text-xs text-slate-500">Chọn Đối soát công nợ để xem tiền gốc, lãi trong kỳ, lãi quá hạn và lãi đã thu.</p>
         </header>}
         <FinancialExport kind="debt" fromDate={fromDate} toDate={toDate} compact />
       </div>
@@ -280,11 +284,11 @@ export function DebtReports({ embedded = false, revision = 0 }: { embedded?: boo
           {id:'',label:'Tất cả'},{id:'current',label:'Trong hạn'},{id:'late',label:'Có nợ quá hạn'},
           ...(/^\d$/.test(segment)?[{id:segment,label:AGING_BUCKETS[Number(segment)].label}]:[])
         ]}/>
-        <div className="overflow-x-auto"><table><thead><tr><th>Khách hàng</th>{agingHeaders.slice(3).map(h=><th key={h}>{h}</th>)}{has('DEBT.READ')&&<th>Thao tác</th>}</tr></thead>
+        <div className="overflow-x-auto"><table className="debt-aging-table"><thead><tr><th>Khách hàng</th>{agingHeaders.slice(3).map(h=><th key={h}>{h}</th>)}{has('DEBT.READ')&&<th>Thao tác</th>}</tr></thead>
         <tbody>{pages.paginated.map(r=><tr key={r.farmerProfileId}>
           <td><strong>{r.fullName}</strong><small title={r.farmerProfileId}>{r.farmerProfileId.slice(0,8)} · {r.customerGroup?.name ?? 'Chưa phân nhóm'}</small></td>
-          {AGING_BUCKETS.map((b,i)=><td key={b.key} style={{color:r[b.key] ? i===1?'#a16207':colors[i] : '#94a3b8'}}>{r[b.key]?formatVnd(r[b.key]):'–'}</td>)}
-          <td className={r.total>r.notDue ? red : ''}>{formatVnd(r.total-r.notDue)}</td><td><strong>{formatVnd(r.total)}</strong></td>
+          {AGING_BUCKETS.map((b,i)=><td key={b.key} data-label={b.label} style={{color:r[b.key] ? i===1?'#a16207':colors[i] : '#94a3b8'}}>{r[b.key]?formatVnd(r[b.key]):'–'}</td>)}
+          <td data-label="Tổng quá hạn" className={r.total>r.notDue ? red : ''}>{formatVnd(r.total-r.notDue)}</td><td data-label="Tổng dư nợ"><strong>{formatVnd(r.total)}</strong></td>
           {has('DEBT.READ')&&<td><RowActionsMenu triggerLabel={'Thao tác '+r.fullName} actions={[{label:'Xem chi tiết công nợ', icon:'visibility',onClick:()=>navigate(base+'/debts/'+r.farmerProfileId+'?tab=reports')}]}/></td>}
         </tr>)}</tbody></table></div>
         {!detail.length && <p>Không có dư nợ phù hợp.</p>}

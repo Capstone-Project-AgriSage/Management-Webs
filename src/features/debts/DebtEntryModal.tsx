@@ -4,6 +4,9 @@ import { debtAmountProblem, dueDateProblem, latestDebtDay } from '@/utils/debtLi
 import { describeError } from '@/api/client'
 import PermissionAction from '@/components/auth/PermissionAction'
 import { DueStateBadge, EntryFlags, OriginalDue } from './DebtSeasonBits'
+import ConfirmModal from '@/components/ui/ConfirmModal'
+import ExtensionReview from './ExtensionReview'
+import type { DebtExtensionQuote } from '@/api/debtApi'
 import { RolloverEntryModal } from './RolloverModals'
 import { reducedOf } from './debtFigures'
 import ModalLayout from '@/components/ui/ModalLayout'
@@ -67,6 +70,7 @@ export default function DebtEntryModal({ entryId, onClose, onChanged }: DebtEntr
   const canManage = useCanManage(["DEBT.ADJUST", "DEBT.CANCEL"])
   const [entry, setEntry] = useState<DebtEntry | null>(null)
   const [action, setAction] = useState<Action | null>(null)
+  const [review, setReview] = useState<{ quote: DebtExtensionQuote; values: Record<string, string> } | null>(null)
   const [busy, setBusy] = useState(false)
   const [rollingOver, setRollingOver] = useState(false)
   // The open request from the farmer to extend this debt, if any.
@@ -120,11 +124,15 @@ export default function DebtEntryModal({ entryId, onClose, onChanged }: DebtEntr
         title: 'Đổi hạn trả',
         fields: [
           REASON_CODE_FIELD,
+          { key: 'chargeInterest', label: 'Nếu kéo dài hạn trả', type: 'select', required: true, options: [
+            { value: 'false', label: 'Không tính lãi phần kéo dài' },
+            { value: 'true', label: 'Theo lãi suất đã thỏa thuận' },
+          ], hint: 'Lãi đã phát sinh vẫn giữ nguyên. Đổi sang hạn sớm hơn không áp dụng lựa chọn này.' },
           { key: 'newDueDate', label: 'Hạn trả mới', type: 'date', required: true, min: todayVn(), max: latestDebtDay(), check: dueDateProblem, hint: 'Từ hôm nay đến tối đa 3 năm.' },
           { key: 'reason', label: 'Lý do', type: 'textarea', required: true },
         ],
         submitLabel: 'Đổi hạn',
-        run: (v) => debtApi.changeDueDate(entry.id, v.newDueDate, v.reason.trim(), codeOf(v)),
+        run: (v) => debtApi.changeDueDate(entry.id, v.newDueDate, v.reason.trim(), codeOf(v), review!.quote),
       },
       adjust: {
         title: 'Điều chỉnh giảm nợ',
@@ -169,7 +177,7 @@ export default function DebtEntryModal({ entryId, onClose, onChanged }: DebtEntr
           { key: 'reason', label: 'Lý do', type: 'textarea', required: true },
         ],
         submitLabel: 'Giãn lịch',
-        run: (v) => debtApi.reschedule(entry.id, { months: Number(v.months), chargeInterest: v.chargeInterest === 'true', reason: v.reason.trim(), reasonCode: codeOf(v) }),
+        run: (v) => debtApi.reschedule(entry.id, { review: review!.quote, months: Number(v.months), chargeInterest: v.chargeInterest === 'true', reason: v.reason.trim(), reasonCode: codeOf(v) }),
       },
       rejectExtension: {
         title: 'Từ chối yêu cầu gia hạn',
@@ -198,12 +206,22 @@ export default function DebtEntryModal({ entryId, onClose, onChanged }: DebtEntr
     if (!action || !specs) return
     setBusy(true)
     try {
+      if (entry && !review && (action === 'reschedule' || action === 'changeDueDate')) {
+        const quote = await debtApi.previewExtension(entry.id, {
+          chargeInterest: v.chargeInterest === 'true',
+          ...(action === 'reschedule' ? { months: Number(v.months) } : { newDueDate: v.newDueDate }),
+        })
+        setReview({ quote, values: v })
+        return
+      }
       setEntry(await specs[action].run(v))
+      setReview(null)
       void loadExtension(entryId ?? '')
       showToast('Đã cập nhật khoản nợ', 'success')
       setAction(null)
       onChanged()
     } catch (err) {
+      setReview(null)
       showToast(errorText(err, 'Thao tác thất bại'), 'error')
     } finally {
       setBusy(false)
@@ -286,7 +304,7 @@ export default function DebtEntryModal({ entryId, onClose, onChanged }: DebtEntr
             )}
             {!disputed && entry.outstandingAmount > 0 && canExtend(entry.interest) && (
               <PermissionAction codes={["DEBT.ROLLOVER"]}><button type="button" className={`${btn} border-sky-300 text-sky-800 hover:bg-sky-50`} onClick={() => setRollingOver(true)}>
-                Gia hạn
+                Gia hạn bằng chuyển vụ
               </button></PermissionAction>
             )}
             <PermissionAction codes={["DEBT.DUE_DATE"]}><button type="button" className={`${btn} border-slate-200 hover:bg-slate-50`} onClick={() => setAction('changeDueDate')}>
@@ -366,7 +384,8 @@ export default function DebtEntryModal({ entryId, onClose, onChanged }: DebtEntr
                     <li key={a.id} className="px-3 py-2">
                       <div className="flex justify-between gap-3">
                         <span className="font-medium">
-                          {label(DEBT_ACTION_LABEL, a.actionType)}
+                          {a.actionType === 'CHANGE_DUE_DATE' && a.newDueDate && a.oldDueDate && a.newDueDate > a.oldDueDate
+                            ? 'Gia hạn trả nợ' : label(DEBT_ACTION_LABEL, a.actionType)}
                           {a.adjustmentAmount != null && ` · ${formatVnd(Math.abs(a.adjustmentAmount))}`}
                           {a.newDueDate && ` · ${formatDay(a.oldDueDate)} → ${formatDay(a.newDueDate)}`}
                         </span>
@@ -394,7 +413,7 @@ export default function DebtEntryModal({ entryId, onClose, onChanged }: DebtEntr
                   {entry.transactions.map((t) => (
                     <li key={t.id} className="px-3 py-2 flex justify-between gap-3">
                       <div>
-                        <div className="font-medium">{label(DEBT_TRANSACTION_LABEL, t.transactionType)}{t.status === 'REVERSED' && t.transactionType !== 'REVERSAL' && ' (đã hủy ghi nhận)'}</div>
+                        <div className="font-medium">{label(DEBT_TRANSACTION_LABEL, t.transactionType)}</div>
                         <div className="text-xs text-slate-500">{formatDayTime(t.occurredAt)}{t.note ? ` · ${t.note}` : ''}</div>
                       </div>
                       <div className="text-right tabular-nums">
@@ -443,12 +462,17 @@ export default function DebtEntryModal({ entryId, onClose, onChanged }: DebtEntr
           title={specs[action].title}
           description={specs[action].description}
           fields={specs[action].fields}
-          submitLabel={specs[action].submitLabel}
+          submitLabel={action === 'changeDueDate' || action === 'reschedule' ? 'Xem trước' : specs[action].submitLabel}
           danger={specs[action].danger}
-          onClose={() => setAction(null)}
+          onClose={() => { setAction(null); setReview(null) }}
           onSubmit={submit}
         /></PermissionAction>
       )}
+      {action && specs && review && <ConfirmModal open busy={busy} title={specs[action].title}
+        message={review.values.reason} confirmLabel={specs[action].submitLabel}
+        onClose={() => setReview(null)} onConfirm={() => void submit(review.values)}>
+        <ExtensionReview quote={review.quote} />
+      </ConfirmModal>}
     </DetailModal>
   )
 }

@@ -10,14 +10,14 @@ const base = 'https://debt-workspace.test'
 const dist = path.resolve(process.env.UI_TEST_DIST || 'dist')
 const at = '2026-12-08T03:00:00Z'
 const allCodes = ['DEBT.READ', 'DEBT.READ_DASHBOARD', 'PAYMENTS.READ', 'DEBT_POLICY.READ', 'DEBT_POLICY.MANAGE', 'BANK_PAYMENTS.CONFIRM', 'BANK_PAYMENTS.REJECT', 'CROP_SEASONS.READ', 'CUSTOMERS.READ', 'PAYMENTS.RECEIVE_CASH', 'BANK_PAYMENTS.RECORD', 'DEBT.FOLLOW_UP', 'DEBT.MANUAL', 'DEBT.ROLLOVER', 'AUDIT.READ']
-const labels = ['Tổng quan', 'Sổ nợ', 'Theo dõi', 'Thu nợ']
+const labels = ['Tổng quan', 'Sổ nợ', 'Theo dõi nợ', 'Thu nợ']
 const paged = items => ({ items, page: 1, pageSize: 10, totalCount: items.length, totalPages: 1 })
-const policy = { allowedMonths: [2, 3, 6, 9, 12], cutoffDay: 20, minimumPrincipal: 100000, installmentLimits: null, defaultGraceDays: 7, reminderOffsets: { n2: -7, n4: 7, n5: 30 }, staffRolloverLimit: 1, ownerReviewAfterRollovers: 2, onTimeSeasonsForLimitRaise: 3, maxCreditTermDays: null, maxTotalExtensionDays: 180, maxExtensionDaysPerRollover: null, creditSuspensionWarningDays: null, version: 1, isDefault: false, remindersStartDate: '2026-12-01' }
-const customer = { id: 'account', farmerProfileId: 'farmer', fullName: 'Nguyễn Văn An', phoneNumber: '0901234567', customerGroup: null, currentBalance: 2000000, overdueAmount: 500000, oldestDueDate: '2026-12-01' }
+const policy = { monthlyInterestRate: 1, overdueMonthlyRate: 1.5, defaultFreeMonths: 0, overdueCreditBlockDays: 7, allowedMonths: [2, 3, 6, 9, 12], cutoffDay: 20, minimumPrincipal: 100000, installmentLimits: null, defaultGraceDays: 7, reminderOffsets: { n2: -7, n4: 7, n5: 30 }, staffRolloverLimit: 1, ownerReviewAfterRollovers: 2, onTimeSeasonsForLimitRaise: 3, maxCreditTermDays: null, maxTotalExtensionDays: 180, maxExtensionDaysPerRollover: null, creditSuspensionWarningDays: null, version: 1, isDefault: false, remindersStartDate: '2026-12-01' }
+const customer = { principalOutstanding: 2000000, interestOutstanding: 0, overdueInterestOutstanding: 0, id: 'account', farmerProfileId: 'farmer', fullName: 'Nguyễn Văn An', phoneNumber: '0901234567', customerGroup: null, currentBalance: 2000000, overdueAmount: 500000, oldestDueDate: '2026-12-01' }
 const season = { id: 'dx', code: 'DX-2026', name: 'Đông Xuân 2026–2027' }
 const detailCustomer = { ...customer, id: 'farmer', customerCode: 'KH-001', status: 'ACTIVE', allowCreditPurchase: true, creditLimit: 20000000, reservedCredit: 0, availableCredit: 9795000, paymentTermDays: 30 }
 const entry = { id: 'entry', entryNumber: 'DE-001', farmerProfileId: 'farmer', fullName: customer.fullName, phoneNumber: customer.phoneNumber, sourceType: 'MANUAL', originalAmount: 2000000, totalPaid: 0, outstandingAmount: 2000000, dueDate: '2026-12-01', isOverdue: true, overdueDays: 7, status: 'OPEN', createdAt: at, rolloverCount: 0, originalDueDate: '2026-12-01', originSeason: null, collectionSeason: null, dueState: 'OVERDUE', needsDecision: true }
-const payment = (id, status, context = 'DEBT_REPAYMENT') => ({ id, farmerProfileId: 'farmer', paymentNumber: `PT-${id.toUpperCase()}`, paymentContext: context, paymentMethod: id === 'pending' ? 'BANK_TRANSFER' : 'CASH', status, bankTransactionCode: id === 'pending' ? 'TEST-PENDING' : null, amount: 100000, payerName: customer.fullName, initiatedAt: at, confirmedAt: status === 'PAID' ? at : null, allocations: [], refunds: [] })
+const payment = (id, status, context = 'DEBT_REPAYMENT') => ({ id, farmerProfileId: 'farmer', payerFarmerProfileId: 'farmer', paymentNumber: `PT-${id.toUpperCase()}`, paymentContext: context, paymentMethod: id === 'pending' ? 'BANK_TRANSFER' : 'CASH', status, bankTransactionCode: id === 'pending' ? 'TEST-PENDING' : null, amount: 100000, payerName: customer.fullName, initiatedAt: at, confirmedAt: status === 'PAID' ? at : null, allocations: [], refunds: [] })
 
 async function fixture({ codes = allCodes, role = 'STORE_OWNER', route = '/agent/debts', width = 1440, height = 1000, decisionRows = 1, alerts = [], collectionCount = 1, cashEntries = null, manualReview = false, duePromises = [] } = {}) {
   const context = await browser.newContext({ viewport: { width, height } })
@@ -44,13 +44,26 @@ async function fixture({ codes = allCodes, role = 'STORE_OWNER', route = '/agent
     if (method !== 'GET') state.writes.push({ endpoint, method, body: req.postData() ? req.headers()['content-type']?.includes('application/json') ? req.postDataJSON() : '[multipart]' : null })
     if (endpoint === '/api/files/delivery-proofs') return json({ url: 'https://proof.test/debt.png' })
     if (manualReview && endpoint === '/api/crop-seasons') return json(paged([{ ...season, paymentDueDate: '2027-04-14', status: 'OPEN' }]))
-    if (endpoint === '/api/reports/debt-aging') return json({ rows: [], totals: { total: 26876000, notDue: 20250000, days1To30: 6626000, days31To60: 0, days61To90: 0, over90: 0 } })
+    if (endpoint === '/api/reports/debt-by-season') {
+      const page = Number(query.page || 1)
+      const base = { status: 'OPEN', paymentDueDate: '2027-04-14', collection: { openEntryCount: 0, toCollectAmount: 0 } }
+      const items = page === 1
+        ? Array.from({ length: 100 }, (_, i) => ({ ...base, season: { id: 'other-' + i, name: 'Vụ ' + i } }))
+        : [{ ...base, season, collection: { openEntryCount: 4, toCollectAmount: 16395000 } }]
+      return json({ items, page, pageSize: 100, totalCount: 101, totalPages: 2 })
+    }
+    if (endpoint === '/api/debt-accounts/promises') {
+      const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date())
+      const lastFollowUp = { channel: 'PHONE_CALL', outcome: 'PROMISED', contactedAt: at, promisedDate: today, promiseStatus: 'WAITING', byName: 'Nhân viên bán hàng' }
+      return json({ items: [{ ...customer, currentBalance: 4000000, lastFollowUp }], currentBalance: 4000000, totalCount: 1, overdueAmount: customer.overdueAmount })
+    }
+    if (endpoint === '/api/reports/debt-aging') return json({ rows: [{ ...customer, total: 26876000, notDue: 20250000, days1To30: 6626000, days31To60: 0, days61To90: 0, over90: 0 }], totals: { total: 26876000, notDue: 20250000, days1To30: 6626000, days31To60: 0, days61To90: 0, over90: 0 } })
     if (endpoint === '/api/reports/debt-collections') return json({ rows: [], totals: { collectedAmount: 300000, paymentCount: 2 } })
     if (endpoint === '/api/reports/debt-by-customer-group') return json({ rows: [] })
     if (endpoint === '/api/auth/me') return json({ id: 'staff', fullName: 'Kiểm thử công nợ', role, status: 'ACTIVE' })
     if (endpoint === '/api/me/permissions') return json({ permissions: codes })
     if (endpoint.endsWith('/unread-count')) return json({ count: 0 })
-    if (endpoint === '/api/debt-entries/dashboard') return json({ totalOutstandingDebt: 26876000, totalOverdueDebt: 6626000, collectedToday: 100000, collectedThisMonth: 300000, customersWithDebt: 12, customersWithOverdueDebt: 3, topDebtors: [], recentDebtPayments: [], overdueDebts: [], currentSeason: season, currentSeasonOutstanding: 16395000, dueSoonAmount: 4205000, needsDecisionCount: Math.max(2, decisionRows), needsDecision: Array.from({ length: decisionRows }, (_, index) => ({ ...entry, id: index ? `entry-${index}` : entry.id, entryNumber: index ? `DE-00${index + 1}` : entry.entryNumber })), creditLimitAlertCount: alerts.length, creditLimitAlerts: alerts, followUp: { duePromises } })
+    if (endpoint === '/api/debt-entries/dashboard') return json({ totalOutstandingDebt: 26876000, totalOverdueDebt: 6626000, collectedToday: 100000, collectedThisMonth: 300000, customersWithDebt: 12, customersWithOverdueDebt: 3, topDebtors: [], recentDebtPayments: [], overdueDebts: [], currentSeason: season, currentSeasonOutstanding: 16395000, seasonBalances: [{ seasonId: season.id, name: season.name, amount: 16395000, entryCount: 4, overdue: 6626000, dueDate: '2027-04-14' }, { seasonId: null, name: 'Ngoài vụ mùa', amount: 10481000, entryCount: 8, overdue: 0, dueDate: null }], dueSoonAmount: 4205000, needsDecisionCount: Math.max(2, decisionRows), needsDecision: Array.from({ length: decisionRows }, (_, index) => ({ ...entry, id: index ? `entry-${index}` : entry.id, entryNumber: index ? `DE-00${index + 1}` : entry.entryNumber })), creditLimitAlertCount: alerts.length, creditLimitAlerts: alerts, followUp: { duePromises } })
     if (endpoint === '/api/debt/extension-requests') return json(query.debtentryid ? [] : [{
       id: 'request', debtEntryId: entry.id, entryNumber: entry.entryNumber, farmerProfileId: 'farmer', farmerName: customer.fullName,
       reasonCode: 'MAT_MUA', note: 'Xin gia hạn đến cuối vụ', status: 'PENDING', requestedAt: at, dueDate: entry.dueDate, outstandingAmount: entry.outstandingAmount,
@@ -66,7 +79,7 @@ async function fixture({ codes = allCodes, role = 'STORE_OWNER', route = '/agent
     if (endpoint === '/api/debt-entries/summary') return json({ count: 1, originalAmount: 2000000, outstandingAmount: 2000000, totalPaid: 0, reducedAmount: 0, overdueAmount: query.duefrom || query.duestate ? 0 : 2000000 })
     if (endpoint === '/api/debt-accounts') return json(paged([customer]))
     if (endpoint === '/api/customers/farmer') return json(detailCustomer)
-    if (endpoint === '/api/customers/farmer/debt') return json({ id: 'account', farmerProfileId: 'farmer', currentBalance: 10205000, overdueAmount: 0, openEntryCount: 2, oldestDueDate: '2027-04-14', lastTransactionAt: at, groups: [
+    if (endpoint === '/api/customers/farmer/debt') return json({ version: 1, id: 'account', farmerProfileId: 'farmer', currentBalance: 10205000, overdueAmount: 0, openEntryCount: 2, oldestDueDate: '2027-04-14', lastTransactionAt: at, groups: [
       { collectionSeason: season, dueDate: '2027-04-14', outstandingAmount: 6000000, entryCount: 1, dueState: 'NOT_DUE' },
       { collectionSeason: null, dueDate: '2027-05-01', outstandingAmount: 4205000, entryCount: 1, dueState: 'NOT_DUE' },
     ] })
@@ -75,13 +88,18 @@ async function fixture({ codes = allCodes, role = 'STORE_OWNER', route = '/agent
       const items = Array.from({ length: collectionCount }, (_, i) => ({ ...entry, id: `entry-${i}`, entryNumber: `DE-${String(i).padStart(3, '0')}` }))
       return json({ items: items.slice((number - 1) * size, number * size), page: number, pageSize: size, totalCount: collectionCount, totalPages: Math.ceil(collectionCount / size) })
     }
-    if (endpoint === '/api/debt-entries') return json(paged(query.rolledoveronly === 'true' ? [{ ...entry, rolloverCount: 2, isRolledOver: true, originalDueDate: '2026-12-01', dueDate: '2027-04-14', collectionSeason: season }] : [{ ...entry, originSeason: season, collectionSeason: season }]))
+    if (endpoint === '/api/debt-entries') return json(paged(query.extendedonly === 'true' ? [{ ...entry, rolloverCount: 2, isRolledOver: true, originalDueDate: '2026-12-01', dueDate: '2027-04-14', collectionSeason: season }] : [{ ...entry, originSeason: season, collectionSeason: season }]))
     if (endpoint === '/api/debt-entries/entry') return json({ ...entry, customer: detailCustomer, order: null, actions: [{ id: 'action', actionType: 'ROLLOVER', oldDueDate: '2026-12-01', newDueDate: '2027-04-14', reasonCode: 'MAT_MUA', reason: 'Gia hạn sau vụ mất mùa', actorName: 'Chủ cửa hàng', createdAt: at }], transactions: [], payments: [] })
     if (endpoint === '/api/audit-logs') return json(paged([{ id: 'policy-change', action: 'DEBT_POLICY_CHANGED', entityType: 'STORE_DEBT_POLICY', actorName: 'Chủ cửa hàng', occurredAt: at, reason: 'Cập nhật chính sách', oldValues: { maxExtensionDaysPerRollover: null }, newValues: { maxExtensionDaysPerRollover: 15 } }]))
     if (endpoint === '/api/debt-policy') {
       if (method === 'PUT' && state.conflictNext) { state.conflictNext = false; state.policy.version++; return json({ detail: 'The debt policy changed. Reload it before saving.' }, 409) }
       if (method === 'PUT') state.policy = { ...state.policy, ...req.postDataJSON(), version: state.policy.version + 1 }
       return json(state.policy)
+    }
+    if (endpoint === '/api/customers/farmer/debt/allocation-preview') {
+      const amount = Number(query.amount)
+      return json({ accountVersion: 1, principalBefore: 10205000, interestBefore: 0, overdueInterestBefore: 0, toOverdueInterest: 0,
+        toPrincipal: amount, toInterest: 0, amount, allocations: [{ debtEntryId: entry.id, entryNumber: entry.entryNumber, dueDate: entry.dueDate, outstandingAmount: entry.outstandingAmount, allocatedAmount: amount }], unallocatedAmount: 0 })
     }
     if (endpoint === '/api/payments/summary') {
       const matches = state.payments.filter(p => (!query.status || p.status === query.status) && p.paymentContext === query.paymentcontext
@@ -104,6 +122,7 @@ async function fixture({ codes = allCodes, role = 'STORE_OWNER', route = '/agent
 const tab = (page, name) => page.getByRole('tablist', { name: 'Xem công nợ' }).getByRole('tab', { name, exact: true })
 const assertClean = state => { assert.deepEqual(state.errors, []); assert.deepEqual(state.forbidden, []) }
 try {
+  if (!process.env.UI_CASH_ONLY) {
   // A manual debt is reviewed before any upload/post; opening debt needs evidence.
   for (const width of [1440, 390]) {
     const f = await fixture({ route: '/agent/debts/farmer', width, height: 720, manualReview: true })
@@ -171,7 +190,6 @@ try {
     assertClean(f.state)
     await f.context.close()
   }
-  if (!process.env.UI_CASH_ONLY) {
   {
     const f = await fixture({ duePromises: [{ farmerProfileId: 'farmer', fullName: customer.fullName, phoneNumber: customer.phoneNumber, promisedDate: '2026-12-23', promisedAmount: 1000000, currentBalance: 10205000 }] })
     await f.page.getByRole('heading', { name: 'Khách đến hẹn cần theo dõi (1)', exact: true }).waitFor()
@@ -180,18 +198,20 @@ try {
   }
   if (process.env.UI_MANUAL_REVIEW_ONLY) { console.log('Manual debt review, evidence, interest, responsive UI and reminder checks passed'); process.exitCode = 0 }
   else {
-  const { page, context, state } = await fixture()
+  const { page, context, state } = await fixture({ codes: [...allCodes, 'REPORTS.READ'] })
   const tabs = page.getByRole('tablist', { name: 'Xem công nợ' })
   await tabs.waitFor()
-  assert.deepEqual(await tabs.getByRole('tab').allTextContents(), labels)
+  assert.deepEqual(await tabs.getByRole('tab').allTextContents(), [...labels, 'Báo cáo'])
   assert.equal(await tab(page, 'Tổng quan').getAttribute('aria-selected'), 'true')
   await page.getByRole('region', { name: 'Cần quyết định' }).getByText(customer.fullName).waitFor()
   assert.equal(state.requests.some(r => r.endpoint === '/api/debt-policy'), false, 'Load policy only when opened')
   assert.equal(await page.getByRole('link', { name: 'Chính sách công nợ', exact: true }).count(), 0, 'Remove standalone sidebar item')
 
-  const seasonSummary = page.getByRole('region', { name: 'Tình hình công nợ theo vụ', exact: true })
-  await seasonSummary.getByText('Đông Xuân 2026–2027', { exact: true }).waitFor()
+  const seasonSummary = page.getByRole('region', { name: 'Tổng nợ theo vụ mùa', exact: true })
+  await seasonSummary.getByText('Đông Xuân 2026–2027', { exact: true }).last().waitFor()
   assert.match(await seasonSummary.innerText(), /16\.395\.000 đ/)
+  assert.ok(state.requests.some(r => r.endpoint === '/api/reports/debt-by-season' && r.query.page === '2'), 'Include the 101st season')
+  assert.match(await seasonSummary.innerText(), /10\.481\.000 đ/)
   const totals = page.getByRole('region', { name: 'Tổng hợp công nợ', exact: true })
   assert.match(await totals.innerText(), /26\.876\.000 đ/)
   if (process.env.UI_SCREENSHOT_DIR) {
@@ -203,22 +223,25 @@ try {
   assert.equal(await tab(page, 'Sổ nợ').getAttribute('aria-selected'), 'true')
   assert.equal(state.requests.filter(r => r.endpoint === '/api/debt-entries' && r.query.status !== 'DISPUTED').at(-1).query.needsdecision, 'true')
   const advanced = page.locator('#debt-more')
-  assert.equal(await advanced.isVisible(), true)
-  await page.getByRole('button', { name: 'Thu gọn (1)' }).click()
+  assert.equal(await page.getByRole('button', { name: /^Cần quyết định/ }).getAttribute('aria-pressed'), 'true')
   assert.equal(await advanced.isVisible(), false)
-  await page.getByRole('button', { name: 'Lọc thêm (1)' }).click()
+  await page.getByRole('button', { name: 'Lọc thêm', exact: true }).click()
+  assert.equal(await advanced.isVisible(), true)
+  await page.getByRole('button', { name: 'Thu gọn', exact: true }).click()
+  assert.equal(await advanced.isVisible(), false)
+  await page.getByRole('button', { name: 'Lọc thêm' }).click()
   await page.getByRole('button', { name: 'Xóa lọc', exact: true }).click()
   assert.equal(await advanced.isVisible(), false)
   await page.getByRole('button', { name: 'Lọc thêm', exact: true }).waitFor()
   const lastEntries = () => state.requests.filter(r => r.endpoint === '/api/debt-entries').at(-1).query
-  const owed = page.getByRole('combobox', { name: 'Còn nợ', exact: true })
+  const owed = page.getByRole('combobox', { name: 'Trạng thái', exact: true })
   assert.equal(await owed.inputValue(), 'owed', 'The debt list opens on debts still owed')
   await page.waitForTimeout(300)
   assert.equal(lastEntries().hasoutstanding, 'true')
   await page.getByRole('button', { name: 'Lọc thêm', exact: true }).click()
-  await page.getByRole('combobox', { name: 'Trạng thái khoản nợ' }).selectOption('PAID')
+  await owed.selectOption('PAID')
   await page.waitForTimeout(300)
-  assert.equal(await owed.inputValue(), 'all', 'Paid debts are not hidden by the default')
+  assert.equal(await owed.inputValue(), 'PAID', 'Paid debts are not hidden by the default')
   assert.equal(lastEntries().status, 'PAID')
   assert.equal(lastEntries().hasoutstanding, undefined)
   await page.getByRole('button', { name: 'Xóa lọc', exact: true }).click()
@@ -230,10 +253,10 @@ try {
     else await page.getByRole('table').getByText(entry.entryNumber).waitFor()
     if (process.env.UI_SCREENSHOT_DIR) await page.screenshot({ path: `${process.env.UI_SCREENSHOT_DIR}/debt-entries-${width}.png` })
   }
-  await page.getByRole('group', { name: 'Tìm kiếm và bộ lọc' }).getByRole('combobox', { name: 'Xem sổ nợ' }).selectOption('accounts')
+  await page.getByRole('button', { name: 'Khách hàng', exact: true }).click()
   await page.getByRole('table').getByText(customer.fullName).waitFor()
   assert.equal(await page.getByRole('region', { name: 'Cần quyết định' }).count(), 0)
-  console.log('PASS four-tab order, overview, decisions shortcut and customer accounts')
+  console.log('PASS five-tab order, overview, decisions shortcut and customer accounts')
 
   const checkCards = async title => {
     const cards = page.getByRole('region', { name: title, exact: true })
@@ -246,7 +269,7 @@ try {
   const capture = async name => {
     if (process.env.UI_SCREENSHOT_DIR) await page.screenshot({ animations: 'disabled', path: `${process.env.UI_SCREENSHOT_DIR}/debt-${name}.png` })
   }
-  await tab(page, 'Theo dõi').click()
+  await tab(page, 'Theo dõi nợ').click()
   await page.getByRole('button', { name: 'Thao tác DE-001' }).waitFor()
   await page.getByRole('group', { name: 'Tìm kiếm và bộ lọc' }).getByRole('combobox', { name: 'Việc cần theo dõi' }).selectOption('extension')
   await page.getByText('Xin gia hạn đến cuối vụ').waitFor()
@@ -278,6 +301,14 @@ try {
   await tab(page, 'Thu nợ').click()
   await page.getByRole('button', { name: 'Thao tác thanh toán PT-PENDING' }).waitFor()
   await checkCards('Tổng hợp chuyển khoản chờ duyệt')
+  await page.getByRole('button', { name: '+ Thu nợ', exact: true }).click()
+  const picker = page.getByRole('dialog', { name: 'Thu nợ', exact: true })
+  await picker.getByRole('searchbox').fill(customer.phoneNumber)
+  await picker.getByRole('button', { name: 'Tiền mặt', exact: true }).waitFor()
+  assert.equal(state.requests.filter(r => r.endpoint === '/api/debt-accounts').at(-1).query.search, customer.phoneNumber)
+  await picker.getByText(/Trong đó quá hạn 500.000/).waitFor()
+  await picker.getByRole('group', { name: /Nguyễn Văn An 0901234567/ }).waitFor()
+  await picker.getByRole('button', { name: 'Đóng', exact: true }).click()
   await capture('transfers')
   assert.equal(await page.getByText('Xem dữ liệu mẫu').count(), 0, 'No sample receipts beside real ones')
   console.log('PASS review queues, due dates, customer promises across pages and no sample transfers')
@@ -309,9 +340,14 @@ try {
   await page.getByRole('button', { name: 'Cấu hình công nợ', exact: true }).click()
   await page.getByRole('dialog', { name: 'Cấu hình công nợ', exact: true }).waitFor()
   assert.equal(new URL(page.url()).searchParams.get('tab'), new URL(policyBackgroundUrl).searchParams.get('tab'))
+  const tabInPolicy = name => page.getByRole('dialog', { name: 'Cấu hình công nợ', exact: true }).getByRole('tab', { name, exact: true }).click()
   const grace = page.getByLabel('Ân hạn sau thu hoạch', { exact: true })
   await grace.fill('12')
+  await tabInPolicy('Nhắc nợ và quá hạn')
+  await tabInPolicy('Chính sách trả nợ')
+  assert.equal(await grace.inputValue(), '12', 'Preserve unsaved policy across tabs')
   await page.getByRole('dialog', { name: 'Cấu hình công nợ', exact: true }).getByRole('button', { name: 'Đóng', exact: true }).click()
+  await page.getByRole('button', { name: 'Bỏ thay đổi', exact: true }).click()
   await page.getByRole('dialog', { name: 'Cấu hình công nợ', exact: true }).waitFor({ state: 'hidden' })
   await tab(page, 'Sổ nợ').click()
   await page.getByRole('button', { name: 'Cấu hình công nợ', exact: true }).click()
@@ -320,15 +356,15 @@ try {
   await page.getByRole('dialog', { name: 'Cấu hình công nợ', exact: true }).waitFor({ state: 'hidden' })
   assert.equal(await tab(page, 'Sổ nợ').getAttribute('aria-selected'), 'true')
   await page.getByRole('button', { name: 'Cấu hình công nợ', exact: true }).click()
-  assert.equal(await grace.inputValue(), '12', 'Preserve unsaved policy across tabs')
+  assert.equal(await grace.inputValue(), '7', 'Confirmed discard restores the saved policy')
   await grace.fill('-1')
   const beforeInvalid = state.writes.length
-  await page.getByRole('button', { name: 'Lưu thay đổi', exact: true }).click()
+  await page.getByRole('button', { name: 'Lưu cấu hình', exact: true }).click()
   await page.getByText('Số ngày nguyên từ 0 đến 365.', { exact: true }).waitFor()
   assert.equal(state.writes.length, beforeInvalid)
   await grace.fill('12')
   await page.locator('#policy-reason').fill('Cập nhật kỳ hạn')
-  await page.getByRole('button', { name: 'Lưu thay đổi', exact: true }).click()
+  await page.getByRole('button', { name: 'Lưu cấu hình', exact: true }).click()
   await page.getByText('Đã lưu chính sách công nợ', { exact: true }).waitFor()
   assert.equal(state.policy.defaultGraceDays, 12)
   assert.deepEqual(state.policy.allowedMonths, [2, 3, 6, 9, 12])
@@ -337,30 +373,35 @@ try {
   assert.equal(state.writes.at(-1).body.version, 1)
   const extension = page.getByLabel('Số ngày gia hạn tối đa mỗi lần', { exact: true })
   const creditWarning = page.getByLabel('Cảnh báo tạm ngừng mua chịu sau', { exact: true })
+  await tabInPolicy('Gia hạn')
+  await page.locator('#policy-panel-extensions summary').click()
   await extension.fill('0')
-  await page.getByRole('button', { name: 'Lưu thay đổi', exact: true }).click()
+  await page.getByRole('button', { name: 'Lưu cấu hình', exact: true }).click()
   await page.getByText('Để trống để không áp dụng, hoặc nhập từ 1 đến 1095 ngày.', { exact: true }).waitFor()
   await extension.fill('15')
-  await page.locator('summary').filter({ hasText: 'Nhắc nợ và xử lý quá hạn' }).click()
+  await tabInPolicy('Nhắc nợ và quá hạn')
+  await page.locator('#policy-panel-reminders summary').click()
   await creditWarning.fill('366')
-  await page.locator('summary').filter({ hasText: 'Nhắc nợ và xử lý quá hạn' }).click()
-  await page.getByRole('button', { name: 'Lưu thay đổi', exact: true }).click()
+  await tabInPolicy('Gia hạn')
+  await page.getByRole('button', { name: 'Lưu cấu hình', exact: true }).click()
   await page.getByText('Để trống để không áp dụng, hoặc nhập từ 1 đến 365 ngày.', { exact: true }).waitFor()
   await page.locator('#policy-reason').fill('Cập nhật cảnh báo')
   await creditWarning.fill('15')
-  await page.getByRole('button', { name: 'Lưu thay đổi', exact: true }).click()
-  await page.waitForFunction(() => [...document.querySelectorAll('button')].some(b => b.textContent === 'Lưu thay đổi' && b.disabled))
-  await page.waitForFunction(() => document.querySelector('#policy-reason').value === '')
+  await page.getByRole('button', { name: 'Lưu cấu hình', exact: true }).click()
+  await page.getByRole('button', { name: 'Lưu cấu hình', exact: true }).waitFor({ state: 'hidden' })
+  assert.equal(await page.locator('#policy-reason').count(), 0)
   assert.equal(state.policy.maxExtensionDaysPerRollover, 15)
   assert.equal(state.policy.creditSuspensionWarningDays, 15)
-  assert.equal(await page.getByText('15 ngày quá hạn', { exact: true }).count(), 1)
+  await tabInPolicy('Nhắc nợ và quá hạn')
+  assert.equal(await page.getByText('Chuyển chủ cửa hàng xử lý sau 15 ngày quá hạn.', { exact: true }).count(), 1)
+  await tabInPolicy('Gia hạn')
   await extension.fill('20')
-  await page.getByRole('button', { name: 'Hoàn tác', exact: true }).click()
+  await page.getByRole('button', { name: 'Hủy thay đổi', exact: true }).click()
   assert.equal(await extension.inputValue(), '15')
   state.conflictNext = true
   await extension.fill('25')
   await page.locator('#policy-reason').fill('Kiểm tra xung đột phiên bản')
-  await page.getByRole('button', { name: 'Lưu thay đổi', exact: true }).click()
+  await page.getByRole('button', { name: 'Lưu cấu hình', exact: true }).click()
   await page.getByText('Chính sách vừa được người khác sửa. Đã tải lại bản mới, hãy kiểm tra rồi lưu lại.', { exact: true }).waitFor()
   await page.waitForFunction(() => document.querySelector('#policy-maxExtensionDaysPerRollover').value === '15')
   await page.getByRole('button', { name: 'Lịch sử thay đổi cấu hình', exact: true }).click()
@@ -392,9 +433,10 @@ try {
     await f.page.getByLabel('Ân hạn sau thu hoạch', { exact: true }).waitFor()
     assert.equal(new URL(f.page.url()).pathname, role === 'SALES_STAFF' ? '/sales/debts' : '/agent/debts')
     assert.equal(new URL(f.page.url()).searchParams.get('tab'), 'policy')
-    assert.equal(await f.page.getByRole('tab').count(), 0)
+    assert.equal(await f.page.getByRole('tablist', { name: 'Xem công nợ' }).count(), 0)
+    assert.equal(await f.page.getByRole('tab').count(), 4)
     assert.equal(await f.page.getByLabel('Ân hạn sau thu hoạch', { exact: true }).isDisabled(), true)
-    assert.equal(await f.page.getByRole('button', { name: 'Lưu thay đổi', exact: true }).count(), 0)
+    assert.equal(await f.page.getByRole('button', { name: 'Lưu cấu hình', exact: true }).count(), 0)
     assert.ok(!f.state.requests.some(r => r.endpoint.startsWith('/api/debt-entries') || r.endpoint === '/api/debt-accounts' || r.endpoint === '/api/payments'))
     assert.equal(await f.page.getByRole('link', { name: 'Công nợ', exact: true }).count(), 1)
     assertClean(f.state)
@@ -424,24 +466,25 @@ try {
   console.log('PASS independent debt/payment/policy tab permissions and denied workspace access')
 
   const reports = await fixture({ route: '/agent/debts/reports', codes: [...allCodes, 'REPORTS.READ'] })
-  await reports.page.getByRole('heading', { name: 'Tuổi nợ', exact: true }).waitFor()
+  const ageTitle = reports.page.getByText('Cơ cấu dư nợ theo tuổi nợ', { exact: true })
+  await ageTitle.waitFor()
   assert.equal(new URL(reports.page.url()).pathname, '/agent/debts')
-  assert.equal(await tab(reports.page, 'Tổng quan').getAttribute('aria-selected'), 'true')
-  const reportToggle = reports.page.getByRole('button', { name: /Báo cáo công nợ/ })
-  await reportToggle.click()
-  await reports.page.getByRole('heading', { name: 'Tuổi nợ', exact: true }).waitFor({ state: 'hidden' })
-  await reportToggle.click()
-  await reports.page.getByRole('heading', { name: 'Thu hồi nợ', exact: true }).waitFor()
+  assert.equal(await tab(reports.page, 'Báo cáo').getAttribute('aria-selected'), 'true')
+  const reportChoice = reports.page.getByRole('group', { name: 'Chọn báo cáo công nợ' })
+  await reportChoice.getByRole('button', { name: 'Thu hồi nợ' }).click()
+  await ageTitle.waitFor({ state: 'hidden' })
+  await reports.page.getByText('Biến động thu hồi nợ', { exact: true }).waitFor()
+  await reportChoice.getByRole('button', { name: 'Tuổi nợ' }).click()
   await reports.page.getByText('6.626.000 đ', { exact: true }).last().waitFor()
-  // Wait for the aging chart to finish growing before capturing the report.
-  await reports.page.waitForFunction(() => document.querySelector('#debt-reports svg .recharts-rectangle')?.getBBox().height > 170)
+  assert.match(await reports.page.locator('.dr-ring').evaluate(el => getComputedStyle(el).backgroundImage), /conic-gradient/)
   if (process.env.UI_SCREENSHOT_DIR) await reports.page.screenshot({ animations: 'disabled', path: `${process.env.UI_SCREENSHOT_DIR}/debt-integrated.png` })
+  await tab(reports.page, 'Tổng quan').click()
   await reports.page.getByRole('button', { name: /yêu cầu gia hạn chờ duyệt/ }).click()
   await reports.page.getByText('Xin gia hạn đến cuối vụ').waitFor()
-  assert.equal(await tab(reports.page, 'Theo dõi').getAttribute('aria-selected'), 'true')
+  assert.equal(await tab(reports.page, 'Theo dõi nợ').getAttribute('aria-selected'), 'true')
   assertClean(reports.state)
   await reports.context.close()
-  console.log('PASS legacy report URL opens the expandable overview report')
+  console.log('PASS legacy report URL opens the report tab with switchable reports')
 
   const detail = await fixture({ route: '/agent/debts?tab=accounts' })
   const p = detail.page
@@ -466,7 +509,7 @@ try {
   assert.equal(customerPaymentQuery.paymentcontext, 'DEBT_REPAYMENT')
   await customerDialog.getByRole('tab', { name: 'Lịch sử gia hạn', exact: true }).click()
   await customerDialog.getByText('Đã gia hạn 2 lần', { exact: false }).waitFor()
-  assert.equal(detail.state.requests.filter(r => r.endpoint === '/api/debt-entries').at(-1).query.rolledoveronly, 'true')
+  assert.equal(detail.state.requests.filter(r => r.endpoint === '/api/debt-entries').at(-1).query.extendedonly, 'true')
   await customerDialog.getByRole('button', { name: `Thao tác khoản nợ ${entry.entryNumber}`, exact: true }).click()
   await p.getByRole('menuitem', { name: 'Xem chi tiết và xử lý', exact: true }).click()
   await p.getByText('Gia hạn sau vụ mất mùa', { exact: true }).waitFor()
@@ -490,10 +533,10 @@ try {
   const decisions = warning.page.getByRole('region', { name: 'Cần quyết định', exact: true })
   const limits = warning.page.getByRole('region', { name: 'Khách sắp hết hạn mức', exact: true })
   await decisions.getByRole('listitem').nth(3).waitFor()
-  await limits.getByText('Chưa có khách nào gần hết hạn mức.', { exact: true }).waitFor()
-  const left = await decisions.boundingBox(), right = await limits.boundingBox()
-  assert.ok(left.height <= 322 && right.height <= 322, 'Both dashboard panels stay compact')
-  assert.ok(Math.abs(left.height - right.height) <= 1, 'Desktop panels align in height')
+  assert.equal(await limits.count(), 0, 'No alert panel for customers below the threshold')
+  const left = await decisions.boundingBox(), parent = await warning.page.locator('.debt-alert-panels').boundingBox()
+  assert.ok(left.height <= 322, 'Dashboard panel stays compact')
+  assert.ok(Math.abs(left.width - parent.width) <= 1, 'Decisions fill the space without an empty credit-limit panel')
   const scroll = await decisions.getByRole('list', { name: 'Khoản nợ cần quyết định' }).evaluate(el => ({ height: el.clientHeight, scroll: el.scrollHeight }))
   assert.ok(scroll.scroll > scroll.height, 'Long decision lists scroll within the card')
   await decisions.getByRole('list', { name: 'Khoản nợ cần quyết định' }).evaluate(el => { el.scrollTop = el.scrollHeight })
@@ -516,6 +559,31 @@ try {
   await credit.context.close()
   console.log('PASS compact decision layout, independent empty-state height, mobile panels and credit-limit progress/actions')
   }
+  }
+  if (!process.env.UI_MANUAL_REVIEW_ONLY) {
+  for (const failPage of [1, 2, 'duplicate', 'missing']) {
+    const f = await fixture({ route: '/agent/debts/farmer' })
+    let fail = true
+    await f.context.route('**/api/payments?**', async route => {
+      const params = new URL(route.request().url()).searchParams
+      const q = Object.fromEntries([...params].map(([k,v]) => [k.toLowerCase(),v]))
+      if (q.status !== 'PENDING') return route.fallback()
+      if (fail && Number(q.page || 1) === failPage) return route.fulfill({ status: 503, json: { detail: 'Unavailable' } })
+      const page = Number(q.page || 1)
+      return route.fulfill({ json: { items: [{ ...payment('pending', 'PENDING'), id: fail && failPage === 'duplicate' ? 'duplicate' : 'pending-' + page }], page, pageSize: 1, totalCount: fail && failPage === 'missing' ? 3 : 2, totalPages: 2 } })
+    })
+    await f.page.reload()
+    const retry = f.page.getByRole('alert').filter({ hasText: 'Chưa xác minh được phiếu chờ' })
+    await retry.waitFor()
+    const bank = f.page.getByRole('button', { name: 'Ghi nhận chuyển khoản', exact: true })
+    assert.ok(await bank.isDisabled())
+    fail = false
+    await retry.getByRole('button', { name: 'Thử lại' }).click()
+    await f.page.getByText('2 phiếu chuyển khoản chờ xác nhận').waitFor()
+    assert.ok(await bank.isEnabled())
+    await f.context.close()
+  }
+  console.log('PASS pending transfer page failure, missing or duplicate rows block recording until successful retry')
   const cash = await fixture({ route: '/agent/debts/farmer', collectionCount: 101 })
   let previewMode = 'hold', releasePreview
   let previewStarted
@@ -528,7 +596,7 @@ try {
     const amount = Number(params.get('amount')), ids = params.getAll('entryIds'), parts = params.getAll('parts').map(Number)
     const allocations = ids.length ? ids.map((id, i) => ({ debtEntryId: previewMode === 'wrongIds' ? `wrong-${i}` : id, entryNumber: id, dueDate: entry.dueDate, outstandingAmount: 2000000, allocatedAmount: parts[i] }))
       : [{ debtEntryId: 'entry-0', entryNumber: 'DE-000', dueDate: entry.dueDate, outstandingAmount: 2000000, allocatedAmount: amount }]
-    return route.fulfill({ json: { amount, allocations, unallocatedAmount: previewMode === 'mismatch' ? 1 : 0 } })
+    return route.fulfill({ json: { accountVersion: 1, principalBefore: 10205000, interestBefore: 0, overdueInterestBefore: 0, toOverdueInterest: 0, toPrincipal: previewMode === 'splitError' ? amount - 1 : amount, toInterest: 0, amount, allocations, unallocatedAmount: previewMode === 'mismatch' ? 1 : 0 } })
   })
   await cash.page.getByRole('button', { name: 'Thu tiền mặt', exact: true }).click()
   const modal = cash.page.getByRole('dialog'), confirm = modal.getByRole('button', { name: /^Thu [\d.]+ đ$/ })
@@ -545,6 +613,12 @@ try {
   await mismatchResponse
   await modal.getByRole('button', { name: 'Thử lại', exact: true }).waitFor()
   assert.equal(await confirm.isEnabled(), false, 'Unallocated money cannot be submitted')
+  previewMode = 'splitError'
+  const splitResponse = cash.page.waitForResponse(response => response.url().includes('/allocation-preview?'))
+  await modal.getByRole('button', { name: 'Thử lại', exact: true }).click()
+  await splitResponse
+  await modal.getByRole('button', { name: 'Thử lại', exact: true }).waitFor()
+  assert.equal(await confirm.isEnabled(), false, 'A one-dong gap in the interest/principal split must block submission')
   previewMode = 'ok'
   await modal.getByRole('button', { name: 'Thử lại', exact: true }).click()
   await confirm.waitFor()
@@ -581,7 +655,7 @@ try {
         const allocatedAmount = Math.min(left, e.outstandingAmount); left -= allocatedAmount
         return allocatedAmount ? [{ debtEntryId: e.id, entryNumber: e.entryNumber, dueDate: e.dueDate, outstandingAmount: e.outstandingAmount, allocatedAmount }] : []
       })
-      await route.fulfill({ json: { amount, allocations, unallocatedAmount: left } })
+      await route.fulfill({ json: { accountVersion: 1, principalBefore: 9855000, interestBefore: 300000, overdueInterestBefore: 50000, toOverdueInterest: Math.min(Math.max(amount - 300000, 0), 50000), toInterest: Math.min(amount, 350000), toPrincipal: Math.max(amount - 350000, 0), amount, allocations, unallocatedAmount: left } })
     })
     await f.context.route('**/prepay-preview?**', route => route.fulfill({ json: { toPrincipal: 100000, toInterest: 0, remainingPrincipal: 6250000, remainingInterest: 0, remainingTotal: 6250000, upcomingInterestAfter: 0, interestSaved: 0 } }))
     await f.page.getByRole('button', { name: 'Thu tiền mặt', exact: true }).click()
@@ -590,8 +664,8 @@ try {
     assert.equal(await input.inputValue(), '7.000.000')
     await dialog.getByRole('button', { name: 'Thu 7.000.000 đ', exact: true }).waitFor({ state: 'visible' })
     await f.page.waitForFunction(() => [...document.querySelectorAll('button')].some(b => b.textContent === 'Thu 7.000.000 đ' && !b.disabled))
-    assert.match(await dialog.getByText('Còn nợ sau thu:', { exact: false }).textContent(), /3\.205\.000 đ/)
-    const preview = dialog.getByRole('table')
+    assert.match(await dialog.getByText('Còn nợ sau thu', { exact: false }).textContent(), /3\.205\.000 đ/)
+    const preview = dialog.locator('table.cash-allocation-preview')
     assert.match(await preview.getByRole('row').nth(1).textContent(), /0003.*14\/04\/2027.*6\.350\.000 đ.*0 đ/)
     assert.match(await preview.getByRole('row').nth(2).textContent(), /0004.*14\/09\/2027.*650\.000 đ.*3\.205\.000 đ/)
     assert.equal(await preview.evaluate(table => table.parentElement.scrollWidth <= table.parentElement.clientWidth + 1), true, 'All allocation columns fit without horizontal scrolling')

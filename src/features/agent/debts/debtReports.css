@@ -103,3 +103,13 @@
   .debt-report-workspace .agrisage-kpi-card { padding:12px; }
   .debt-report-workspace .agrisage-kpi-value span { font-size:clamp(15px,4vw,20px); }
 }
+
+@container (max-width: 940px) {
+  .dr-panel table.debt-aging-table, .debt-aging-table tbody { display: block; min-width: 0; white-space: normal; }
+  .debt-aging-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .debt-aging-table tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; padding-block: 10px; border-bottom: 1px solid #e2e8f0; }
+  .dr-panel .debt-aging-table tbody td { padding: 5px 6px; border: none; white-space: normal; overflow-wrap: anywhere; }
+  .debt-aging-table td[data-label] { grid-column: 1 / -1; display: flex; justify-content: space-between; gap: 8px; }
+  .debt-aging-table td[data-label]::before { content: attr(data-label); color: #475569; text-align: left; }
+  .debt-aging-table td:last-child:not([data-label]) { grid-area: 1 / 2; }
+}

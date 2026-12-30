@@ -1,3 +1,4 @@
+import { todayIsoVn, vnDate } from '@/utils/date'
 import KpiCard from '@/components/ui/KpiCard'
 import type { CustomerResponse } from '@/api/customersApi'
 import type { DebtAccount, DebtDashboard, SeasonRef } from '@/api/debtApi'
@@ -21,15 +22,17 @@ export function DebtSummaryCards({ dashboard, onShow, unavailable = [] }: { dash
       <ArrowRight size={15} className="absolute right-3 top-4 text-emerald-700 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
     </button>
   }
+  const today = todayIsoVn()
+  const end = new Date(Date.parse(today) + 7 * 86400000).toISOString().slice(0, 10)
   const breakdown = dashboard && ((dashboard.interestOutstanding ?? 0) > 0 || (dashboard.overdueInterestOutstanding ?? 0) > 0)
     ? `Hàng ${money(dashboard.principalOutstanding)} · Lãi ${money(dashboard.interestOutstanding)} · Lãi trễ ${money(dashboard.overdueInterestOutstanding)}`
     : 'Còn phải thu'
   return <section aria-label="Tổng hợp công nợ" className="debt-stats debt-overview grid grid-cols-2 gap-3 xl:grid-cols-5">
-    {card('outstanding', 'Xem các khoản còn nợ', 'Tổng dư nợ', money(dashboard?.totalOutstandingDebt), breakdown)}
+    {card('outstanding', 'Xem các khoản còn nợ', 'Tổng còn phải thu', money(dashboard?.totalOutstandingDebt), breakdown)}
     {card('overdue', 'Xem các khoản nợ quá hạn', 'Nợ quá hạn', money(dashboard?.totalOverdueDebt), dashboard ? `${dashboard.customersWithOverdueDebt} khách quá hạn` : '—', dashboard?.totalOverdueDebt ? 'text-rose-600' : undefined)}
-    {card('dueSoon', 'Xem các khoản đến hạn trong 7 ngày tới', 'Đến hạn 7 ngày', money(dashboard?.dueSoonAmount), 'Trong 7 ngày tới', 'text-amber-700')}
+    {card('dueSoon', 'Xem các khoản đến hạn trong 7 ngày tới', 'Hôm nay và 7 ngày tới', money(dashboard?.dueSoonAmount), `${vnDate(today)} – ${vnDate(end)}`, 'text-amber-700')}
     {card('customers', 'Xem danh sách khách đang nợ', 'Khách đang nợ', dashboard?.customersWithDebt ?? '—', 'Toàn cửa hàng')}
-    {card('collectedMonth', 'Xem các phiếu thu nợ xác nhận tháng này', 'Thu nợ tháng này', money(dashboard?.collectedThisMonth), `Hôm nay: ${money(dashboard?.collectedToday)}`, 'text-emerald-700')}
+    {card('collectedMonth', 'Xem các phiếu thu nợ xác nhận tháng này', 'Đã thu trong tháng', money(dashboard?.collectedThisMonth), `Hôm nay: ${money(dashboard?.collectedToday)}`, 'text-emerald-700')}
   </section>
 }
 
@@ -43,7 +46,7 @@ export function CustomerDebtSummary({ customer, account, currentSeason }: { cust
       <KpiCard title="Tổng dư nợ" value={money(account?.currentBalance)} subtitle={account ? `${account.openEntryCount} khoản nợ đang mở` : 'Đang tải sổ nợ'} />
       <KpiCard title="Nợ quá hạn" value={money(account?.overdueAmount)} valueClassName={account && account.overdueAmount > 0 ? 'text-rose-600' : 'text-emerald-700'} subtitle={account ? account.overdueAmount > 0 ? 'Ưu tiên liên hệ và thu nợ' : 'Không có khoản nợ quá hạn' : 'Chưa có số liệu'} />
       <KpiCard title="Hạn mức tín dụng" value={money(customer?.creditLimit)} subtitle={customer ? `Đang giữ cho đơn hàng: ${money(customer.reservedCredit)}` : 'Chưa có thông tin tín dụng'} />
-      <KpiCard title="Hạn mức khả dụng" value={money(customer?.availableCredit)} valueClassName={customer && customer.availableCredit > 0 ? 'text-emerald-700' : 'text-slate-900'} subtitle={customer ? customer.allowCreditPurchase ? 'Khách được phép mua chịu' : 'Khách chưa được phép mua chịu' : 'Chưa có thông tin tín dụng'} />
+      <KpiCard title="Hạn mức khả dụng" value={money(customer?.availableCredit)} valueClassName={customer && customer.availableCredit > 0 ? 'text-emerald-700' : 'text-slate-900'} subtitle={account?.capacity ? `Đã dùng ${money(account.capacity.usedCredit)} · Được mua chịu ${money(account.capacity.purchasableCredit)}${account.capacity.blockReason ? ' · ' + account.capacity.blockReason : ''}` : customer ? customer.allowCreditPurchase ? 'Khách được phép mua chịu' : 'Khách chưa được phép mua chịu' : 'Chưa có thông tin tín dụng'} />
     </section>
     <dl className="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-slate-50/60 p-3 text-xs sm:grid-cols-2">
       <div><dt className="text-slate-500">Hạn trả sớm nhất</dt><dd className="mt-1 font-semibold text-slate-800">{formatDay(account?.oldestDueDate)}</dd></div>

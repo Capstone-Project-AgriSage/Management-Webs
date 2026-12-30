@@ -14,7 +14,7 @@ export function notificationIcon(type: string) {
     case 'ORDER_PLACED': return 'receipt_long'
     case 'ORDER_STATUS_CHANGED': return 'task_alt'
     case 'PAYMENT_CONFIRMED': case 'DEBT_PAYMENT_CONFIRMED': return 'payments'
-    case 'PAYMENT_FAILED': case 'DEBT_PAYMENT_REVERSED': case 'DELIVERY_FAILED': return 'error_outline'
+    case 'PAYMENT_FAILED': case 'DELIVERY_FAILED': return 'error_outline'
     case 'PAYMENT_NEEDS_REVIEW': case 'DELIVERY_INCIDENT': case 'DELIVERY_FOLLOW_UP': return 'warning'
     case 'RETURN_REQUESTED': case 'RETURN_RESULT': return 'assignment_return'
     case 'REFUND_REQUESTED': case 'REFUND_RESULT': return 'currency_exchange'

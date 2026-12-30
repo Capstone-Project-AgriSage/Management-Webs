@@ -63,7 +63,8 @@ function DecisionRow({ entry, onOpen }: { entry: DebtEntryListItem; onOpen: (id:
 
 function LimitRow({ alert }: { alert: CreditLimitAlert }) {
   const navigate = useNavigate(), base = useRoleBase()
-  const atLimit = alert.state === 'AT_LIMIT'
+  const over = alert.usedCredit > alert.creditLimit
+  const atLimit = over || alert.state === 'AT_LIMIT'
   const percent = alert.creditLimit > 0 ? Math.min(100, Math.round((alert.usedCredit / alert.creditLimit) * 100)) : 100
   return (
     <li className="px-4 py-4">
@@ -72,7 +73,7 @@ function LimitRow({ alert }: { alert: CreditLimitAlert }) {
         <p className="text-sm font-semibold text-slate-900 [overflow-wrap:anywhere]">{alert.fullName}</p>
         {alert.phoneNumber && <p className="mt-0.5 text-xs text-slate-500">{alert.phoneNumber}</p>}
         <span className={`mt-2 inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold ${atLimit ? 'border-rose-200 bg-rose-50 text-rose-700' : 'border-amber-200 bg-amber-50 text-amber-800'}`}>
-          {atLimit ? <AlertTriangle size={12} aria-hidden /> : <Gauge size={12} aria-hidden />}{atLimit ? 'Hết hạn mức' : 'Sắp hết hạn mức'}
+          {atLimit ? <AlertTriangle size={12} aria-hidden /> : <Gauge size={12} aria-hidden />}{over ? 'Vượt hạn mức' : atLimit ? 'Hết hạn mức' : 'Sắp hết hạn mức'}
         </span>
       </div>
         <RowActionsMenu triggerLabel={`Thao tác hạn mức ${alert.fullName}`} actions={[
@@ -114,10 +115,9 @@ export default function DebtSeasonPanels({ dashboard, onOpenEntry, onShowAllDeci
           {alerts.length === 0
             ? <div className="debt-alert-empty px-6 py-6 text-center"><span className="mx-auto flex size-10 items-center justify-center rounded-full bg-emerald-50 text-emerald-600"><CheckCircle2 size={22} aria-hidden="true" /></span><p className="mt-3 text-sm font-semibold text-slate-700">Chưa có khách nào gần hết hạn mức.</p><p className="mt-1 max-w-72 text-xs leading-5 text-slate-500">Khách sử dụng từ 90% hạn mức sẽ được cảnh báo tại đây.</p></div>
             : <ul aria-label="Khách được cảnh báo hạn mức" tabIndex={0} className="debt-alert-body divide-y divide-slate-100 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-emerald-600">{alerts.map(alert => <LimitRow key={alert.farmerProfileId} alert={alert} />)}</ul>}
-          {alertCount > alerts.length && <p className="shrink-0 border-t border-slate-100 px-4 py-2.5 text-xs text-slate-500">Còn {alertCount - alerts.length} khách khác, xem ở tab "Theo khách hàng".</p>}
+          {alertCount > alerts.length && <p className="shrink-0 border-t border-slate-100 px-4 py-2.5 text-xs text-slate-500">Còn {alertCount - alerts.length} khách khác, xem trong Sổ nợ theo khách hàng.</p>}
         </section>}
       </div>
-      {alertCount === 0 && <p role="status" className="flex items-center gap-2 rounded-lg bg-emerald-50 px-4 py-3 text-[13px] text-emerald-800"><CheckCircle2 size={16} aria-hidden="true" className="shrink-0" />Không có khách gần hết hạn mức.</p>}
     </div>
   )
 }
