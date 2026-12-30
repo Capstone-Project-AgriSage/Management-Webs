@@ -84,6 +84,21 @@ export interface StockLot {
   } | null
 }
 
+/** Where a lot came from and who has it now (FLOW_4 section 3.1). Base units. */
+export interface LotTrace {
+  lot: StockLot
+  baseUnit: string
+  totals: {
+    received: number; issued: number; restocked: number; writtenOffReturns: number; inDelivery: number
+    withCustomers: number; adjusted: number; unrecorded: number; onHand: number; orderCount: number; holdingOrderCount: number
+  }
+  receipts: { receiptId: Uuid; receiptNumber: string; status: string; receivedAt: string; supplierInvoiceNumber: string | null
+    supplierId: Uuid; supplierName: string; supplierPhone: string | null; quantity: number }[]
+  orders: Paged<{ orderId: Uuid; orderNumber: string; orderStatus: string; customerType: string; farmerProfileId: Uuid | null
+    customerName: string; customerPhone: string | null; lastIssuedAt: string
+    issued: number; returned: number; inDelivery: number; withCustomer: number }>
+}
+
 export type AdjustmentReason = 'DAMAGED' | 'EXPIRED' | 'LOST' | 'SHRINKAGE' | 'MANUAL_CORRECTION' | 'OTHER'
 
 export interface StockAdjustmentRequest {
@@ -220,6 +235,10 @@ export const stockApi = {
     api<StockCard>(`/api/inventory/stock-card${query(params)}`, { signal }),
 
   exportStockCard: (params: StockCardQuery) => apiBlob(`/api/inventory/stock-card/export${query(params)}`),
+
+  /** Also needs ORDERS.READ: the answer names customers. */
+  getLotTrace: (lotId: Uuid, params: { holdingOnly?: boolean; page?: number; pageSize?: number }, signal?: AbortSignal) =>
+    api<LotTrace>(`/api/inventory/lots/${lotId}/trace${query(params)}`, { signal }),
 
   getLot: (lotId: Uuid) => api<StockLot>(`/api/inventory/lots/${lotId}`),
   confirmPackaging: (lotId: Uuid, data: { packagingId: Uuid; wholePackageCount: number; looseBaseQuantity: number;
