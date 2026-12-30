@@ -12,6 +12,8 @@ import type { ReceiptStatus } from '@/api/goodsReceiptsApi'
 import { LOT_STATUS_LABEL } from './stockLabels'
 
 const PAGE_SIZE = 10
+// Both directions share this label, so the sign must show: stock found is not stock destroyed.
+const ADJUSTED = 'Điều chỉnh, xuất hủy'
 const cell = 'px-3 py-2.5 align-top'
 const linkClass = 'font-medium text-primary hover:underline'
 
@@ -63,7 +65,7 @@ export default function LotTraceModal({ lot, onClose, onLeave }: { lot: StockLot
   // Only the flows that happened; together they explain the stock left.
   const others: [string, number][] = totals ? ([
     ['Đã xuất theo đơn', totals.issued], ['Khách trả, nhập lại kho', totals.restocked],
-    ['Khách trả, không nhập lại', totals.writtenOffReturns], ['Điều chỉnh, xuất hủy', totals.adjusted],
+    ['Khách trả, không nhập lại', totals.writtenOffReturns], [ADJUSTED, totals.adjusted],
     ['Tồn không có phiếu nhập', totals.unrecorded],
   ] as [string, number][]).filter(([, value]) => value !== 0) : []
 
@@ -82,7 +84,7 @@ export default function LotTraceModal({ lot, onClose, onLeave }: { lot: StockLot
             {note && <dd className="text-xs text-on-surface-variant">{note}</dd>}
           </div>)}
         </dl>
-        {others.length > 0 && <p className="text-sm text-on-surface-variant">{others.map(([label, value]) => `${label}: ${quantity(value)}`).join(' · ')}</p>}
+        {others.length > 0 && <p className="text-sm text-on-surface-variant">{others.map(([label, value]) => `${label}: ${value > 0 && label === ADJUSTED ? '+' : ''}${quantity(value)}`).join(' · ')}</p>}
 
         <section className="space-y-2">
           <h4 className="font-semibold">Nguồn nhập</h4>

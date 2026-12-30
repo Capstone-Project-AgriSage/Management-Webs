@@ -37,7 +37,7 @@ async function open(width, permissions = ['INVENTORY.READ', 'ORDERS.READ']) {
       const all = state.empty ? [] : query.holdingOnly === 'true' ? holding : [...holding, onTruck]
       const page = Number(query.page)
       return json({ lot, baseUnit: 'BOTTLE',
-        totals: state.empty ? { received: 0, issued: 0, restocked: 0, writtenOffReturns: 0, inDelivery: 0, withCustomers: 0, adjusted: 0, unrecorded: 186, onHand: 186, orderCount: 0, holdingOrderCount: 0 }
+        totals: state.empty ? { received: 0, issued: 0, restocked: 0, writtenOffReturns: 0, inDelivery: 0, withCustomers: 0, adjusted: 10, unrecorded: 176, onHand: 186, orderCount: 0, holdingOrderCount: 0 }
           : { received: 250, issued: 100, restocked: 36, writtenOffReturns: 0, inDelivery: 4, withCustomers: 60, adjusted: 0, unrecorded: 0, onHand: 186, orderCount: 13, holdingOrderCount: 12 },
         receipts: state.empty ? [] : [{ receiptId: 'r1', receiptNumber: 'GR-1', status: 'CONFIRMED', receivedAt: '2026-12-01T03:00:00Z', supplierInvoiceNumber: 'HD-778', supplierId: 's', supplierName: 'Công ty Vật tư Miền Tây', supplierPhone: '0292 382 000', quantity: 250 }],
         orders: paged(all.slice((page - 1) * 10, page * 10), page, all.length) })
@@ -91,7 +91,7 @@ try {
     state.fail = false; state.empty = true
     await dialog.getByRole('button', { name: 'Thử lại' }).click()
     await dialog.getByText('Không có khách nào đang giữ hàng của lô này.').waitFor()
-    assert.ok((await dialog.innerText()).includes('Tồn không có phiếu nhập: 186 chai'))
+    assert.ok((await dialog.innerText()).includes('Điều chỉnh, xuất hủy: +10 chai · Tồn không có phiếu nhập: 176 chai'))
     pass('a failed load can be retried; a lot without receipts or orders says so')
     await context.close()
   }
