@@ -61,6 +61,8 @@ export interface PaymentResponse {
   amount: Money; status: 'PENDING' | 'PAID' | 'FAILED' | 'CANCELLED' | 'PARTIALLY_REFUNDED' | 'REFUNDED'
   payerName: string | null; confirmedAt: string | null; initiatedAt: string
   reference?: string | null; bankTransactionCode?: string | null; proofFileUrl?: string | null
+  /** What the customer still owed right after this repayment, from the ledger. */
+  debtBalanceAfter?: Money | null
   currency: string; payerFarmerProfileId: Uuid | null; confirmationSource: 'STAFF' | 'PAYOS_WEBHOOK' | null
   confirmedBy: Uuid | null; checkoutUrl: string | null; providerOrderCode: number | null
   failedAt: string | null; cancelledAt: string | null; note: string | null; unallocatedAmount: Money

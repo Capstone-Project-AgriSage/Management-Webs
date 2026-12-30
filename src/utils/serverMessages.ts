@@ -78,6 +78,7 @@ const EXACT: Record<string, string> = {
   'Payment must be positive and within current outstanding debt.': 'Số tiền trả phải lớn hơn 0 và không vượt quá dư nợ hiện tại.',
   'Rejection requires a reason.': 'Từ chối cần có lý do.',
   'Only bank debt receipts use manual confirmation or rejection.': 'Chỉ biên nhận trả nợ bằng chuyển khoản mới cần xác nhận hoặc từ chối thủ công.',
+  'The statement cannot start in the future.': 'Ngày bắt đầu không được sau hôm nay.',
   'Only pending payments can be reviewed.': 'Chỉ duyệt được các khoản thanh toán đang chờ.',
   // Exchanges in one trip (EXCHANGES.md, 2026-12-07)
   'A one-trip exchange is collected by the driver who delivers the new goods.': 'Đổi tại nhà một chuyến: tài xế giao hàng mới nhận luôn hàng cũ, không phân công lấy hàng riêng.',

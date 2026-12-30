@@ -4,6 +4,7 @@ import AllocationBreakdown from '@/features/debts/AllocationBreakdown'
 import { debtApi, type AllocationPreview } from '@/api/debtApi'
 import { paymentsApi, type DebtReversalPreview } from '@/api/paymentsApi'
 import type { PaymentResponse } from '@/api/types'
+import CashReceiptModal from '@/features/debts/CashReceiptModal'
 import { usePermission } from '@/context/PermissionContext'
 import { describeApiError } from '@/utils/apiError'
 import { formatVnd } from '@/utils/money'
@@ -25,6 +26,7 @@ export default function PaymentDetailModal({ paymentId, onClose, onChanged }: { 
   const [reversal, setReversal] = useState<DebtReversalPreview | null>(null)
   const [allocation, setAllocation] = useState<AllocationPreview | null>(null)
   const [review, setReview] = useState<'cancel' | 'confirm' | 'reject' | null>(null)
+  const [receiptOpen, setReceiptOpen] = useState(false)
   const [reason, setReason] = useState('')
   const [bankCode, setBankCode] = useState('')
   useEffect(() => {
@@ -67,6 +69,7 @@ export default function PaymentDetailModal({ paymentId, onClose, onChanged }: { 
     finally { setBusy(false) }
   }
   const reversalReason = payment?.allocations.find(item => item.reversalReason)?.reversalReason
+  const isPaidDebt = payment?.status === 'PAID' && payment.paymentContext === 'DEBT_REPAYMENT'
   const checkoutUrl = paymentLink(payment?.checkoutUrl)
   const proofUrl = payment?.proofFileUrl?.startsWith('https://') ? payment.proofFileUrl : null
   return <>
@@ -78,6 +81,7 @@ export default function PaymentDetailModal({ paymentId, onClose, onChanged }: { 
         {payment?.status === 'PENDING' && payment.paymentMethod === 'BANK_TRANSFER' && payment.paymentContext === 'DEBT_REPAYMENT' && has('BANK_PAYMENTS.CONFIRM') && <button type="button" disabled={busy} onClick={() => void prepare(false)} className="min-h-[42px] rounded-[10px] bg-primary-dark px-4 text-sm font-semibold text-white disabled:opacity-50">Xác nhận chuyển khoản</button>}
         {payment?.status === 'PENDING' && payment.paymentMethod === 'BANK_TRANSFER' && payment.paymentContext === 'DEBT_REPAYMENT' && has('BANK_PAYMENTS.REJECT') && <button type="button" disabled={busy} onClick={() => { setReason(''); setError(''); setReview('reject') }} className="min-h-[42px] rounded-[10px] border border-red-200 px-4 text-sm font-semibold text-red-700 disabled:opacity-50">Từ chối chuyển khoản</button>}
         {payment?.status === 'PENDING' && payment.paymentMethod !== 'PAYOS' && has('PAYMENTS.CANCEL') && <button type="button" disabled={busy} onClick={() => { setReason(''); setError(''); setReview('cancel') }} className="min-h-[42px] rounded-[10px] border border-red-200 px-4 text-sm font-semibold text-red-700 disabled:opacity-50">Hủy phiếu thanh toán</button>}
+        {isPaidDebt && payment.payerFarmerProfileId && <button type="button" disabled={busy} onClick={() => setReceiptOpen(true)} className="min-h-[42px] rounded-[10px] border border-slate-200 px-4 text-sm font-semibold disabled:opacity-50">In biên nhận</button>}
         <button type="button" disabled={busy} onClick={onClose} className="min-h-[42px] rounded-[10px] border border-slate-200 px-4 text-sm disabled:opacity-50">Đóng</button>
       </div>} bodyClassName="space-y-4">
         {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
@@ -117,5 +121,6 @@ export default function PaymentDetailModal({ paymentId, onClose, onChanged }: { 
       {review !== 'confirm' && <label className="block text-sm text-slate-700">{review === 'reject' ? 'Lý do từ chối *' : 'Lý do hủy'}<textarea value={reason} maxLength={500} onChange={event => setReason(event.target.value)} rows={3} className="mt-1 w-full rounded-[10px] border border-slate-200 p-3" /></label>}
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
     </ConfirmModal>
+    {receiptOpen && isPaidDebt && payment.payerFarmerProfileId && <CashReceiptModal reprint payment={payment} farmerProfileId={payment.payerFarmerProfileId} customerName={payment.payerName ?? 'Khách hàng'} onClose={() => setReceiptOpen(false)} />}
   </>
 }
